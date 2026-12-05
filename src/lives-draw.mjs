@@ -1,4 +1,5 @@
 import { closeness } from "./anchors.mjs";
+import { GOLD_BOX, WHITE_BOX, groupBackdrop, packSlots } from "./arrival.mjs";
 import { FOCUS } from "./span.mjs";
 import {
   DIM, FAINT, FILL, GOLD, INK,
@@ -77,17 +78,6 @@ function mini(p) {
   return [720 + (p[0] - cx) * 0.75, 460 + (p[1] - cy) * 0.75];
 }
 
-function goldSlot(k) {
-  const col = k % 12;
-  const row = Math.floor(k / 12);
-  return { x: 980 + col * 44 + (row ? 20 : 0), y: 286 - row * 70, s: 54 };
-}
-
-function whiteSlot(k) {
-  const col = k % 18;
-  const row = Math.floor(k / 18);
-  return { x: 1100 + col * 24, y: 792 - row * 44, s: 36 };
-}
 
 function drawEstimate(t, row, alpha) {
   const a = alpha * eout(sstep(0.3, 1.1, t));
@@ -190,6 +180,8 @@ export function drawRun(t, row) {
   const est = 1 - sstep(4.4, 5.6, t);
   if (est > 0.02 && row.readout) drawEstimate(t, row, est);
 
+  const goldPack = packSlots(lives.filter((life) => !life.dead && life.clear).length, GOLD_BOX, 54);
+  const whitePack = packSlots(lives.filter((life) => !life.dead && !life.clear).length, WHITE_BOX, 36);
   let lead = null;
   let leadFrac = 0;
   let clear = 0;
@@ -232,7 +224,7 @@ export function drawRun(t, row) {
       return;
     }
     if (!life.dead && since >= DUR) {
-      const slot = life.clear ? goldSlot(clear) : whiteSlot(whiteCount);
+      const slot = life.clear ? goldPack.slots[clear] : whitePack.slots[whiteCount];
       if (life.clear) clear += 1;
       else whiteCount += 1;
       const from = bandAt(0.995, lane);
@@ -263,15 +255,20 @@ export function drawRun(t, row) {
   applyCamera(t, lead);
   const pathA = eout(sstep(4.6, 6.2, t));
   const ledgeA = sstep(WALK_AT + DUR - 0.4, WALK_AT + DUR + 1.2, t);
-  if (ledgeA > 0.02) {
-    stroke([[960, 150], [1520, 150], [1520, 294], [960, 294]], {
+  const goldFrame = groupBackdrop(goldPack, GOLD_BOX);
+  if (ledgeA > 0.02 && goldFrame) {
+    stroke([[goldFrame.l, goldFrame.t], [goldFrame.r, goldFrame.t], [goldFrame.r, goldFrame.b], [goldFrame.l, goldFrame.b]], {
       close: true, fill: "rgba(212,171,82,0.1)", noStroke: true, seed: 12, alpha: ledgeA,
     });
-    stroke([[948, 294], [1532, 294]], { w: 2.4, c: GOLD, a: 0.6, seed: 13, alpha: ledgeA });
+    stroke([[goldFrame.l, goldFrame.b], [goldFrame.r, goldFrame.b]], { w: 2.4, c: GOLD, a: 0.6, seed: 13, alpha: ledgeA });
+  } else if (ledgeA > 0.02) {
+    const mid = (GOLD_BOX.l + GOLD_BOX.r) / 2;
+    stroke([[mid - 120, GOLD_BOX.b], [mid + 120, GOLD_BOX.b]], { w: 2.4, c: GOLD, a: 0.6, seed: 13, alpha: ledgeA });
   }
   const whiteA = sstep(20, 26, t);
-  if (whiteA > 0.02) {
-    stroke([[1088, 796], [1528, 796]], { w: 1.4, c: FAINT, a: 0.45, seed: 16, alpha: whiteA * 0.55 });
+  const whiteFrame = groupBackdrop(whitePack, WHITE_BOX, 8);
+  if (whiteA > 0.02 && whiteFrame) {
+    stroke([[whiteFrame.l, whiteFrame.b], [whiteFrame.r, whiteFrame.b]], { w: 1.4, c: FAINT, a: 0.45, seed: 16, alpha: whiteA * 0.55 });
   }
   stroke(PATH, { w: 2.6, c: GOLD, a: 0.85, seed: 4, f: pathA, alpha: 0.9 });
   AGES.forEach((age) => {
