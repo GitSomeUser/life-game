@@ -1,7 +1,7 @@
 {
   "meta": {
     "stage": 2,
-    "version": "0.11.0",
+    "version": "0.12.0",
     "ageStart": 18,
     "ageEnd": 68,
     "yearsPerSpace": 1,
@@ -11,8 +11,14 @@
     ],
     "startingCash": 10000,
     "lifePaySpin": {
-      "work": { "floor": 40000, "step": 10000 },
-      "study": { "floor": 80000, "step": 10000 }
+      "work": {
+        "floor": 40000,
+        "step": 10000
+      },
+      "study": {
+        "floor": 40000,
+        "step": 12000
+      }
     },
     "studySalary": 68000,
     "workSalary": 48000,
@@ -158,7 +164,7 @@
           "tone": "bad",
           "kind": "event",
           "cash": -124000,
-          "lifeCash": -150000,
+          "lifeCash": -30000,
           "adapts": "College path opening. Four years of the published public in-state student budget. No gendered campus."
         },
         {
@@ -179,7 +185,8 @@
           "tone": "good",
           "kind": "event",
           "cash": 8000,
-          "adapts": "Late college income, smaller than a career payday."
+          "adapts": "Late college income, smaller than a career payday.",
+          "lifeCash": 8000
         },
         {
           "id": "study-role",
@@ -227,7 +234,8 @@
           "tone": "bad",
           "kind": "event",
           "cash": -2500,
-          "adapts": "Early career expense. A dead laptop, in place of a tool kit."
+          "adapts": "Early career expense. A dead laptop, in place of a tool kit.",
+          "lifeCash": -4000
         },
         {
           "id": "work-raise",
@@ -253,7 +261,7 @@
           "tone": "bad",
           "kind": "event",
           "cash": -24000,
-          "lifeCash": -312000,
+          "lifeCash": -18000,
           "adapts": "First household setup after the paths merge."
         },
         {
@@ -273,8 +281,9 @@
           "tone": "bad",
           "kind": "event",
           "cash": -42000,
-          "lifeCash": -468000,
-          "adapts": "A current mishap. A scam text, settled in cash."
+          "lifeCash": -32000,
+          "adapts": "A current mishap. A scam text, settled in cash.",
+          "cover": "property"
         },
         {
           "id": "refund",
@@ -284,7 +293,8 @@
           "tone": "good",
           "kind": "event",
           "cash": 4000,
-          "adapts": "Small windfall."
+          "adapts": "Small windfall.",
+          "lifeCash": 8000
         },
         {
           "id": "partnership",
@@ -305,7 +315,8 @@
           "tone": "good",
           "kind": "event",
           "cash": 8000,
-          "adapts": "Honeymoon beat, recast as gifts to the household."
+          "adapts": "Honeymoon beat, recast as gifts to the household.",
+          "lifeCash": 16000
         },
         {
           "id": "pay-28",
@@ -367,7 +378,8 @@
           "tone": "good",
           "kind": "event",
           "cash": 12000,
-          "adapts": "Bonus windfall."
+          "adapts": "Bonus windfall.",
+          "lifeCash": 20000
         },
         {
           "id": "pay-33",
@@ -382,12 +394,27 @@
           "id": "home",
           "age": 34,
           "title": "The house",
-          "detail": "You stop. The down payment is huge, and it is due before the key. This is the classic house.",
+          "detail": "Own puts $100,000 down. A later roof repair is a coin flip, and it is yours. Rent is $60,000 now and $70,000 later, and the repair is not yours. Owning is not always ahead.",
           "tone": "bad",
           "kind": "stop",
           "cash": -420000,
-          "lifeCash": -540000,
-          "adapts": "Buy a House stop. A first-time down payment, not the full sale price and not a deed deck."
+          "lifeCash": 0,
+          "adapts": "Buy a House stop. A first-time down payment, not the full sale price and not a deed deck.",
+          "choice": {
+            "housing": true,
+            "prompt": "Own or rent?",
+            "lifePrompt": "Own is $100,000 down, then a coin flip on a $75,000 roof. Rent is $60,000 now and $70,000 later, and the roof is not yours. About half the time rent costs less.",
+            "yesLabel": "Own",
+            "noLabel": "Rent",
+            "yes": {
+              "lifeCash": -100000,
+              "housing": "own"
+            },
+            "no": {
+              "lifeCash": -60000,
+              "housing": "rent"
+            }
+          }
         },
         {
           "id": "housewarming",
@@ -397,7 +424,8 @@
           "tone": "good",
           "kind": "event",
           "cash": 2000,
-          "adapts": "After the house, a small return."
+          "adapts": "After the house, a small return.",
+          "lifeCash": 6000
         },
         {
           "id": "twins",
@@ -407,7 +435,7 @@
           "tone": "bad",
           "kind": "event",
           "cash": -78000,
-          "lifeCash": -728000,
+          "lifeCash": -28000,
           "adapts": "Twins space. No sexes assigned."
         },
         {
@@ -437,7 +465,7 @@
           "tone": "bad",
           "kind": "event",
           "cash": -36000,
-          "lifeCash": -416000,
+          "lifeCash": -20000,
           "adapts": "Serious mishap. Stolen online identity. An $8,000 hit."
         },
         {
@@ -465,12 +493,12 @@
           "id": "market",
           "age": 42,
           "title": "Investing app",
-          "detail": "A tip in the app. The odds are on the choice, and they are new each time you land.",
+          "detail": "You set the stake. Savings leave now. A pledged payday is skipped, and it pays double if the draw hits.",
           "tone": "neutral",
           "kind": "choice",
           "adapts": "Stock space. Optional. Fresh odds from 10% through 80%. Win doubles the stake. Otherwise the stake is lost.",
           "choice": {
-            "prompt": "Put $10,000 in? The chance it doubles is on the choice.",
+            "prompt": "Set a stake from savings, or pledge the next payday. The chance it doubles is on the choice.",
             "yesLabel": "Invest",
             "noLabel": "Skip",
             "invest": 10000,
@@ -495,7 +523,8 @@
           "tone": "good",
           "kind": "event",
           "cash": 35000,
-          "adapts": "Marketplace sale, in place of selling a painting."
+          "adapts": "Marketplace sale, in place of selling a painting.",
+          "lifeCash": 80000
         },
         {
           "id": "clinic",
@@ -505,8 +534,9 @@
           "tone": "bad",
           "kind": "event",
           "cash": -32000,
-          "lifeCash": -364000,
-          "adapts": "A stack of subscriptions, in place of a small clinic bill. The later medical year still carries the health cost."
+          "lifeCash": -24000,
+          "adapts": "A stack of subscriptions, in place of a small clinic bill. The later medical year still carries the health cost.",
+          "cover": "health"
         },
         {
           "id": "move",
@@ -538,8 +568,9 @@
           "tone": "bad",
           "kind": "event",
           "cash": -18000,
-          "lifeCash": -208000,
-          "adapts": "Lost phone. The device, separate from the stolen card."
+          "lifeCash": -26000,
+          "adapts": "Lost phone. The device, separate from the stolen card.",
+          "cover": "health"
         },
         {
           "id": "pay-48",
@@ -558,19 +589,21 @@
           "tone": "bad",
           "kind": "stop",
           "cash": -110000,
-          "lifeCash": -36000,
+          "lifeCash": -30000,
           "adapts": "Child-related cost without boy/girl framing."
         },
         {
           "id": "quiet-50",
           "age": 50,
           "title": "The roof",
-          "detail": "The roof goes. Insurance argues. You pay.",
+          "detail": "Owners flip a coin on a $75,000 repair. Renters pay $70,000 in rent and skip the repair. House and car insurance waives an owner's repair.",
           "tone": "bad",
           "kind": "event",
           "adapts": "Was a quiet year. A flavor card, no cash.",
           "cash": -54000,
-          "lifeCash": -520000
+          "lifeCash": -75000,
+          "cover": "property",
+          "lifeRent": 70000
         },
         {
           "id": "cola",
@@ -586,16 +619,16 @@
         {
           "id": "venture",
           "age": 52,
-          "title": "Side hustle",
-          "detail": "Nights and a stake. The odds are new each time you land.",
+          "title": "A loan",
+          "detail": "Someone wants to borrow. It pays at the end of working life. 20% pays three times, 20% is gone, and the rest comes back the same.",
           "tone": "neutral",
           "kind": "choice",
           "adapts": "Risky business. Optional. Fresh odds from 10% through 80%. Win doubles the stake. Otherwise the stake is lost.",
           "choice": {
-            "prompt": "Put $10,000 in? The chance it doubles is on the choice.",
-            "yesLabel": "Stake it",
+            "loan": true,
+            "prompt": "Lend from savings, or lend the next payday? It waits until the end.",
+            "yesLabel": "Lend",
             "noLabel": "Skip",
-            "invest": 10000,
             "yes": {},
             "no": {}
           }
@@ -655,7 +688,8 @@
               "failCash": -210000,
               "lifeFailCash": -200000
             }
-          }
+          },
+          "cover": "health"
         },
         {
           "id": "gift",
@@ -665,7 +699,8 @@
           "tone": "good",
           "kind": "event",
           "cash": 22000,
-          "adapts": "Inheritance windfall, gender-neutral."
+          "adapts": "Inheritance windfall, gender-neutral.",
+          "lifeCash": 45000
         },
         {
           "id": "pay-58",
@@ -684,7 +719,7 @@
           "tone": "bad",
           "kind": "event",
           "cash": -28000,
-          "lifeCash": -364000,
+          "lifeCash": -22000,
           "adapts": "Family support. No mother/father assignment."
         },
         {
@@ -696,7 +731,7 @@
           "kind": "event",
           "adapts": "Was the group tab with a small cost. The cost is zero. A flavor card.",
           "cash": -22000,
-          "lifeCash": -260000
+          "lifeCash": -32000
         },
         {
           "id": "quiet-61",
@@ -707,7 +742,7 @@
           "kind": "event",
           "adapts": "Breathing room. A flavor card, no cash.",
           "cash": -40000,
-          "lifeCash": -572000
+          "lifeCash": -36000
         },
         {
           "id": "contract",
@@ -717,7 +752,8 @@
           "tone": "good",
           "kind": "event",
           "cash": 18000,
-          "adapts": "Late windfall."
+          "adapts": "Late windfall.",
+          "lifeCash": 55000
         },
         {
           "id": "pay-63",
@@ -736,8 +772,9 @@
           "tone": "bad",
           "kind": "stop",
           "cash": -160000,
-          "lifeCash": -48000,
-          "adapts": "Health cost. Not a death sliver."
+          "lifeCash": -36000,
+          "adapts": "Health cost. Not a death sliver.",
+          "cover": "health"
         },
         {
           "id": "quiet-65",
@@ -748,7 +785,8 @@
           "kind": "event",
           "adapts": "Breathing room. A flavor card, no cash.",
           "cash": -64000,
-          "lifeCash": -624000
+          "lifeCash": -90000,
+          "cover": "health"
         },
         {
           "id": "farewell",

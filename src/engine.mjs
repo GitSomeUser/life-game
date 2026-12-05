@@ -63,7 +63,9 @@ export function validate(spec) {
         errors.push(`${space.id || i} missing text`);
       }
       if (space.kind === "choice" && !space.choice?.prompt) errors.push(`${space.id} choice missing prompt`);
-      if (space.kind !== "choice" && space.choice) errors.push(`${space.id} choice on non-choice`);
+      if (space.kind !== "choice" && space.choice && !(space.kind === "stop" && space.choice.housing)) {
+        errors.push(`${space.id} choice on non-choice`);
+      }
       if (space.flavor && (space.cash || space.salarySet != null || space.salaryDelta)) {
         errors.push(`${space.id} flavor year must not move cash or salary`);
       }
@@ -469,6 +471,14 @@ export function createGame(spec, seed, point, mode) {
     investOffer: null,
     lastChoice: null,
     death: null,
+    housing: null,
+    housingState: (s ^ 0x50f1a0e) >>> 0,
+    loanState: (s ^ 0x10a05eed) >>> 0,
+    notes: [],
+    paydayHold: null,
+    healthCover: false,
+    propertyCover: false,
+    coverSettled: false,
     log: [],
   };
 }
@@ -582,18 +592,96 @@ function takeFlavor(spec, state) {
   };
 }
 
+function covered(state, kind) {
+  if (kind === "health") return Boolean(state.healthCover);
+  if (kind === "property") return Boolean(state.propertyCover);
+  return false;
+}
+
+function waiveHit(applied) {
+  if (!(applied.cashDelta < 0)) return applied;
+  return { ...applied, cash: applied.cash - applied.cashDelta, cashDelta: 0 };
+}
+
 function settleLanding(spec, state, space) {
   let flavorState = state.flavorState;
   let flavor = null;
+  let housingState = state.housingState;
   if (space.flavor) {
     const drawn = takeFlavor(spec, state);
     flavorState = drawn.flavorState;
     flavor = drawn.flavor;
   }
-  const applied = space.flavor
+  let applied = space.flavor
     ? { cash: state.cash, salary: state.salary, salaryBase: state.salaryBase || 0, cashDelta: 0, salaryDelta: 0, salarySet: null }
     : applyEffects(state.cash, state.salary, space, ratesFor(spec, state), state.salaryBase || 0, state.mode, spec);
-  return { applied, flavorState, flavor };
+  if (state.mode === "life" && covered(state, space.cover)) applied = waiveHit(applied);
+  if (state.mode === "life" && space.id === "quiet-50") {
+    if (state.housing === "rent") {
+      const rent = space.lifeRent || 0;
+      applied = { ...applied, cash: state.cash - rent, cashDelta: -rent, salary: state.salary, salaryBase: state.salaryBase || 0, salaryDelta: 0, salarySet: null };
+    } else if (state.housing === "own") {
+      const drawn = nextUnit(housingState || 1);
+      housingState = drawn.state;
+      if (drawn.unit >= 0.5) applied = waiveHit(applied);
+    }
+  }
+  return { applied, flavorState, flavor, housingState };
+}
+
+export function coverPremium(spec, kind) {
+  let peak = 0;
+  for (const name of ["study", "work"]) {
+    for (const space of track(spec, name)) {
+      if (space.cover !== kind) continue;
+      const bill = Math.abs(space.lifeCash || space.choice?.yes?.lifeCash || space.choice?.fate?.lifeFailCash || 0);
+      if (bill > peak) peak = bill;
+    }
+  }
+  return Math.round(peak / 3);
+}
+
+export function buyCover(spec, state, kind) {
+  if (kind !== "health" && kind !== "property") throw new Error("Coverage is health or property");
+  const key = kind === "health" ? "healthCover" : "propertyCover";
+  if (state[key]) return state;
+  const premium = coverPremium(spec, kind);
+  return {
+    ...state,
+    [key]: true,
+    cash: state.cash - premium,
+    log: state.log.concat({
+      n: state.log.length + 1,
+      t: "decision",
+      choice: "cover",
+      value: kind,
+      cash: state.cash - premium,
+      salary: state.salary,
+      cashDelta: -premium,
+    }),
+  };
+}
+
+export function finishCover(state) {
+  return { ...state, coverSettled: true };
+}
+
+function settleNotes(state) {
+  if (!state.notes?.length) return state;
+  let cash = state.cash;
+  let loanState = state.loanState;
+  const paid = [];
+  for (const note of state.notes) {
+    const drawn = nextUnit(loanState || 1);
+    loanState = drawn.state;
+    let mult = 1;
+    if (drawn.unit < 0.2) mult = 3;
+    else if (drawn.unit < 0.4) mult = 0;
+    const pay = note.amount * mult;
+    cash += pay;
+    paid.push({ ...note, mult, pay });
+  }
+  return { ...state, cash, loanState, notes: [], notePayout: paid };
 }
 
 function baseEntry(state, space, extra) {
@@ -769,6 +857,8 @@ export function applyRoll(spec, state, roll) {
   let yearBill = 0;
   let cardBalance = state.cardBalance || 0;
   let cardPaid = 0;
+  let housingState = state.housingState;
+  let paydayHold = state.paydayHold || null;
   const view = () => ({
     ...state,
     cash,
@@ -776,6 +866,8 @@ export function applyRoll(spec, state, roll) {
     salaryBase,
     startingPay,
     flavorState,
+    housingState,
+    paydayHold,
   });
 
   for (let n = 1; n <= moved; n += 1) {
@@ -784,12 +876,24 @@ export function applyRoll(spec, state, roll) {
     if (space.kind === "payday") {
       paydayAges.push(space.age);
       if (!isYearMode(state)) {
-        cash += salary;
-        paydayCash += salary;
+        if (paydayHold) {
+          const hold = paydayHold;
+          paydayHold = null;
+          if (hold.hit) {
+            const doubled = hold.amount * 2;
+            cash += doubled;
+            paydayCash += doubled;
+          }
+        } else {
+          cash += salary;
+          paydayCash += salary;
+        }
       }
     }
-    if (landing && space.kind !== "choice" && space.kind !== "payday") {
+    const deferHousing = landing && state.mode === "life" && space.choice?.housing;
+    if (landing && space.kind !== "choice" && space.kind !== "payday" && !deferHousing) {
       const settled = settleLanding(spec, view(), space);
+      housingState = settled.housingState ?? housingState;
       cash = settled.applied.cash;
       salary = settled.applied.salary;
       salaryBase = settled.applied.salaryBase ?? salaryBase;
@@ -851,6 +955,8 @@ export function applyRoll(spec, state, roll) {
     cardBalance,
     lastChoice: null,
     investOffer: null,
+    housingState,
+    paydayHold,
   };
   const spinEntry = baseEntry(
     { ...next, log: state.log },
@@ -877,6 +983,9 @@ export function applyRoll(spec, state, roll) {
   );
   next.log = state.log.concat(spinEntry);
 
+  if (state.mode === "life" && landed.choice?.housing) {
+    return { ...next, phase: "choice", pendingChoiceId: landed.id, investOffer: null };
+  }
   if (landed.kind === "choice") {
     const stake = landed.choice?.invest;
     const offer = Number.isFinite(stake)
@@ -895,6 +1004,7 @@ export function applyRoll(spec, state, roll) {
     );
   }
   if (landed.terminal || landed.age === spec.meta.ageEnd) {
+    next = settleNotes(next);
     next = {
       ...next,
       phase: "ended",
@@ -947,7 +1057,7 @@ function endDeath(spec, state, age, q) {
   const custom = spec.mortality.perSquare?.[space.id];
   const animation = custom || band.animation;
   const death = { age, q, band: band.id, animation };
-  const next = { ...state, phase: "ended", death };
+  const next = settleNotes({ ...state, phase: "ended", death });
   return {
     ...next,
     log: state.log.concat(baseEntry(next, space, {
@@ -974,7 +1084,7 @@ export function spin(spec, state) {
   return applyRoll(spec, stepped, outcome.roll);
 }
 
-export function resolveChoice(spec, state, accept) {
+export function resolveChoice(spec, state, accept, options = null) {
   if (state.phase !== "choice") throw new Error("No choice is waiting");
   const space = track(spec, state.path)[state.index];
   if (space.id !== state.pendingChoiceId) throw new Error("Choice mismatch");
@@ -988,8 +1098,23 @@ export function resolveChoice(spec, state, accept) {
   let salaryDelta = 0;
   let spent = 0;
   let cardBalance = state.cardBalance || 0;
+  let housing = state.housing ?? null;
+  let notes = state.notes ? state.notes.slice() : [];
+  let paydayHold = state.paydayHold || null;
   const rates = ratesFor(spec, state);
-  if (accept) {
+  if (space.choice?.housing) {
+    const pick = accept ? space.choice.yes : space.choice.no;
+    if (pick?.housing) housing = pick.housing;
+    if (pick) {
+      const applied = applyEffects(cash, salary, pick, rates, salaryBase, state.mode, spec);
+      cash = applied.cash;
+      salary = applied.salary;
+      salaryBase = applied.salaryBase;
+      cashDelta += applied.cashDelta;
+      salaryDelta += applied.salaryDelta;
+      if (applied.cashDelta < 0) spent -= applied.cashDelta;
+    }
+  } else if (accept) {
     const applied = applyEffects(cash, salary, space.choice.yes, rates, salaryBase, state.mode, spec);
     cash = applied.cash;
     salary = applied.salary;
@@ -1005,19 +1130,41 @@ export function resolveChoice(spec, state, accept) {
   }
   let chance = null;
   const offer = state.investOffer && state.investOffer.spaceId === space.id ? state.investOffer : null;
+  if (space.choice?.loan && accept && !space.choice?.housing) {
+    const from = options?.from;
+    const amount = Math.round(Number(options?.amount));
+    if (from === "savings" && Number.isInteger(amount) && amount >= 1 && amount <= Math.max(0, Math.floor(state.cash))) {
+      cash -= amount;
+      cashDelta -= amount;
+      spent += amount;
+      notes.push({ amount, from: "savings" });
+    } else if (from === "payday" && state.salary > 0 && !paydayHold) {
+      paydayHold = { amount: state.salary, hit: false, loan: true };
+      notes.push({ amount: state.salary, from: "payday" });
+    }
+  }
   if (offer) {
     chance = offer.p;
     if (accept) {
-      const stake = offer.stake;
-      cash -= stake;
-      cashDelta -= stake;
-      spent += stake;
-      const success = investRandom() < offer.p;
-      fate = success ? "success" : "fail";
-      if (success) {
-        const doubled = stake * 2;
-        cash += doubled;
-        cashDelta += doubled;
+      const from = options?.from === "payday" ? "payday" : "savings";
+      if (from === "payday" && state.salary > 0 && !paydayHold) {
+        const success = investRandom() < offer.p;
+        paydayHold = { amount: state.salary, hit: success };
+        fate = success ? "success" : "fail";
+      } else if (from === "savings") {
+        const stake = Number.isInteger(options?.amount) ? options.amount : offer.stake;
+        if (stake > 0) {
+          cash -= stake;
+          cashDelta -= stake;
+          spent += stake;
+          const success = investRandom() < offer.p;
+          fate = success ? "success" : "fail";
+          if (success) {
+            const doubled = stake * 2;
+            cash += doubled;
+            cashDelta += doubled;
+          }
+        }
       }
     }
   }
@@ -1046,11 +1193,15 @@ export function resolveChoice(spec, state, accept) {
     cardBalance,
     expenses: (state.expenses || 0) + spent,
     fateState,
+    housing,
+    notes,
+    paydayHold,
     phase: space.terminal ? "ended" : "play",
     pendingChoiceId: null,
     investOffer: null,
     lastChoice: { spaceId: space.id, accept, chance },
   };
+  if (next.phase === "ended") next = settleNotes(next);
   next = {
     ...next,
     log: state.log.concat(
