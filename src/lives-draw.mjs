@@ -1,4 +1,5 @@
 import { closeness } from "./anchors.mjs";
+import { drawMascot } from "./mascot.mjs";
 import { GOLD_BOX, WHITE_BOX, groupBackdrop, packSlots } from "./arrival.mjs";
 import { FOCUS } from "./span.mjs";
 import {
@@ -356,14 +357,16 @@ export function drawRun(t, row) {
     font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif',
     c: DIM, alpha: sum, track: "0.14em",
   });
-  text(`Blair ${row.blair} + ${shown} = ${total}`, 72, 758, {
+  const crest = drawMascot(72, 752, 28);
+  text(`Blair ${row.blair} + ${shown} = ${total}`, 80 + crest, 758, {
     font: "400 26px Didot, Georgia, serif", c: GOLD, alpha: sum,
   });
 }
 
 export function drawPodium(t, rows) {
   const a = sstep(0.2, 0.9, t);
-  text("Blair  +  Life$pan+", 96, 110, { font: "400 48px Didot, Georgia, serif", c: INK, alpha: a });
+  const crest = drawMascot(96, 102, 44);
+  text("Blair  +  Life$pan+", 108 + crest, 110, { font: "400 48px Didot, Georgia, serif", c: INK, alpha: a });
   const ranked = rows.map((row, i) => ({ ...row, i })).sort((p, q) => q.total - p.total || p.team - q.team);
   const steps = [
     { x: 800, h: 280, rank: 1 },
@@ -398,7 +401,7 @@ export function drawPodium(t, rows) {
   const pitch = rest.length <= 3 ? 420 : 1280 / (rest.length - 1);
   const half = Math.min(90, pitch / 2 - 10);
   rest.forEach((row, i) => {
-    const x = rest.length <= 3 ? 260 + i * 420 : 160 + i * pitch;
+    const x = rest.length <= 3 ? 200 + i * 340 : 160 + i * pitch;
     const show = eout(sstep(1.2 + i * 0.15, 1.8 + i * 0.15, t));
     const low = 860;
     const top = low - 64;

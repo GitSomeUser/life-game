@@ -1,4 +1,6 @@
 import { ASKS, DEMO_TEAMS, PROBLEMS, REVEALS, money, scoreTeam } from "./blair.mjs";
+import { drawBlairV2 } from "./blair-v2.mjs";
+import { drawMascot } from "./mascot.mjs";
 import {
   DIM, FAINT, FILL, GOLD, INK, MONEYC,
   backOut, bagPile, clamp, ctx, drawBag, ease, eout, fig, lerp, sstep, stroke, text, walkX,
@@ -54,7 +56,8 @@ function caps(s, x, y, o = {}) {
 
 function drawTitle(t) {
   const a = sstep(0.2, 1.0, t);
-  caps("MONTGOMERY BLAIR HIGH SCHOOL", 110, 150, { alpha: a, c: "#e9c98a" });
+  const crest = drawMascot(110, 148, 28);
+  caps("MONTGOMERY BLAIR HIGH SCHOOL", 118 + crest, 150, { alpha: a, c: "#e9c98a" });
   ["Insurance", "Savings", "Annuity"].forEach((name, i) => {
     const y = 270 + i * 92;
     const alpha = sstep(0.45 + i * 0.28, 1.2 + i * 0.28, t);
@@ -334,12 +337,17 @@ function drawProblem(t, problem, teams = TEAMS, live = false, names = null) {
 
 function drawBoard(t, teams = TEAMS, live = false, names = null) {
   const a = sstep(0.2, 0.9, t);
-  caps("BLAIR", 96, 120, { alpha: a, c: "#e9c98a" });
+  const crest = drawMascot(96, 116, 32);
+  caps("BLAIR", 104 + crest, 120, { alpha: a, c: "#e9c98a" });
   text("Scoreboard", 96, 190, { font: "400 64px Didot, Georgia, serif", c: INK, alpha: a });
   drawRows(t, null, ASKS, true, teams, live, names);
 }
 
 export function drawBlair(t, deal, options = {}) {
+  if (options.v2) {
+    drawBlairV2(t, deal, options);
+    return;
+  }
   const teams = options.teams || TEAMS;
   const live = !!options.live;
   const names = options.names || null;
