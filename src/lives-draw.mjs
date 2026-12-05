@@ -5,7 +5,28 @@ import {
   clamp, ctx, ease, eout, fig, pose, sstep, stroke, text, walkPath, circ,
 } from "./noir.mjs";
 
-const PATH = [[400, 530], [620, 470], [860, 520], [1100, 460], [1320, 500]];
+function smoothPts(pts, n = 8) {
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    for (let k = 0; k < n; k += 1) {
+      const t = k / n;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      out.push([
+        0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+        0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3),
+      ]);
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
+const PATH = smoothPts([[400, 524], [680, 496], [960, 482], [1200, 494], [1400, 518]]);
 export const WALK_AT = 5.4;
 const GAP = 0.11;
 const DUR = 13;
@@ -53,7 +74,7 @@ function bandAt(frac, lane) {
 function mini(p) {
   const cx = (HX[0] + WX[0] + FX[0]) / 3;
   const cy = (HX[1] + WX[1] + FX[1]) / 3;
-  return [860 + (p[0] - cx) * 0.5, 230 + (p[1] - cy) * 0.5];
+  return [720 + (p[0] - cx) * 0.75, 460 + (p[1] - cy) * 0.75];
 }
 
 function goldSlot(k) {
@@ -65,28 +86,28 @@ function goldSlot(k) {
 function whiteSlot(k) {
   const col = k % 18;
   const row = Math.floor(k / 18);
-  return { x: 920 + col * 34, y: 858 - row * 50, s: 40 };
+  return { x: 1100 + col * 24, y: 792 - row * 44, s: 36 };
 }
 
 function drawEstimate(t, row, alpha) {
   const a = alpha * eout(sstep(0.3, 1.1, t));
   if (a < 0.02) return;
   const verts = [HX, WX, FX].map(mini);
-  stroke([...verts, verts[0]], { w: 1.8, c: INK, a: 0.7, seed: 8, alpha: a, f: eout(sstep(0.4, 1.4, t)) });
+  stroke([...verts, verts[0]], { w: 2.6, c: INK, a: 0.7, seed: 8, alpha: a, f: eout(sstep(0.4, 1.4, t)) });
   const names = [
-    [verts[0], "Health", 0, -16],
-    [verts[1], "Profession", 8, 22],
-    [verts[2], "Annuity", -8, 22],
+    [verts[0], "Health", 0, -28],
+    [verts[1], "Profession", 0, 52],
+    [verts[2], "Annuity", -14, 36],
   ];
   names.forEach(([p, name, dx, dy], i) => {
     text(name, p[0] + dx, p[1] + dy, {
-      font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif',
-      c: DIM, align: i === 2 ? "right" : i === 1 ? "left" : "center", alpha: a,
+      font: '400 30px "Avenir Next", "Helvetica Neue", sans-serif',
+      c: DIM, align: i === 2 ? "right" : "center", alpha: a,
     });
   });
   const { h, w, f } = row.point;
   const dot = mini([h * HX[0] + w * WX[0] + f * FX[0], h * HX[1] + w * WX[1] + f * FX[1]]);
-  circ(dot[0], dot[1], 8, { c: GOLD, fill: GOLD, w: 1.4, a: 0.4, seed: 14, alpha: a });
+  circ(dot[0], dot[1], 12, { c: GOLD, fill: GOLD, w: 1.6, a: 0.4, seed: 14, alpha: a });
   const read = row.readout;
   const lines = [
     ["To 68", pct(read.survival)],
@@ -95,12 +116,12 @@ function drawEstimate(t, row, alpha) {
     ["Spread", `${times(read.low)}–${times(read.high)}`],
   ];
   lines.forEach((line, i) => {
-    const y = 188 + i * 92;
-    text(line[0], 1180, y, {
-      font: '400 24px "Avenir Next", "Helvetica Neue", sans-serif',
+    const y = 250 + i * 128;
+    text(line[0], 1080, y, {
+      font: '400 36px "Avenir Next", "Helvetica Neue", sans-serif',
       c: DIM, alpha: a,
     });
-    text(line[1], 1180, y + 42, { font: "400 48px Didot, Georgia, serif", c: INK, alpha: a });
+    text(line[1], 1080, y + 64, { font: "400 72px Didot, Georgia, serif", c: INK, alpha: a });
   });
 }
 
@@ -189,11 +210,12 @@ export function drawRun(t, row) {
       const sunk = ease(clamp((frac - fallAt) / 0.1));
       const spot = bandAt(fallAt, lane);
       const stumble = sunk < 0.35;
+      const mates = lives.filter((other) => other.dead && other.age === life.age).length;
       const twin = lives.slice(0, i).filter((other) => other.dead && other.age === life.age).length;
       deadMarks.push({
-        x: spot.px + twin * 36 + (life.age % 2 ? 16 : -10),
-        y: spot.py + 36 + sunk * 100,
-        rot: sunk * 0.95 + (stumble ? Math.sin(t * 16 + i) * 0.18 : 0),
+        x: spot.px + (twin - (mates - 1) / 2) * 22,
+        y: spot.py + 22 + sunk * 56,
+        rot: stumble ? Math.sin(t * 16 + i) * 0.22 : 0,
         s: 58,
         seed: 20 + i,
         u: fallAt * 8,
@@ -249,7 +271,7 @@ export function drawRun(t, row) {
   }
   const whiteA = sstep(20, 26, t);
   if (whiteA > 0.02) {
-    stroke([[960, 860], [1560, 860]], { w: 1.4, c: FAINT, a: 0.6, seed: 16, alpha: whiteA * 0.8 });
+    stroke([[1088, 796], [1528, 796]], { w: 1.4, c: FAINT, a: 0.45, seed: 16, alpha: whiteA * 0.55 });
   }
   stroke(PATH, { w: 2.6, c: GOLD, a: 0.85, seed: 4, f: pathA, alpha: 0.9 });
   AGES.forEach((age) => {
@@ -264,6 +286,7 @@ export function drawRun(t, row) {
   const ticks = deadMarks.filter((mark) => mark.tick).sort((a, b) => a.pathX - b.pathX);
   let lastTick = -999;
   ticks.forEach((mark) => {
+    if (mark.pathX - lastTick < 8) return;
     const close = mark.pathX - lastTick < 46;
     lastTick = mark.pathX;
     const labelY = mark.pathY - (close ? 42 : 20);
@@ -298,7 +321,7 @@ export function drawRun(t, row) {
   standing.forEach((coat) => {
     fig({
       x: coat.x, y: coat.y, s: coat.s, dir: 1, u: 0, st: 1, seed: coat.seed,
-      alpha: coat.alpha, c: coat.gold ? GOLD : INK, band: coat.gold ? GOLD : INK, fill: FILL,
+      alpha: coat.alpha * (coat.gold ? 1 : 0.6), c: coat.gold ? GOLD : INK, band: coat.gold ? GOLD : INK, fill: FILL,
     });
   });
   ctx.restore();
