@@ -218,15 +218,15 @@ function drawTriangle(t) {
   const react = scripted ? beat(t).react : 0;
   if (react > 0.02) stroke(tri, { w: 2.6, c: GOLD, a: 1.3, seed: 22, alpha: react * (0.45 + 0.25 * Math.sin(t * 6)) });
   const label = sstep(0.4, 1.3, t);
-  iconHealth(HX[0], HX[1] - 188, label);
-  text("Health", HX[0], HX[1] - 86, { font: "400 52px Didot, Georgia, serif", c: INK, align: "center", alpha: label });
-  text("Insurance", HX[0], HX[1] - 46, { font: '400 32px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "center", alpha: label });
-  iconWork(1000, 320, label);
-  text("Profession", 1100, 458, { font: "400 44px Didot, Georgia, serif", c: INK, align: "right", alpha: label });
-  text("Spender", 1100, 498, { font: '400 32px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "right", alpha: label });
-  iconSave(FX[0] - 210, FX[1] - 130, label);
-  text("Annuity", 72, FX[1] + 36, { font: "400 44px Didot, Georgia, serif", c: INK, align: "left", alpha: label });
-  text("Saver", 72, FX[1] + 74, { font: '400 32px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "left", alpha: label });
+  iconHealth(HX[0], HX[1] - 168, label);
+  text("Health", HX[0], HX[1] - 78, { font: "400 52px Didot, Georgia, serif", c: INK, align: "center", alpha: label });
+  text("Insurance", HX[0], HX[1] - 38, { font: '400 32px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "center", alpha: label });
+  iconWork(WX[0] + 8, WX[1] - 110, label);
+  text("Profession", WX[0] - 48, WX[1] + 44, { font: "400 44px Didot, Georgia, serif", c: INK, align: "right", alpha: label });
+  text("Spender", WX[0] - 48, WX[1] + 80, { font: '400 32px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "right", alpha: label });
+  iconSave(FX[0] - 96, FX[1] - 110, label);
+  text("Annuity", FX[0] - 48, FX[1] + 44, { font: "400 44px Didot, Georgia, serif", c: INK, align: "right", alpha: label });
+  text("Saver", FX[0] - 48, FX[1] + 80, { font: '400 32px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "right", alpha: label });
   for (let i = 0; i < teams; i += 1) {
     const p = xy(spotNow(i, t));
     const on = i === (scripted ? Math.max(beat(t).who, 0) : active) && (scripted ? beat(t).who === i : true);

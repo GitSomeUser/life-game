@@ -5,8 +5,11 @@ export const PROBLEMS = [
     id: "insurance",
     deal: "good",
     kicker: "Insurance",
-    title: "A small price for a far million",
-    line: "What is 10% of $1,000,000 worth today, 30 years early, at 5%?",
+    lines: [
+      "90% chance you live 30 more years, 10% chance you don’t.",
+      "If you don’t, the policy pays $1,000,000.",
+      "At 5%, what is a fair price to pay today? Good deal or bad deal?",
+    ],
     formula: "100,000  ÷  (1.05)³⁰",
     key: "insurance",
     anchor: ANCHORS.insurance,
@@ -15,8 +18,11 @@ export const PROBLEMS = [
     id: "savings",
     deal: "good",
     kicker: "Savings",
-    title: "Ten thousand at the end of every year",
-    line: "Thirty payments of $10,000. What do they become, and what are they worth today?",
+    lines: [
+      "You set aside $10,000 at the end of every year for 30 years, at 5%.",
+      "What does that pile become? What is it worth today?",
+      "Good deal or bad deal?",
+    ],
     asks: [
       { key: "savingsFuture", label: "Later", formula: "10,000 × ((1.05)³⁰ − 1) ÷ 0.05", anchor: ANCHORS.savingsFuture },
       { key: "savingsPresent", label: "Today", formula: "10,000 × (1 − (1.05)⁻³⁰) ÷ 0.05", anchor: ANCHORS.savingsPresent },
@@ -26,12 +32,14 @@ export const PROBLEMS = [
     id: "annuity",
     deal: "bad",
     kicker: "Annuity",
-    title: "A million for a short stream",
-    line: "Pay $1,000,000. Receive $30,000 a year. Half are gone after year 5. None remain after year 10.",
+    lines: [
+      "You pay $1,000,000 today. You receive $30,000 at the end of each year.",
+      "Half are gone after year 5. No one remains after year 10.",
+      "At 5%, what is that stream worth today? Good deal or bad deal?",
+    ],
     formula: "30,000 ÷ (1.05)^t  for five years, then half of that for five more",
     key: "annuity",
     anchor: ANCHORS.annuity,
-    aside: "About $819,000 less than the premium.",
   },
 ];
 
