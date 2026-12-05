@@ -54,8 +54,8 @@ document.getElementById("team").textContent = q.get("name") || "Team " + team;
 document.getElementById("read").innerHTML = [
   row("To 68", q.get("surv") ? q.get("surv") + "%" : "—"),
   row("Savings rate", q.get("save") ? q.get("save") + "%" : "—"),
-  row("Median", q.get("med") ? q.get("med") + "×" : "—"),
-  row("Spread", q.get("lo") && q.get("hi") ? q.get("lo") + "× – " + q.get("hi") + "×" : "—"),
+  q.get("income") ? row("Income", q.get("income")) : row("Median", q.get("med") ? q.get("med") + "×" : "—"),
+  q.get("income") ? "" : row("Spread", q.get("lo") && q.get("hi") ? q.get("lo") + "× – " + q.get("hi") + "×" : "—"),
   row("Goal", q.get("goal") || "10× pay, alive at 68"),
 ].join("");
 </script>

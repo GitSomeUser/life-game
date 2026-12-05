@@ -38,7 +38,7 @@ export function mascotHref() {
   return MASCOT_FALLBACK;
 }
 
-export function drawMascot(x, y, h = 36) {
+export function drawMascot(x, y, h = 48) {
   const image = mascotImage();
   if (!image || !image.complete || !image.naturalWidth) return 0;
   const w = h * (image.naturalWidth / image.naturalHeight);
