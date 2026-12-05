@@ -4,7 +4,7 @@ import { GOLD_BOX, WHITE_BOX, groupBackdrop, packSlots } from "./arrival.mjs";
 import { FOCUS } from "./span.mjs";
 import {
   DIM, FAINT, FILL, GOLD, INK,
-  clamp, ctx, drawBag, ease, eout, fig, pose, sstep, stroke, text, walkPath, circ,
+  clamp, ctx, drawBag, ease, eout, fig, lerp, pose, sstep, stroke, text, walkPath, circ,
 } from "./noir.mjs";
 
 function smoothPts(pts, n = 8) {
@@ -89,24 +89,24 @@ function mini(p) {
 
 function drawProp(kind, x, y, alpha) {
   if (kind === "flower") {
-    stroke([[x, y + 4], [x, y - 40]], { w: 2, c: "#6f8f72", seed: 3, a: 0.3, alpha });
+    stroke([[x, y + 2], [x, y - 16]], { w: 2, c: "#6f8f72", seed: 3, a: 0.3, alpha });
     for (let i = 0; i < 5; i += 1) {
       const th = -Math.PI / 2 + (i / 5) * Math.PI * 2;
-      circ(x + Math.cos(th) * 12, y - 40 + Math.sin(th) * 12, 6, { c: INK, fill: "#d7c6b0", w: 1.3, seed: 4 + i, a: 0.2, alpha });
+      circ(x + Math.cos(th) * 8, y - 16 + Math.sin(th) * 8, 4.5, { c: INK, fill: "#d7c6b0", w: 1.2, seed: 4 + i, a: 0.2, alpha });
     }
-    circ(x, y - 40, 4, { c: GOLD, fill: GOLD, w: 1.2, seed: 9, a: 0.2, alpha });
+    circ(x, y - 16, 3, { c: GOLD, fill: GOLD, w: 1.1, seed: 9, a: 0.2, alpha });
   } else if (kind === "bag") {
-    drawBag(x, y - 8, 42, { alpha, seed: 11 });
+    drawBag(x, y, 26, { alpha, seed: 11 });
   } else if (kind === "pebble") {
-    stroke([[x - 11, y + 2], [x - 4, y - 7], [x + 10, y - 2], [x + 4, y + 6], [x - 11, y + 2]], {
-      close: true, w: 1.6, c: DIM, seed: 12, a: 0.4, alpha, fill: "#3a3834",
+    stroke([[x - 9, y + 2], [x - 3, y - 6], [x + 8, y - 1], [x + 3, y + 5], [x - 9, y + 2]], {
+      close: true, w: 1.5, c: DIM, seed: 12, a: 0.4, alpha, fill: "#3a3834",
     });
-    stroke([[x + 8, y + 2], [x + 12, y - 16], [x + 16, y - 4]], { w: 1.5, c: "#6f8f72", seed: 15, a: 0.35, alpha });
+    stroke([[x + 6, y + 1], [x + 9, y - 12], [x + 13, y - 2]], { w: 1.4, c: "#6f8f72", seed: 15, a: 0.35, alpha });
   } else if (kind === "medal") {
-    stroke([[x - 8, y - 34], [x - 3, y - 12], [x + 3, y - 12], [x + 8, y - 34]], {
-      close: true, w: 1.6, c: GOLD, seed: 13, a: 0.3, alpha, fill: "rgba(212,171,82,.55)",
+    stroke([[x - 6, y - 22], [x - 2, y - 8], [x + 2, y - 8], [x + 6, y - 22]], {
+      close: true, w: 1.4, c: GOLD, seed: 13, a: 0.3, alpha, fill: "rgba(212,171,82,.55)",
     });
-    circ(x, y - 2, 12, { c: GOLD, fill: "#1a1814", w: 2.2, seed: 14, a: 0.3, alpha });
+    circ(x, y, 9, { c: GOLD, fill: "#1a1814", w: 2, seed: 14, a: 0.3, alpha });
   }
 }
 
@@ -150,6 +150,59 @@ function drawEstimate(t, row, alpha) {
     });
     text(line[1], 1080, y + 64, { font: "400 72px Didot, Georgia, serif", c: INK, alpha: a });
   });
+}
+
+const GROUND_DROP = 96;
+const GRAVE_S = 58;
+
+function groundYAt(x) {
+  let best = along(0);
+  let bestD = Infinity;
+  for (let i = 0; i <= 48; i += 1) {
+    const p = along(i / 48);
+    const d = Math.abs(p.x - x);
+    if (d < bestD) {
+      bestD = d;
+      best = p;
+    }
+  }
+  return best.y + GROUND_DROP;
+}
+
+function placeGraves(marks) {
+  const pitchX = 80;
+  const pitchY = 96;
+  const placed = [];
+  const ordered = [...marks].sort((a, b) => a.pathX - b.pathX || a.seed - b.seed);
+  const slotX = (x) => clamp(180 + Math.round((x - 180) / pitchX) * pitchX, 180, 1460);
+  for (const mark of ordered) {
+    let chosen = null;
+    for (let row = 0; row < 5 && !chosen; row += 1) {
+      for (let step = 0; step <= 12 && !chosen; step += 1) {
+        const dirs = step === 0 ? [0] : [-step, step];
+        for (const dir of dirs) {
+          const x = slotX(mark.pathX + dir * pitchX);
+          const y = groundYAt(x) + row * pitchY;
+          if (y > 810) continue;
+          const clash = placed.some((p) => Math.abs(p.x - x) < pitchX - 8 && Math.abs(p.y - y) < pitchY - 8);
+          if (!clash) {
+            chosen = { x, y, side: dir };
+            break;
+          }
+        }
+      }
+    }
+    if (!chosen) {
+      let y = groundYAt(slotX(mark.pathX));
+      const x = slotX(mark.pathX);
+      while (placed.some((p) => Math.abs(p.x - x) < pitchX - 8 && Math.abs(p.y - y) < pitchY - 8)) y += pitchY;
+      chosen = { x, y, side: 0 };
+    }
+    placed.push(chosen);
+    mark.homeX = chosen.x;
+    mark.homeY = chosen.y;
+    mark.side = chosen.side;
+  }
 }
 
 function drawCone(origin, aim, alpha) {
@@ -242,24 +295,19 @@ export function drawRun(t, row) {
     if (life.dead && frac >= fallAt) {
       const sunk = ease(clamp((frac - fallAt) / 0.1));
       const spot = bandAt(fallAt, lane);
-      const stumble = sunk < 0.35;
-      const mates = lives.filter((other) => other.dead && other.age === life.age).length;
-      const twin = lives.slice(0, i).filter((other) => other.dead && other.age === life.age).length;
+      const stumble = sunk < 0.55;
       deadMarks.push({
-        x: spot.px + (twin - (mates - 1) / 2) * 32,
-        y: spot.py + 26 + sunk * 64,
-        rot: stumble ? Math.sin(t * 16 + i) * 0.22 : 0,
-        s: 84,
+        sunk,
+        s: GRAVE_S,
         seed: 20 + i,
         u: fallAt * 8,
-        st: stumble ? 0.15 : 1,
-        alpha: appear * (0.62 + (1 - sunk) * 0.35),
-        lean: stumble ? Math.sin(t * 14 + i) * 0.12 : 0.04,
+        st: stumble ? 0.2 : 1,
+        alpha: appear * (0.86 + (1 - sunk) * 0.1),
+        lean: stumble ? Math.sin(t * 14 + i) * 0.1 : 0,
         flail: stumble,
-        age: life.age,
+        rot: stumble ? Math.sin(t * 16 + i) * 0.16 : 0,
         prop: !pillar ? null : pillar === "health" ? "flower" : pillar === "frugality" ? (life.clear ? "bag" : "pebble") : (life.clear ? "medal" : null),
-        showProp: sunk > 0.72,
-        tick: sunk > 0.45,
+        showProp: sunk > 0.62,
         pathX: spot.px,
         pathY: spot.py,
       });
@@ -276,15 +324,16 @@ export function drawRun(t, row) {
       const from = bandAt(0.995, lane);
       const settle = ease(clamp((since - DUR) / 0.7));
       const pop = settle > 0.05 && settle < 0.95 ? 1 + 0.1 * Math.sin(settle * Math.PI) : 1;
-      const jump = pillar === "health" && prize ? Math.abs(Math.sin(t * 7 + i)) * Math.max(18, slot.s * 0.6) : 0;
+      const jump = pillar === "health" && prize ? Math.abs(Math.sin(t * 7 + i)) * Math.min(16, Math.max(10, slot.s * 0.35)) : 0;
+      const y = from.y + (slot.y - from.y) * settle - jump;
+      const hat = y - slot.s * 1.08;
       standing.push({
         x: from.x + (slot.x - from.x) * settle,
-        y: from.y + (slot.y - from.y) * settle - jump,
+        y: hat < 108 ? y + (108 - hat) : y,
         s: slot.s * (prize ? pop : 1),
         seed: 20 + i,
         gold: prize,
         alpha: appear,
-        prop: pillar === "frugality" ? (life.clear ? "bag" : "pebble") : pillar === "prestige" && life.clear ? "medal" : null,
       });
       return;
     }
@@ -294,11 +343,12 @@ export function drawRun(t, row) {
       lead = spot;
     }
     walking.push({
-      x: spot.x, y: spot.y, s: 82, seed: 20 + i,
+      x: spot.x, y: spot.y, s: 78, seed: 20 + i,
       u: frac * 9, st: 0.12, alpha: appear, rot: 0,
       bills: pillar === "prestige",
     });
   });
+  placeGraves(deadMarks);
 
   ctx.save();
   applyCamera(t, lead);
@@ -320,38 +370,45 @@ export function drawRun(t, row) {
     stroke([[whiteFrame.l, whiteFrame.b], [whiteFrame.r, whiteFrame.b]], { w: 1.4, c: FAINT, a: 0.45, seed: 16, alpha: whiteA * 0.55 });
   }
   stroke(PATH, { w: 2.6, c: GOLD, a: 0.85, seed: 4, f: pathA, alpha: 0.9 });
+  const ground = [];
+  for (let i = 0; i <= 28; i += 1) {
+    const p = along(i / 28);
+    ground.push([p.x, p.y + GROUND_DROP]);
+  }
+  stroke(ground, { w: 1.5, c: FAINT, a: 0.4, seed: 5, f: pathA, alpha: 0.55 });
   AGES.forEach((age) => {
     const p = along((age - 18) / 50);
     const show = sstep(5.2, 6.4, t);
-    stroke([[p.x, p.y - 8], [p.x, p.y + 14]], { w: 1.3, c: FAINT, seed: age, a: 0.35, alpha: show });
-    text(String(age), p.x, p.y + 36, {
+    stroke([[p.x, p.y - 16], [p.x, p.y + 8]], { w: 1.3, c: FAINT, seed: age, a: 0.35, alpha: show });
+    text(String(age), p.x, p.y - 26, {
       font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif',
       c: DIM, align: "center", alpha: show,
     });
   });
-  const ticks = deadMarks.filter((mark) => mark.tick).sort((a, b) => a.pathX - b.pathX);
-  let lastTick = -999;
-  ticks.forEach((mark) => {
-    if (mark.pathX - lastTick < 8) return;
-    const close = mark.pathX - lastTick < 46;
-    lastTick = mark.pathX;
-    const labelY = mark.pathY - (close ? 42 : 20);
-    stroke([[mark.pathX, mark.pathY - 14], [mark.pathX, mark.pathY + 16]], {
-      w: 1.6, c: FALL, seed: 60 + mark.seed, a: 0.3, alpha: 0.9,
-    });
-    text(String(mark.age), mark.pathX, labelY, {
-      font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif',
-      c: FALL, align: "center", alpha: 0.95,
-    });
-  });
   deadMarks.forEach((mark) => {
+    const settled = mark.sunk > 0.94;
+    const x = lerp(mark.pathX, mark.homeX, mark.sunk);
+    const y = lerp(mark.pathY + 6, mark.homeY, mark.sunk);
+    if (settled) {
+      stroke([[x - 20, y + 1], [x + 20, y + 1]], { w: 2, c: FAINT, seed: 40 + mark.seed, a: 0.45, alpha: mark.alpha });
+    }
     fig({
-      x: mark.x, y: mark.y, s: mark.s, dir: 1, u: mark.u, st: mark.st, seed: mark.seed,
-      rot: mark.rot, lean: mark.lean, alpha: mark.alpha,
-      armF: mark.flail ? pose.flailF : undefined,
-      armB: mark.flail ? pose.flailB : undefined,
-      c: FALL, band: FALL, fill: "rgba(0,0,0,0)",
+      x, y, s: mark.s, dir: 1, u: mark.u, st: settled ? 1 : mark.st, seed: mark.seed,
+      rot: settled ? 0 : mark.rot, lean: settled ? 0 : mark.lean, alpha: mark.alpha,
+      armF: !settled && mark.flail ? pose.flailF : undefined,
+      armB: !settled && mark.flail ? pose.flailB : undefined,
+      c: FALL, band: FALL, fill: FILL,
     });
+    if (!mark.prop || !mark.showProp) return;
+    const lean = mark.side > 0 ? 1 : -1;
+    const prop = mark.prop === "bag"
+      ? [x + lean * 18, y - mark.s * 0.22]
+      : mark.prop === "pebble"
+        ? [x + lean * 16, y - 2]
+        : mark.prop === "medal"
+          ? [x + lean * 4, y - mark.s * 0.48]
+          : [x + lean * 16, y - mark.s * 0.5];
+    drawProp(mark.prop, prop[0], prop[1], mark.alpha);
   });
   walking.forEach((coat) => {
     fig({
@@ -369,27 +426,20 @@ export function drawRun(t, row) {
       x: coat.x, y: coat.y, s: coat.s, dir: 1, u: 0, st: 1, seed: coat.seed,
       alpha: coat.alpha * (coat.gold ? 1 : 0.6), c: coat.gold ? GOLD : INK, band: coat.gold ? GOLD : INK, fill: FILL,
     });
-    if (coat.prop) drawProp(coat.prop, coat.x + 18, coat.y - coat.s * 0.15, coat.alpha);
   });
-  walking.forEach((coat) => {
-    if (!coat.bills) return;
-    for (let k = 1; k <= 3; k += 1) {
-      const bx = coat.x - 26 * k;
-      const by = coat.y - 48 - (k % 2) * 16;
-      const bw = 16;
-      const bh = 8;
-      stroke(
-        [[bx - bw, by - bh], [bx + bw, by - bh], [bx + bw, by + bh], [bx - bw, by + bh]],
-        { close: true, w: 1.3, c: GOLD, seed: 80 + k, a: 0.3, alpha: coat.alpha * (0.95 - k * 0.18), fill: "rgba(212,171,82,.22)" },
-      );
-      text("$", bx, by + 4, {
-        font: "400 12px Didot, Georgia, serif", c: GOLD, align: "center", alpha: coat.alpha * (0.95 - k * 0.18),
-      });
-    }
-  });
-  deadMarks.forEach((mark) => {
-    if (!mark.prop || !mark.showProp) return;
-    drawProp(mark.prop, mark.pathX, mark.pathY + 8, mark.alpha);
+  const tossed = walking.filter((coat) => coat.bills).sort((a, b) => b.x - a.x).slice(0, 12);
+  tossed.forEach((coat, i) => {
+    const fade = coat.alpha * (1 - i / 12);
+    if (fade < 0.04) return;
+    const bx = clamp(coat.x - 20, 80, 1480);
+    const by = clamp(coat.y - 22, 120, 820);
+    stroke(
+      [[bx - 11, by - 6], [bx + 11, by - 6], [bx + 11, by + 6], [bx - 11, by + 6]],
+      { close: true, w: 1.2, c: GOLD, seed: 80 + i, a: 0.25, alpha: fade, fill: "rgba(212,171,82,.18)" },
+    );
+    text("$", bx, by + 4, {
+      font: "400 11px Didot, Georgia, serif", c: GOLD, align: "center", alpha: fade,
+    });
   });
   ctx.restore();
 
