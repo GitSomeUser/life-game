@@ -3,7 +3,7 @@ import spec from "../spec/accumulation.json" with { type: "json" };
 import { spotReadout } from "./lives.mjs";
 import { blairTotals } from "./blair.mjs";
 import { drawBlair, fitLabel } from "./blair-draw.mjs";
-import { drawMascot, mascotImage } from "./mascot.mjs";
+import { drawMascot, mascotHref, mascotImage } from "./mascot.mjs";
 import { buildRound, FOCUS } from "./span.mjs";
 import { drawPodium, drawRun, WALK_AT, SCORE_AT } from "./lives-draw.mjs";
 import { successRule } from "./success.mjs";
@@ -651,7 +651,7 @@ function printAll() {
         ${line("Annuity", escapeHtml(raw.annuity || "—"))}
         ${line("Guess", classState.guesses[i] ?? "—")}
         ${line("Cleared", run ? `${run.run.reached} of ${run.run.lives.length}` : "—")}
-        ${line(`<img src="${new URL("assets/blair-mascot.png", location.href).href}" alt="" width="22" height="22"> Blair`, scores[i])}
+        ${line(`<img src="${mascotHref()}" alt="" width="22" height="22"> Blair`, scores[i])}
         ${line("Life$pan+", run ? run.points : "—")}
         ${line("Total", run ? run.total : scores[i])}
       </ul>
