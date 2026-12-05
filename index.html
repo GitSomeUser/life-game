@@ -14,10 +14,11 @@
         <button type="button" data-mode="lifespan"><span>Life$pan</span></button>
         <button type="button" data-mode="lifespan-plus"><span>Life$pan+</span></button>
       </div>
+      <a class="room-link" href="./room.html">Shared screen</a>
       <p id="mode-note"></p>
     </div>
     <div class="brand">
-      <p class="eyebrow">v0.10.5</p>
+      <p class="eyebrow">v0.11.0</p>
       <h1 id="title">Life</h1>
       <p class="dek" id="dek">Life, Life$pan, or Life$pan+.</p>
       <p id="retirement" class="retirement" hidden>Retirement is not built yet.</p>
@@ -80,11 +81,6 @@
           </div>
         </div>
       </aside>
-
-      <aside class="minimap-wrap" aria-label="Minimap">
-        <p class="eyebrow">Minimap</p>
-        <div id="minimap"></div>
-      </aside>
     </div>
 
     <section class="story" aria-live="polite">
@@ -102,7 +98,7 @@
       <h2 id="event-title"></h2>
       <p id="event-detail"></p>
       <figure id="review-card" class="review-card" hidden>
-        <p class="kicker">Promo?</p>
+        <p class="kicker">Gut Check</p>
         <ul id="review-odds"></ul>
         <p id="review-result"></p>
         <p id="review-rule"></p>
@@ -123,6 +119,10 @@
     <div class="board-scroll">
       <div id="board"></div>
     </div>
+    <div id="scene" class="scene" hidden></div>
+    <div class="life-rail" aria-label="Progress">
+      <div class="rail-track"><div id="runner"></div></div>
+    </div>
     </div>
 
     <div class="dock">
@@ -130,6 +130,7 @@
         <svg id="wheel" viewBox="0 0 200 200" aria-hidden="true"></svg>
         <button id="act" type="button">Spin</button>
       </div>
+      <div id="next-step" hidden></div>
       <div class="seed-row">
         <button id="copy" type="button">Copy log</button>
         <p id="roll-readout"></p>
@@ -141,6 +142,6 @@
       <div id="death-stage"></div>
       <p id="death-caption"></p>
     </div>
-    <script type="module" src="./src/main.js"></script>
+    <script type="module" src="./src/main.js?v=21"></script>
   </body>
 </html>

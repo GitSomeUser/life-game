@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scorecard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root { --school-red: #f3efe6; --school-white: #f3efe6; }
+html, body { margin:0; background:#08080a; color:#f3efe6; }
+body { font-family:"Avenir Next", "Helvetica Neue", sans-serif; font-weight:400; }
+main { max-width:640px; margin:0 auto; padding:48px 28px 72px; }
+.k { letter-spacing:.26em; text-transform:uppercase; font-size:13px; color:#e9c98a; }
+.school { color:#a8a49a; font-size:14px; margin-top:8px; }
+h1 { font-family:Didot, "Bodoni 72", Georgia, serif; font-weight:400; font-size:64px; margin:18px 0 0; }
+.team { font-family:Didot, Georgia, serif; font-size:40px; margin:28px 0 0; }
+.lives { font-family:Didot, Georgia, serif; font-size:36px; color:#d4ab52; margin:8px 0 0; }
+.note { color:#a8a49a; font-size:15px; margin-top:8px; }
+.spot { margin-top:22px; color:#d6d1c6; font-size:18px; }
+ul { list-style:none; margin:28px 0 0; padding:0; }
+li { border-top:1px solid #5d5a54; padding:14px 0; display:flex; justify-content:space-between; gap:16px; }
+li b { font-family:Didot, Georgia, serif; font-weight:400; font-size:22px; }
+.dash { color:#5d5a54; }
+button { margin-top:28px; background:none; color:#d4ab52; border:0; border-bottom:1px solid #d4ab52; font:15px "Avenir Next", sans-serif; letter-spacing:.14em; text-transform:uppercase; cursor:pointer; padding:0 0 4px; }
+@media print {
+  html, body { background:#fff; color:#111; }
+  .k, .lives, button { color:#111; }
+  button { display:none; }
+  li { border-color:#bbb; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="k">Scorecard</div>
+  <div class="school">Montgomery Blair High School</div>
+  <h1>Life$pan+</h1>
+  <p class="team" id="team">Team</p>
+  <ul class="read" id="read"></ul>
+  <ul>
+    <li><span>Insurance</span><b class="dash">—</b></li>
+    <li><span>Savings, later</span><b class="dash">—</b></li>
+    <li><span>Savings, today</span><b class="dash">—</b></li>
+    <li><span>Annuity</span><b class="dash">—</b></li>
+    <li><span>Formula</span><b class="dash">—</b></li>
+  </ul>
+  <button type="button" onclick="print()">Print</button>
+</main>
+<script>
+const q = new URLSearchParams(location.search);
+const team = q.get("team") || "1";
+const row = (name, value) => `<li><span>${name}</span><b>${value}</b></li>`;
+document.getElementById("team").textContent = "Team " + team;
+document.getElementById("read").innerHTML = [
+  row("To 68", q.get("surv") ? q.get("surv") + "%" : "—"),
+  row("Savings rate", q.get("save") ? q.get("save") + "%" : "—"),
+  row("Median", q.get("med") ? q.get("med") + "×" : "—"),
+  row("Spread", q.get("lo") && q.get("hi") ? q.get("lo") + "× – " + q.get("hi") + "×" : "—"),
+  row("Goal", "10× pay, alive at 68"),
+].join("");
+</script>
+</body>
+</html>

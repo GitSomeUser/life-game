@@ -1,4 +1,5 @@
 import { deathMarkup } from "./death.mjs";
+import { mountBlair } from "./classroom.mjs";
 import {
   choiceCost,
   choiceFail,
@@ -9,11 +10,16 @@ import {
   openingFigures,
   currentSpace,
   deathProbability,
+  gutCheckOdds,
   isEntirety,
   isYearMode,
   portraitStats,
   resolveChoice,
+  buyCover,
+  finishCover,
+  coverPremium,
   spin,
+  spinPay,
   track,
   triangleRates,
 } from "./engine.mjs";
@@ -68,6 +74,8 @@ const copyBtn = document.querySelector("#copy");
 const resumeOpenBtn = document.querySelector("#resume-open");
 const readout = document.querySelector("#roll-readout");
 const wheel = document.querySelector("#wheel");
+const runnerEl = document.querySelector("#runner");
+const sceneEl = document.querySelector("#scene");
 
 let spec = null;
 let state = null;
@@ -81,6 +89,8 @@ let playerSlot = 0;
 let audioCtx = null;
 let climbShift = null;
 let climbSize = "";
+let bank = { shown: null, flash: 0, drop: false };
+let sceneTimer = 0;
 
 const H = { x: 130, y: 22 };
 const W = { x: 230, y: 195.205 };
@@ -246,7 +256,8 @@ function gameName() {
 }
 
 function startPath(pathName) {
-  if (!gameName() || !state?.mode) return;
+  if (!state?.mode || state.path) return;
+  stopMotion();
   state = choosePath(spec, createGame(spec, state.seed, state.point, state.mode), pathName);
   pointLocked = true;
   inspect = null;
@@ -260,7 +271,23 @@ function lastSpin() {
   return null;
 }
 
+function movePay(spun = lastSpin()) {
+  if (!spun) return null;
+  const index = state.log.lastIndexOf(spun);
+  const follow = index >= 0 ? state.log[index + 1] : null;
+  const landed = follow && (follow.t === "resolve" || follow.t === "decision") ? follow : null;
+  return {
+    count: spun.paydayAges?.length || 0,
+    cash: spun.paydayCash || 0,
+    salaryDelta: landed?.salaryDelta || 0,
+    cashDelta: landed?.t === "resolve" ? landed.cashDelta || 0 : 0,
+  };
+}
+
 function logLine(entry) {
+  if (entry.t === "pay") {
+    return `${entry.n}. Pay spin ${entry.roll}. Each Payday pays ${money(entry.salary)}.`;
+  }
   if (entry.t === "decision" && entry.choice === "path") {
     const where = state?.mode === "life" ? entry.title : `at ${entry.age}`;
     return `${entry.n}. Path ${entry.value} ${where}. Savings ${money(entry.cash)}.`;
@@ -272,16 +299,20 @@ function logLine(entry) {
   }
   if (entry.t === "spin") {
     const stop = entry.discarded ? `, stop, ${entry.discarded} unused` : "";
-    const pay = entry.paydayCash ? `, payday ${money(entry.paydayCash)}` : "";
-    const reviewed = entry.reviews?.length ? `, promo ${entry.reviews.map((item) => item.id).join(", ")}` : "";
-    const year = state?.mode !== "life" && (entry.yearPay || entry.yearBill)
+    const reviewed = entry.gutChecks?.length ? `, gut check ${entry.gutChecks.map((item) => item.id).join(", ")}` : "";
+    if (state?.mode === "life") {
+      const count = entry.paydayAges?.length || 0;
+      const pay = count
+        ? `, ${count} ${count === 1 ? "Payday" : "Paydays"} passed or landed, collected ${money(entry.paydayCash)}`
+        : ", no Payday";
+      return `${entry.n}. Spin ${entry.roll}. ${entry.title}${stop}${pay}. Savings ${money(entry.cash)}. Annual pay ${money(entry.salary)}.`;
+    }
+    const year = entry.yearPay || entry.yearBill
       ? `, paid ${money(entry.yearPay)}, expenses ${money(entry.yearBill)}`
       : "";
-    const span = state?.mode === "life" ? entry.title : `${entry.fromAge} \u2192 ${entry.toAge}`;
-    const passed = state?.mode !== "life" && entry.moved
-      ? `, ${entry.moved} ${entry.moved === 1 ? "year" : "years"} passed`
-      : "";
-    return `${entry.n}. Spin ${entry.roll}. ${span}${passed}${stop}${pay}${reviewed}${year}. Savings ${money(entry.cash)}.`;
+    const word = entry.moved === 1 ? "year" : "years";
+    const passed = Number.isFinite(entry.moved) ? `, ${entry.moved} ${word} passed` : "";
+    return `${entry.n}. Spin ${entry.roll}. ${entry.fromAge} \u2192 ${entry.toAge}${passed}${stop}${reviewed}${year}. Savings ${money(entry.cash)}.`;
   }
   if (entry.t === "resolve") {
     const name = entry.flavor ? entry.flavor.caption : entry.title;
@@ -298,7 +329,7 @@ function spaceMark(space) {
 }
 
 function spaceName(space) {
-  if (isYearMode(state) && space.kind === "payday") return "Promo?";
+  if (isYearMode(state) && space.kind === "payday") return spec.meta.gutCheck.title;
   return space.title;
 }
 
@@ -354,7 +385,57 @@ function routePath(points, lane) {
   return rows.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" ");
 }
 
+function renderLifeStrip() {
+  const spaces = state.path ? track(spec, state.path) : track(spec, "work");
+  const here = state.path ? state.index : -1;
+  if (state.phase === "ended") {
+    const podium = document.createElement("div");
+    podium.className = "podium";
+    const name = document.querySelector("#player-name")?.textContent || "Player 1";
+    const places = [
+      { place: 2, who: "Second" },
+      { place: 1, who: name },
+      { place: 3, who: "Third" },
+    ];
+    for (const row of places) {
+      const pod = document.createElement("div");
+      pod.className = `pod place-${row.place}`;
+      const who = document.createElement("p");
+      who.textContent = row.who;
+      const block = document.createElement("div");
+      block.className = "block";
+      block.textContent = String(row.place);
+      pod.append(who, block);
+      podium.append(pod);
+    }
+    boardEl.className = "climb life-simple";
+    boardEl.replaceChildren(podium);
+    return;
+  }
+  const view = document.createElement("div");
+  view.className = "life-board";
+  const title = document.createElement("p");
+  title.className = "life-now";
+  title.textContent = here >= 0 ? spaces[here].title : "The road";
+  const row = document.createElement("div");
+  row.className = "life-strip";
+  const start = Math.max(0, here < 0 ? 0 : here - 1);
+  for (let i = start; i < Math.min(spaces.length, start + 6); i += 1) {
+    const spot = document.createElement("div");
+    spot.className = `life-spot${i === here ? " now" : i < here ? " passed" : ""}`;
+    spot.textContent = spaces[i].title;
+    row.append(spot);
+  }
+  view.append(title, row);
+  boardEl.className = "climb life-simple";
+  boardEl.replaceChildren(view);
+}
+
 function renderBoard() {
+  if (state?.mode === "life") {
+    renderLifeStrip();
+    return;
+  }
   const here = state.path ? currentSpace(spec, state) : null;
   const viewW = Math.max(boardEl.clientWidth || 0, boardEl.parentElement?.clientWidth || 0, 360);
   const viewH = Math.max(boardEl.clientHeight || 0, boardEl.parentElement?.clientHeight || 0, 280);
@@ -420,11 +501,11 @@ function renderBoard() {
         tag.className = alt ? "begin-tag vibrate alt" : "begin-tag vibrate";
         tag.textContent = point.lane === "study" ? "Begin study" : "Make money now";
         btn.append(tag);
-        btn.disabled = !gameName() || !state.mode;
+        btn.disabled = !state.mode;
         btn.setAttribute("aria-pressed", "false");
         btn.addEventListener("click", (event) => {
           event.stopPropagation();
-          if (!gameName() || !state.mode) return;
+          if (!state.mode) return;
           startPath(point.lane);
           render();
         });
@@ -438,10 +519,14 @@ function renderBoard() {
     track.append(btn);
   }
 
-  const walker = document.createElement("div");
-  walker.className = "climb-walker";
-  walker.innerHTML = `<svg viewBox="0 0 64 72" aria-hidden="true"><circle cx="30" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M30 18 L26 36 L14 62 M26 36 L40 58 M22 28 L44 34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  view.append(track, walker);
+  view.append(track);
+  const walking = !snap && scrollMs > 0;
+  if (walking) view.classList.add("moving");
+  const pace = () => {
+    if (!walking) return;
+    track.style.transitionDuration = `${scrollMs}ms`;
+    track.style.transitionTimingFunction = "linear";
+  };
   boardEl.className = "climb";
   boardEl.replaceChildren(view);
   const apply = () => {
@@ -452,6 +537,7 @@ function renderBoard() {
     track.style.transform = `translateY(${climbShift}px)`;
     requestAnimationFrame(() => {
       track.style.transition = "";
+      pace();
       apply();
     });
   } else {
@@ -490,42 +576,46 @@ function showFlavor(card) {
   flavorCaptionEl.textContent = moodLine[card.mood] || card.mood;
 }
 
-function reviewSentence(review) {
-  const pay = money(review.salaryAfter);
-  if (review.id === "closer") return `The triangle moves slightly closer to the goal. Pay stays ${pay}.`;
-  if (review.id === "away") return `The triangle moves slightly away from the goal. Pay stays ${pay}.`;
-  if (review.id === "big-bonus") {
-    return `Temporary pay bonus ${money(review.cashDelta)}, this year only, and a permanent pay increase. Pay is ${pay}.`;
-  }
-  if (review.id === "demo") {
-    const held = review.held ? " The demotion stops at 80% of starting pay." : "";
-    return `Temporary expense increase ${money(review.expenseAdded)}, this year only, and a permanent pay decrease. Pay is ${pay}.${held}`;
-  }
-  if (review.id === "temp-bonus") return `Temporary pay bonus, this year only: ${money(review.cashDelta)}.`;
-  if (review.id === "temp-cut") return `Temporary pay cut, this year only: ${money(review.cashDelta)}.`;
-  if (review.id === "promo") return `Permanent pay promotion. Pay is ${pay}. A later demotion cannot go below 80% of starting pay.`;
-  if (review.id === "expenses") return `Expenses increase by ${money(review.expenseAdded)} this year, and the increase stays.`;
-  return "Stay the same.";
+function gutResult(check) {
+  return spec.meta.gutCheck.results.find((row) => row.id === check.id);
 }
 
-function showReview(reviews) {
-  if (!reviews?.length) {
+function gutSentence(check) {
+  const copy = spec.meta.gutCheck.copy;
+  const result = gutResult(check);
+  const held = check.held ? ` ${copy.floor}` : "";
+  return `${result.label}. ${result.line} Pay is ${money(check.salaryAfter)}.${held}`;
+}
+
+function showGutCheck(checks) {
+  if (!checks?.length) {
     reviewCardEl.hidden = true;
     reviewOddsEl.replaceChildren();
     reviewResultEl.textContent = "";
     reviewRuleEl.textContent = "";
     return;
   }
+  const gut = spec.meta.gutCheck;
   reviewCardEl.hidden = false;
   reviewOddsEl.replaceChildren();
-  const bands = spec.meta.review[state.mode]?.bands || [];
-  for (const band of bands) {
+  const odds = gutCheckOdds(spec, state.mode, state.point);
+  for (const result of gut.results) {
     const li = document.createElement("li");
-    li.textContent = band.label;
+    li.textContent = `${result.label} ${Math.round(odds[result.id] * 100)}%`;
     reviewOddsEl.append(li);
   }
-  reviewResultEl.textContent = reviews.map((review) => `Age ${review.age}: ${reviewSentence(review)}`).join(" ");
-  reviewRuleEl.textContent = "A later demotion cannot drop pay below 80% of starting pay. Temporary means this year only.";
+  const lines = [];
+  for (const check of checks) {
+    if (check.landed) {
+      const lead = check.weak ? gut.copy[check.weak] : gut.copy.review;
+      lines.push(`${lead} ${gutSentence(check)}`);
+    } else {
+      const passed = gut.copy.pass.replace("{age}", check.age).replace("{label}", gutResult(check).label);
+      lines.push(`${passed} Pay ${money(check.salaryAfter)}.${check.held ? ` ${gut.copy.floor}` : ""}`);
+    }
+  }
+  reviewResultEl.textContent = lines.join(" ");
+  reviewRuleEl.textContent = gut.copy.rule;
   reviewCardEl.scrollIntoView({ block: "nearest" });
 }
 
@@ -547,16 +637,18 @@ function renderStory() {
     const workLine = stake
       ? `Work makes money right away: no tuition, and you start with ${money(workStart)}.`
       : `Work makes money right away: no tuition, so you keep ${money(workStart)} instead of taking on that debt.`;
-    detailEl.textContent = state.mode
+    detailEl.textContent = state.mode === "life"
+      ? `Savings and pay start at $0. Study costs ${money(debt)} now. Both paths can pay as little as ${money(figures.workFloor)}. School can reach ${money(figures.studyPay)}, about 15% higher than work at ${money(figures.workPay)}, and that is not guaranteed. The buttons are by the spinner.`
+      : state.mode
       ? `Study costs ${money(debt)} now and pays ${money(studyPay)} a year after 21. ${workLine} Pay starts at ${money(workPay)}. Same number of ${unit} either way. The house, the cards, the investments, and the kids swing the ending.`
       : "";
-    showReview(null);
+    showGutCheck(null);
     return;
   }
   const spun = lastSpin();
   const bits = [state.mode === "life" ? "Event" : `Age ${space.age}`];
   if (space.kind === "stop") bits.push("stop");
-  if (space.kind === "payday") bits.push(isYearMode(state) ? "promo?" : "payday");
+  if (space.kind === "payday") bits.push(isYearMode(state) ? "gut check" : "payday");
   if (space.kind === "choice") bits.push("choice");
   if (inspect && (!currentSpace(spec, state) || inspect.id !== currentSpace(spec, state).id)) bits.push("on the board");
   const card = flavorSeen(space);
@@ -567,21 +659,32 @@ function renderStory() {
   const extra = [];
   if (!inspect && spun && spun.spaceId === space.id && isYearMode(state) && Number.isFinite(spun.moved)) {
     const word = spun.moved === 1 ? "year" : "years";
-    extra.push(`Age ${spun.toAge}. ${spun.moved} ${word} passed.`);
+    extra.push(`${spun.moved} ${word} passed. You are ${spun.toAge}.`);
   }
-  if (!inspect && spun && spun.spaceId === space.id && state.mode === "life" && spun.paydayCash) {
-    extra.push(`Payday on the way: ${money(spun.paydayCash)}.`);
+  if (!inspect && spun && spun.spaceId === space.id && state.mode === "life") {
+    const paid = movePay(spun);
+    const count = paid.count;
+    const passed = count
+      ? `${count} ${count === 1 ? "Payday" : "Paydays"} passed or landed. Collected ${money(paid.cash)}.`
+      : "No Payday this move.";
+    const bits = [passed];
+    if (paid.cashDelta) {
+      const sign = paid.cashDelta > 0 ? "+" : "\u2212";
+      bits.push(`This square ${sign}${money(Math.abs(paid.cashDelta))}.`);
+    }
+    if (paid.salaryDelta) {
+      const sign = paid.salaryDelta > 0 ? "up" : "down";
+      bits.push(`Annual pay ${sign} ${money(Math.abs(paid.salaryDelta))}.`);
+    }
+    extra.push(bits.join(" "));
   }
   if (!inspect && spun && isYearMode(state) && (spun.yearPay || spun.yearBill)) {
     extra.push(`Paid ${money(spun.yearPay)} and charged ${money(spun.yearBill)}.`);
   }
   if (!inspect && spun?.cardPaid) extra.push(`The cards come due: ${money(spun.cardPaid)}.`);
   if (!inspect && state.cardBalance > 0) extra.push(`Card balance ${money(state.cardBalance)}. It stacks each space.`);
-  const reviews = !inspect && spun && spun.spaceId === space.id ? spun.reviews : null;
-  showReview(reviews);
-  if (reviews?.length && (spun.yearPay || spun.yearBill)) {
-    reviewResultEl.textContent += ` Paid ${money(spun.yearPay)} and charged ${money(spun.yearBill)}.`;
-  }
+  const checks = !inspect && spun && spun.spaceId === space.id ? spun.gutChecks : null;
+  showGutCheck(checks);
   if (!inspect && spun && spun.spaceId === space.id && spun.discarded) {
     extra.push(`The move stopped here. ${spun.discarded} steps unused.`);
   }
@@ -590,36 +693,19 @@ function renderStory() {
   const waiting = onHere && state.phase === "choice" && here?.choice;
   const settled = onHere && state.lastChoice && here?.choice && state.lastChoice.spaceId === here.id && state.phase !== "choice";
   if (waiting) extra.unshift(choiceLine(here));
-  let lead = card ? "" : space.detail;
-  if (!card && isYearMode(state) && space.kind === "payday") lead = "Promo? The odds for this mode are on the card.";
-  detailEl.textContent = [lead, ...extra].filter(Boolean).join(" ");
-
-  if (waiting || settled) {
-    const picked = settled ? Boolean(state.lastChoice.accept) : null;
-    for (const [accept, label] of [
-      [true, here.choice.yesLabel],
-      [false, here.choice.noLabel],
-    ]) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "choice decision";
-      const span = document.createElement("span");
-      if (picked == null) span.className = accept ? "vibrate" : "vibrate alt";
-      else span.className = accept === picked ? "steady" : "dim-choice";
-      btn.setAttribute("aria-pressed", picked != null && accept === picked ? "true" : "false");
-      btn.disabled = picked != null;
-      span.textContent = label;
-      btn.append(span);
-      if (picked == null) {
-        btn.addEventListener("click", () => {
-          state = resolveChoice(spec, state, accept);
-          inspect = null;
-          render();
-        });
-      }
-      choicesEl.append(btn);
-    }
+  if (state.phase === "salary") {
+    const band = spec.meta.lifePaySpin[state.path];
+    extra.unshift(`Spin for pay. A 1 pays ${money(band.floor)} every Payday. A 10 pays ${money(band.floor + 9 * band.step)}.`);
   }
+  let lead = card ? "" : space.detail;
+  if (!card && isYearMode(state) && space.kind === "payday") {
+    const rule = checks?.length ? "" : spec.meta.gutCheck.copy.rule;
+    lead = [spec.meta.gutCheck.spaceCopy?.[space.id], rule].filter(Boolean).join(" ");
+  }
+  detailEl.textContent = [lead, ...extra].filter(Boolean).join(" ");
+  const square = !inspect && state.mode === "life" ? movePay()?.cashDelta : 0;
+  detailEl.classList.toggle("good", square > 0);
+  detailEl.classList.toggle("bad", square < 0);
 }
 
 function deltaMark(kind, delta) {
@@ -636,6 +722,13 @@ function chanceText(q) {
   return `${(q * 100).toFixed(3)}%`;
 }
 
+function annualLine(paid) {
+  const rate = `Each Payday pays ${money(state.salary)}`;
+  if (!paid?.salaryDelta) return rate;
+  const sign = paid.salaryDelta > 0 ? "up" : "down";
+  return `${rate}, ${sign} ${money(Math.abs(paid.salaryDelta))}`;
+}
+
 function applyModeChrome() {
   const mode = state?.mode || "";
   document.body.classList.toggle("mode-unset", !mode);
@@ -648,10 +741,10 @@ function applyModeChrome() {
   titleHeading.textContent = title;
   ageLabelEl.textContent = mode === "life" ? "Event" : "Age";
   if (!mode) dekEl.textContent = "Life, Life$pan, or Life$pan+.";
-  else if (mode === "life") dekEl.textContent = "Squares are events, not years.";
-  else dekEl.textContent = "Each square is one year. A move pays that year and charges its expenses.";
+  else if (mode === "life") dekEl.textContent = "Savings and pay start at zero. Spin 1 through 10 for the amount every Payday pays. That cash flashes, then it lands in savings.";
+  else dekEl.textContent = "Each square is one year. A spin is years passed, and every year you enter pays and charges that year.";
   retirementEl.hidden = mode !== "lifespan";
-  payLabel.textContent = mode === "lifespan-plus" ? "Income" : "Pay";
+  payLabel.textContent = mode === "life" ? "Payday" : mode === "lifespan-plus" ? "Income" : "Pay";
   cashLabel.textContent = "Savings";
   document.querySelectorAll("[data-mode]").forEach((btn) => {
     btn.setAttribute("aria-pressed", btn.dataset.mode === mode ? "true" : "false");
@@ -659,9 +752,9 @@ function applyModeChrome() {
   });
   const notes = {
     "": "",
-    life: "Squares are events, not years. Paydays stay paydays. A move does not pay or charge every space.",
-    lifespan: "Each square is one year. Moving one space pays that year's salary and charges that year's expenses. Promo? stays on former paydays.",
-    "lifespan-plus": "Same Promo? tile, except the two 1-in-10 spins move the triangle and do not change pay.",
+    life: "Collect annual pay for every Payday you pass or land on. A spin can cross more than one. Any other square adds or subtracts only if you stop on it.",
+    lifespan: "Each square is one year. Every year you enter pays that year's salary and charges 60% of it. Former paydays are Gut Checks.",
+    "lifespan-plus": "Same years and Gut Checks. The work axis sets the Gut Check odds. Health and frugality set the copy.",
   };
   modeNote.textContent = notes[mode] || "";
   if (!state.path) {
@@ -698,7 +791,13 @@ function playBeat(kind = "land") {
   audioCtx = audioCtx || new Ctx();
   if (audioCtx.state === "suspended") audioCtx.resume();
   const t = audioCtx.currentTime;
-  const notes = kind === "death" ? [294, 220] : [196, 247, 294];
+  const tones = {
+    death: [294, 220],
+    heyday: [247, 330],
+    steady: [262],
+    mayday: [330, 247],
+  };
+  const notes = tones[kind] || [196, 247, 294];
   notes.forEach((freq, i) => {
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
@@ -720,16 +819,32 @@ function renderStats() {
   const age = space ? space.age : spec.meta.ageStart;
   if (state.mode === "life") ageEl.textContent = "\u2014";
   else ageEl.textContent = space ? String(space.age) : "18";
-    if (!isEntirety(state)) {
+  if (!isEntirety(state)) {
     if (state.mode === "lifespan") {
       const portrait = portraitStats(spec, state);
       expensesEl.className = "";
       expensesEl.textContent = money(portrait.spending);
     }
-    savingsEl.textContent = money(state.cash);
+    const savingsHit = savingsEl.classList.contains("savings-hit");
+    savingsEl.innerHTML = `<span class="num">${money(state.cash)}</span>`;
     savingsEl.className = state.cash < 0 ? "bad" : "good";
+    if (savingsHit) savingsEl.classList.add("savings-hit");
     payEl.className = "";
-    payEl.textContent = money(state.salary);
+    if (state.mode === "life") {
+      const paid = movePay();
+      const annual = annualLine(paid);
+      const savingsShown = bank.shown == null ? state.cash : bank.shown;
+      savingsEl.innerHTML = `<span class="num">${money(savingsShown)}</span>`;
+      if (bank.flash) {
+        const word = paid?.count === 1 ? "Payday" : "Paydays";
+        const count = paid?.count ? `${paid.count} ${word}. ` : "";
+        payEl.innerHTML = `<span class="num ${bank.drop ? "earn-drop" : "earn-flash"}">${money(bank.flash)}</span><span class="borrow-note">${count}${annual}</span>`;
+      } else {
+        payEl.innerHTML = `<span class="num">${money(0)}</span><span class="borrow-note">${annual}</span>`;
+      }
+    } else {
+      payEl.innerHTML = `<span class="num">${money(state.salary)}</span>`;
+    }
     drawWheel(0);
     if (wedgeNote) wedgeNote.textContent = state.mode ? "Spinner 1 through 10." : "";
     figureEl.innerHTML = "";
@@ -738,10 +853,10 @@ function renderStats() {
   }
   const portrait = portraitStats(spec, state);
   const interestNote = portrait.interest > 0 ? `<span class="borrow-note">earns 4% a year</span>` : "";
-  savingsEl.innerHTML = `${money(state.cash)}${interestNote}`;
+  savingsEl.innerHTML = `<span class="num">${money(state.cash)}</span>${interestNote}`;
   savingsEl.className = state.cash < 0 ? "bad" : "good";
   payEl.className = portrait.income < 0 ? "bad" : "good";
-  payEl.innerHTML = `${money(portrait.income)}${deltaMark("income", portrait.incomeDelta)}`;
+  payEl.innerHTML = `<span class="num">${money(portrait.income)}</span>${deltaMark("income", portrait.incomeDelta)}`;
   const borrowNote = portrait.borrowing > 0 ? `<span class="borrow-note">includes 4% borrowing</span>` : "";
   expensesEl.className = "bad";
   expensesEl.innerHTML = `${money(portrait.annual)}${deltaMark("expense", portrait.expenseDelta)}${borrowNote}`;
@@ -756,11 +871,13 @@ function renderStats() {
   renderDeath();
 }
 
-function drawFigure(rates) {
-  const slouch = (1 - rates.axis.h) / 2;
+const fixed = (n) => +n.toFixed(1);
+
+function figureMarkup(rates, { pose = "contact", lead = 0, mouth = "flat", accent = 0 } = {}) {
+  const slouch = Math.min(1, Math.max(0, (1 - rates.axis.h) / 2 + accent));
   const focus = (rates.axis.w + 1) / 2;
   const spend = Math.max(0, -rates.axis.f);
-  const mix = (upright, slumped) => +(upright + (slumped - upright) * slouch).toFixed(1);
+  const mix = (upright, slumped) => fixed(upright + (slumped - upright) * slouch);
   const headX = mix(102, 126);
   const headY = mix(24, 46);
   const hipX = mix(90, 76);
@@ -769,50 +886,160 @@ function drawFigure(rates) {
   const bowY = mix(50, 72);
   const shoulderX = mix(98, 116);
   const shoulderY = mix(46, 60);
-  const backHandX = mix(66, 50);
-  const backHandY = mix(64, 76);
-  const handX = mix(122, 136);
-  const handY = mix(60, 80);
-  const backKneeX = mix(72, 58);
-  const backKneeY = mix(96, 100);
-  const backFootX = mix(56, 46);
-  const backFootY = mix(116, 114);
-  const kneeX = mix(112, 122);
-  const kneeY = mix(96, 102);
-  const frontFootX = mix(128, 138);
-  const frontFootY = mix(116, 110);
+  const kneeY = mix(96, 100);
+  const footY = mix(116, 114);
+  const stride = {
+    front: { knee: [mix(112, 122), mix(96, 102)], foot: [mix(128, 138), mix(116, 110)] },
+    back: { knee: [mix(72, 58), kneeY], foot: [mix(56, 46), footY] },
+  };
+  const passing = {
+    front: { knee: [fixed(hipX + 12), fixed(kneeY - 4)], foot: [fixed(hipX + 4), fixed(footY - 8)] },
+    back: { knee: [fixed(hipX + 3), kneeY], foot: [fixed(hipX + 1), footY] },
+  };
+  const legs = pose === "passing" ? passing : stride;
+  const arms = pose === "passing"
+    ? { front: [fixed(shoulderX + 5), fixed(shoulderY + 26)], back: [fixed(shoulderX - 6), fixed(shoulderY + 26)] }
+    : { front: [mix(122, 136), mix(60, 80)], back: [mix(66, 50), mix(64, 76)] };
+  const nearLeg = lead ? legs.back : legs.front;
+  const farLeg = lead ? legs.front : legs.back;
+  const nearArm = lead ? arms.front : arms.back;
+  const farArm = lead ? arms.back : arms.front;
+  const leg = (row) => `<path d="M${hipX} ${hipY} L${row.knee[0]} ${row.knee[1]} L${row.foot[0]} ${row.foot[1]}"/>`;
+  const arm = (hand) => `<path d="M${shoulderX} ${shoulderY} L${hand[0]} ${hand[1]}"/>`;
   const width = (2.8 - 1.55 * focus).toFixed(2);
   const opacity = (0.4 + 0.6 * focus).toFixed(2);
   const dash = focus < 0.5 ? 'stroke-dasharray="2.2 2.6"' : "";
   const join = focus >= 0.5 ? "miter" : "round";
   const cap = focus >= 0.5 ? "butt" : "round";
+  const tilt = mouth === "up" ? -2.5 : mouth === "down" ? 2.5 : 0;
+  const mouthPath = `M${fixed(headX + 3)} ${fixed(headY + 2 - tilt / 2)} l7 ${tilt}`;
   const bag = spend > 0.05
-    ? `<path d="M${shoulderX} ${shoulderY} L${(hipX - 16).toFixed(1)} ${(hipY - 4).toFixed(1)}"/><rect x="${(hipX - 22).toFixed(1)}" y="${(hipY - 8).toFixed(1)}" width="14" height="16"/>`
+    ? `<path d="M${shoulderX} ${shoulderY} L${fixed(hipX - 16)} ${fixed(hipY - 4)}"/><rect x="${fixed(hipX - 22)}" y="${fixed(hipY - 8)}" width="14" height="16"/>`
     : "";
-  const shoes = spend > 0.3
-    ? `<path d="M${(backFootX - 9).toFixed(1)} ${backFootY} h15 M${(frontFootX - 6).toFixed(1)} ${frontFootY} h16"/>`
-    : "";
-  const bracelet = spend > 0.55
-    ? `<circle cx="${handX}" cy="${handY}" r="3.4"/>`
-    : "";
-  const neckX = (headX + 4).toFixed(1);
-  const neckY = (headY + 18).toFixed(1);
+  const shoe = (foot) => `M${fixed(foot[0] - 8)} ${foot[1]} h15`;
+  const shoes = spend > 0.3 ? `<path d="${shoe(nearLeg.foot)} ${shoe(farLeg.foot)}"/>` : "";
+  const bracelet = spend > 0.55 ? `<circle cx="${nearArm[0]}" cy="${nearArm[1]}" r="3.4"/>` : "";
+  const neckX = fixed(headX + 4);
+  const neckY = fixed(headY + 18);
   const necklace = spend > 0.8
-    ? `<path d="M${(headX - 6).toFixed(1)} ${(headY + 8).toFixed(1)} Q${neckX} ${(headY + 22).toFixed(1)} ${(headX + 12).toFixed(1)} ${(headY + 8).toFixed(1)}"/><circle cx="${neckX}" cy="${neckY}" r="2.4"/>`
+    ? `<path d="M${fixed(headX - 6)} ${fixed(headY + 8)} Q${neckX} ${fixed(headY + 22)} ${fixed(headX + 12)} ${fixed(headY + 8)}"/><circle cx="${neckX}" cy="${neckY}" r="2.4"/>`
     : "";
-  figureEl.innerHTML = `
+  return `
     <g fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="${cap}" stroke-linejoin="${join}" opacity="${opacity}" ${dash}>
+      <g opacity="0.55">${leg(farLeg)}${arm(farArm)}</g>
       <circle cx="${headX}" cy="${headY}" r="11"/>
-      <path d="M${(headX + 3).toFixed(1)} ${(headY + 2).toFixed(1)} h7"/>
-      <path d="M${headX} ${(headY + 11).toFixed(1)} Q${bowX} ${bowY} ${hipX} ${hipY}"/>
-      <path d="M${shoulderX} ${shoulderY} L${backHandX} ${backHandY}"/>
-      <path d="M${shoulderX} ${shoulderY} L${handX} ${handY}"/>
-      <path d="M${hipX} ${hipY} L${backKneeX} ${backKneeY} L${backFootX} ${backFootY}"/>
-      <path d="M${hipX} ${hipY} L${kneeX} ${kneeY} L${frontFootX} ${frontFootY}"/>
+      <path class="mouth" d="${mouthPath}"/>
+      <path d="M${headX} ${fixed(headY + 11)} Q${bowX} ${bowY} ${hipX} ${hipY}"/>
+      ${leg(nearLeg)}${arm(nearArm)}
     </g>
     <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
       ${bag}${shoes}${bracelet}${necklace}
     </g>`;
+}
+
+const STRIDE_ONE_MS = 600;
+const STRIDE_SCROLL_MS = 280;
+const BEAT_MS = 700;
+const PULSE_MS = 500;
+const BEAT_MOUTH = { heyday: "up", steady: "flat", mayday: "down" };
+const BEAT_ACCENT = { heyday: -0.06, steady: 0, mayday: 0.14 };
+const REST = { pose: "contact", lead: 0, mouth: "flat", accent: 0 };
+let walk = { ...REST };
+let motionTimers = [];
+let scrollMs = 0;
+
+function figureRates() {
+  return triangleRates(spec, isEntirety(state) ? state.point : CORNERS.center);
+}
+
+function drawFigure(rates) {
+  figureEl.innerHTML = figureMarkup(rates, { ...walk, pose: "contact", lead: 0 });
+}
+
+function walkerMarkup() {
+  return `<svg viewBox="36 6 112 120" aria-hidden="true">${figureMarkup(figureRates(), walk)}</svg>`;
+}
+
+function paintFigures() {
+  if (!spec || !state) return;
+  if (isEntirety(state)) drawFigure(figureRates());
+  if (runnerEl) runnerEl.innerHTML = walkerMarkup();
+}
+
+function later(ms, fn) {
+  motionTimers.push(setTimeout(fn, ms));
+}
+
+function stopMotion() {
+  motionTimers.forEach(clearTimeout);
+  motionTimers = [];
+  walk = { ...REST };
+  scrollMs = 0;
+  boardEl.querySelector(".climb-view")?.classList.remove("moving");
+  payEl.classList.remove("pulse-good", "pulse-bad");
+}
+
+function setNum(el, text) {
+  const num = el.querySelector(".num");
+  if (num) num.textContent = text;
+  else el.textContent = text;
+}
+
+function movePlan(spun) {
+  const strides = spun.moved <= 1 ? 2 : 3;
+  const strideMs = spun.moved <= 1 ? STRIDE_ONE_MS : STRIDE_SCROLL_MS;
+  const walkMs = strides * strideMs;
+  const check = spun.gutChecks?.find((item) => item.landed) || null;
+  return { strides, strideMs, walkMs, check, total: walkMs + (check ? BEAT_MS : 0) };
+}
+
+function playMove(before, spun, plan) {
+  const years = spun.years || [];
+  if (years.length) {
+    setNum(ageEl, String(spun.fromAge));
+    setNum(payEl, money(before.salary));
+    setNum(savingsEl, money(before.cash));
+    savingsEl.classList.toggle("bad", before.cash < 0);
+    savingsEl.classList.toggle("good", before.cash >= 0);
+  }
+  const poses = plan.strides * 2;
+  for (let k = 0; k < poses; k += 1) {
+    later((k * plan.strideMs) / 2, () => {
+      walk = { ...walk, pose: k % 2 ? "passing" : "contact", lead: Math.floor(k / 2) % 2 };
+      paintFigures();
+    });
+  }
+  years.forEach((year, i) => {
+    later(((i + 1) / years.length) * plan.walkMs, () => {
+      setNum(ageEl, String(year.age));
+      setNum(payEl, money(year.salary));
+      setNum(savingsEl, money(year.cash));
+      savingsEl.classList.toggle("bad", year.cash < 0);
+      savingsEl.classList.toggle("good", year.cash >= 0);
+    });
+  });
+  later(plan.walkMs, () => {
+    scrollMs = 0;
+    boardEl.querySelector(".climb-view")?.classList.remove("moving");
+    walk = { ...REST };
+    if (boardKey() !== climbSize) renderBoard();
+    renderStats();
+    paintFigures();
+    if (!plan.check) return;
+    const id = plan.check.id;
+    walk = { ...REST, mouth: BEAT_MOUTH[id], accent: BEAT_ACCENT[id] };
+    paintFigures();
+    playBeat(id);
+    if (id !== "steady") {
+      const pulse = id === "heyday" ? "pulse-good" : "pulse-bad";
+      payEl.classList.add(pulse);
+      later(PULSE_MS, () => payEl.classList.remove(pulse));
+    }
+    later(BEAT_MS, () => {
+      walk = { ...REST };
+      paintFigures();
+    });
+  });
 }
 
 function pointXY(point) {
@@ -887,6 +1114,7 @@ function miniMark(space, mode) {
 }
 
 function renderMinimap() {
+  if (!minimapEl) return;
   minimapEl.replaceChildren();
   const here = state.path ? currentSpace(spec, state) : null;
   const spaces = state.path ? track(spec, state.path) : track(spec, "work");
@@ -952,6 +1180,7 @@ function resumeGame() {
     note("That save is from another version.");
     return;
   }
+  stopMotion();
   state = data.state;
   animEl.checked = Boolean(data.animation);
   speedEl.checked = Boolean(data.speedRun);
@@ -965,6 +1194,7 @@ function resumeGame() {
 
 function newGame() {
   if (!spec) return;
+  stopMotion();
   pointLocked = false;
   inspect = null;
   resetNeedle();
@@ -991,19 +1221,18 @@ function renderLog() {
 
 function renderControls() {
   const spun = lastSpin();
-  if (state.phase === "choose") {
+  if (state.phase === "salary") {
+    const band = spec.meta.lifePaySpin[state.path];
+    const high = band.floor + 9 * band.step;
+    actBtn.textContent = "Spin pay";
+    actBtn.disabled = false;
+    readout.textContent = `Spin 1 through 10. Payday will pay ${money(band.floor)} to ${money(high)}.`;
+  } else if (state.phase === "choose") {
     actBtn.textContent = "Spin";
     actBtn.disabled = true;
-    if (!state.mode) readout.textContent = "Pick a mode, then name the game.";
-    else if (!isEntirety(state)) {
-      readout.textContent = gameName()
-        ? "Choose a path. The spinner is 1 through 10."
-        : "Name the game, then choose a path.";
-    } else {
-      readout.textContent = gameName()
-        ? "Choose a path. The wedge is already on the wheel."
-        : "Name the game, drag the point, then choose a path.";
-    }
+    if (!state.mode) readout.textContent = "Pick Life, Life$pan, or Life$pan+.";
+    else if (!isEntirety(state)) readout.textContent = "Choose a path. The spinner is 1 through 10.";
+    else readout.textContent = "Choose a path. Drag the point first if you want. The wedge is already on the wheel.";
   } else if (state.phase === "choice") {
     actBtn.textContent = "Spin";
     actBtn.disabled = true;
@@ -1013,12 +1242,25 @@ function renderControls() {
     actBtn.disabled = locked;
     readout.textContent = state.death
       ? `The wedge at ${state.death.age}. The life ends on this square.`
-      : `Working life ends at 68 with savings ${money(state.cash)}.`;
+      : state.mode === "life"
+        ? `Retired. Savings ${money(state.cash)}. Most savings wins.`
+        : `Working life ends at 68 with savings ${money(state.cash)}.`;
   } else {
     actBtn.textContent = "Spin";
     actBtn.disabled = locked;
-    readout.textContent = spun ? `Last spin ${spun.roll}.` : "Spin when you are ready.";
+    if (state.mode === "life" && spun) {
+      const paid = movePay(spun);
+      readout.textContent = paid.count
+        ? `Last spin ${spun.roll}. ${paid.count} ${paid.count === 1 ? "Payday" : "Paydays"}, ${money(paid.cash)}.`
+        : `Last spin ${spun.roll}. No Payday.`;
+    } else if (isYearMode(state) && spun && Number.isFinite(spun.moved)) {
+      const word = spun.moved === 1 ? "year" : "years";
+      readout.textContent = `Last spin ${spun.roll}. ${spun.moved} ${word} passed.`;
+    } else {
+      readout.textContent = spun ? `Last spin ${spun.roll}.` : "Spin when you are ready.";
+    }
   }
+  fillNext();
   if (state.death && shownSpin !== -1) {
     shownSpin = -1;
     pointNeedle(0, true);
@@ -1026,6 +1268,151 @@ function renderControls() {
     shownSpin = spun.n;
     pointNeedle(spun.roll);
   }
+}
+
+function dockButton(label, onClick) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "choice decision";
+  const span = document.createElement("span");
+  span.className = "vibrate";
+  span.textContent = label;
+  btn.append(span);
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
+function fillNext() {
+  const nextStepEl = document.querySelector("#next-step");
+  if (!nextStepEl) return;
+  nextStepEl.replaceChildren();
+  nextStepEl.hidden = true;
+  if (!state?.mode) return;
+  if (state.phase === "choose") {
+    nextStepEl.hidden = false;
+    nextStepEl.append(
+      dockButton("Begin study", () => { startPath("study"); render(); }),
+      dockButton("Make money now", () => { startPath("work"); render(); }),
+    );
+    return;
+  }
+  if (state.mode === "life" && !state.coverSettled && (state.phase === "salary" || state.phase === "play")) {
+    nextStepEl.hidden = false;
+    const health = coverPremium(spec, "health");
+    const property = coverPremium(spec, "property");
+    if (!state.healthCover) nextStepEl.append(dockButton(`Health ${money(health)}`, () => { state = buyCover(spec, state, "health"); render(); }));
+    if (!state.propertyCover) nextStepEl.append(dockButton(`House and car ${money(property)}`, () => { state = buyCover(spec, state, "property"); render(); }));
+    nextStepEl.append(dockButton("That's the coverage", () => { state = finishCover(state); render(); }));
+    return;
+  }
+  if (state.phase !== "choice") return;
+  const here = currentSpace(spec, state);
+  if (!here?.choice) return;
+  nextStepEl.hidden = false;
+  if (state.investOffer?.spaceId === here.id || here.choice.loan) {
+    const input = document.createElement("input");
+    input.type = "text";
+    input.inputMode = "numeric";
+    input.placeholder = `Amount, up to ${money(Math.max(0, Math.floor(state.cash)))}`;
+    input.setAttribute("aria-label", "Amount from savings");
+    const take = (from) => {
+      const amount = Math.round(Number(String(input.value).replace(/[^0-9]/g, "")));
+      if (from === "savings" && (!Number.isInteger(amount) || amount < 1 || amount > state.cash)) {
+        input.focus();
+        readout.textContent = state.cash > 0 ? `Type how much, up to ${money(Math.floor(state.cash))}.` : "Nothing in savings to use.";
+        return;
+      }
+      state = resolveChoice(spec, state, true, { amount, from });
+      inspect = null;
+      render();
+    };
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") take("savings");
+    });
+    const row = document.createElement("div");
+    row.className = "stake-row";
+    row.append(input, dockButton(here.choice.loan ? "Lend this from savings" : "Invest this from savings", () => take("savings")));
+    nextStepEl.append(row);
+    if (state.salary > 0 && !state.paydayHold) {
+      nextStepEl.append(dockButton(`Pledge the next payday ${money(state.salary)}`, () => {
+        state = resolveChoice(spec, state, true, { from: "payday", amount: state.salary });
+        inspect = null;
+        render();
+      }));
+    }
+    nextStepEl.append(dockButton(here.choice.noLabel || "Skip", () => {
+      state = resolveChoice(spec, state, false);
+      inspect = null;
+      render();
+    }));
+    input.focus();
+    return;
+  }
+  nextStepEl.append(
+    dockButton(here.choice.yesLabel || "Yes", () => { state = resolveChoice(spec, state, true); inspect = null; render(); }),
+    dockButton(here.choice.noLabel || "No", () => { state = resolveChoice(spec, state, false); inspect = null; render(); }),
+  );
+}
+
+function progressOf() {
+  if (!state?.path || state.index < 0) return 0;
+  const spaces = track(spec, state.path);
+  return state.index / Math.max(1, spaces.length - 1);
+}
+
+function placeRunner() {
+  if (!runnerEl) return;
+  const pct = progressOf();
+  const roll = lastSpin()?.roll || 1;
+  runnerEl.style.transitionDuration = motionOn() ? `${420 + roll * 90}ms` : "0ms";
+  runnerEl.style.left = `${pct * 100}%`;
+  runnerEl.style.transform = `translateX(-${pct * 100}%)`;
+  runnerEl.innerHTML = walkerMarkup();
+}
+
+function sceneKind(space) {
+  const id = space?.id || "";
+  if (id === "room") return "car";
+  if (id === "partnership") return "vows";
+  if (id === "child" || id === "twins") return "baby";
+  if (id === "home" || id === "housewarming") return "house";
+  if (id === "quiet-50") return "roof";
+  if (id === "work-tools") return "laptop";
+  if (id === "bonus" || id === "refund") return "bonus";
+  if (id === "repair" || id === "storm") return "cards";
+  if (id === "study-tuition" || id === "lessons") return "school";
+  if (id === "study-role" || id === "work-job") return "job";
+  if (space?.kind === "payday") return "pay";
+  return "step";
+}
+
+function sceneDraw(kind) {
+  const person = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="0" cy="0" r="8"/><path d="M-3 2 h6"/><path d="M0 8 L0 28 M0 16 L-12 24 M0 16 L12 22 M0 28 L-8 42 M0 28 L8 42"/></g>`;
+  if (kind === "car") return `${person(48, 48, 0.8)}<g fill="none" stroke="currentColor" stroke-width="1.6"><path d="M90 78 h90 l14 16 H78 Z"/><path d="M112 78 l10-16 h40 l12 16"/><circle cx="108" cy="94" r="7"/><circle cx="168" cy="94" r="7"/></g>`;
+  if (kind === "vows") return `${person(90, 46)}${person(170, 46)}<circle cx="130" cy="96" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/>`;
+  if (kind === "baby") return `${person(100, 40)}${person(168, 62, 0.55)}`;
+  if (kind === "house") return `<g fill="none" stroke="currentColor" stroke-width="1.6"><path d="M70 70 L140 28 L210 70"/><path d="M84 70 V108 H196 V70"/><path d="M128 108 V82 H152 V108"/></g>`;
+  if (kind === "roof") return `<g fill="none" stroke="currentColor" stroke-width="1.6"><path d="M70 70 L140 28 L210 70"/><path d="M84 70 V108 H196 V70"/><path d="M150 40 l18 16"/></g>`;
+  if (kind === "laptop") return `<g fill="none" stroke="currentColor" stroke-width="1.6"><path d="M78 48 h100 v46 H78 Z"/><path d="M64 100 h140"/><path d="M96 64 h64"/></g>`;
+  if (kind === "bonus") return `<g fill="none" stroke="currentColor" stroke-width="1.6"><path d="M90 40 h80 v48 H90 Z"/><path d="M90 58 h80"/></g>`;
+  if (kind === "cards") return `<g fill="none" stroke="currentColor" stroke-width="1.6"><path d="M96 36 h78 v58 H96 Z"/><path d="M112 50 h78 v58 H112 Z"/></g>`;
+  if (kind === "school") return `<g fill="none" stroke="currentColor" stroke-width="1.6"><path d="M70 62 L140 40 L210 62 L140 84 Z"/><path d="M140 84 V104"/><path d="M104 74 V98 M176 74 V98"/></g>`;
+  if (kind === "job") return `${person(140, 40)}<g fill="none" stroke="currentColor" stroke-width="1.6"><path d="M118 78 h44 v22 H118 Z"/><path d="M132 78 v-8 h16 v8"/></g>`;
+  if (kind === "pay") return `<g fill="none" stroke="currentColor" stroke-width="1.6"><path d="M84 46 h112 v48 H84 Z"/><path d="M84 46 l56 28 56-28"/></g>`;
+  return person(140, 44);
+}
+
+function showScene(space) {
+  if (!sceneEl || !space || !motionOn()) {
+    if (sceneEl) sceneEl.hidden = true;
+    return;
+  }
+  sceneEl.hidden = false;
+  sceneEl.innerHTML = `<svg viewBox="0 0 280 140" aria-hidden="true">${sceneDraw(sceneKind(space))}</svg><p>${space.title}</p>`;
+  clearTimeout(sceneTimer);
+  sceneTimer = setTimeout(() => {
+    sceneEl.hidden = true;
+  }, 1800);
 }
 
 function render() {
@@ -1036,11 +1423,21 @@ function render() {
   renderBoard();
   renderLog();
   renderControls();
+  placeRunner();
 }
 
 function takeTurn() {
   if (locked) return;
+  if (state.phase === "salary") {
+    state = spinPay(spec, state);
+    inspect = null;
+    bank = { shown: null, flash: 0, drop: false };
+    render();
+    playBeat("heyday");
+    return;
+  }
   if (state.phase === "ended") {
+    stopMotion();
     state = createGame(spec, mintSeed(), { ...CORNERS.center }, null);
     pointLocked = false;
     inspect = null;
@@ -1050,19 +1447,42 @@ function takeTurn() {
   }
   if (state.phase !== "play") return;
   inspect = null;
+  stopMotion();
+  const before = state;
   state = spin(spec, state);
   if (speedEl.checked) {
     let guard = 0;
     while (state.phase === "play" && guard++ < 80) state = spin(spec, state);
   }
+  const spun = lastSpin();
+  const fresh = spun && !state.death && spun.n > before.log.length ? spun : null;
+  const plan = motionOn() && fresh ? movePlan(fresh) : null;
+  const earned = state.mode === "life" && fresh ? fresh.paydayCash || 0 : 0;
+  scrollMs = plan ? plan.walkMs : 0;
   locked = motionOn();
+  if (earned && motionOn()) bank = { shown: state.cash - earned, flash: earned, drop: false };
+  else bank = { shown: null, flash: 0, drop: false };
   render();
+  if (state.mode === "life" && fresh) showScene(currentSpace(spec, state));
   if (!speedEl.checked) playBeat(state.death ? "death" : "land");
+  if (plan) playMove(before, fresh, plan);
+  if (earned && motionOn()) {
+    setTimeout(() => {
+      bank = { shown: null, flash: earned, drop: true };
+      savingsEl.classList.add("savings-hit");
+      renderStats();
+    }, 2000);
+    setTimeout(() => {
+      bank = { shown: null, flash: 0, drop: false };
+      savingsEl.classList.remove("savings-hit");
+      renderStats();
+    }, 2700);
+  }
   if (locked) {
     setTimeout(() => {
       locked = false;
       renderControls();
-    }, 720);
+    }, earned && motionOn() ? 2700 : Math.max(720, plan?.total || 0));
   }
 }
 
@@ -1140,21 +1560,30 @@ saveBtn.addEventListener("click", saveGame);
 resumeBtn.addEventListener("click", resumeGame);
 resumeOpenBtn.addEventListener("click", resumeGame);
 newGameBtn.addEventListener("click", newGame);
-animEl.addEventListener("change", () => renderControls());
+animEl.addEventListener("change", () => {
+  if (!motionOn()) stopMotion();
+  renderControls();
+  if (spec && state) renderBoard();
+});
 speedEl.addEventListener("change", () => renderControls());
+
+function boardKey() {
+  const viewW = Math.max(boardEl.clientWidth || 0, boardEl.parentElement?.clientWidth || 0, 360);
+  const viewH = Math.max(boardEl.clientHeight || 0, boardEl.parentElement?.clientHeight || 0, 280);
+  return `${viewW}x${viewH}`;
+}
 
 let resizeTimer = 0;
 window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(renderBoard, 150);
+  resizeTimer = setTimeout(() => {
+    if (!scrollMs) renderBoard();
+  }, 150);
 });
 
 new ResizeObserver(() => {
-  if (!spec || !state) return;
-  const viewW = boardEl.clientWidth || boardEl.parentElement?.clientWidth || 0;
-  const viewH = boardEl.clientHeight || boardEl.parentElement?.clientHeight || 0;
-  const key = `${viewW}x${viewH}`;
-  if (!viewH || key === climbSize) return;
+  if (!spec || !state || scrollMs) return;
+  if (boardKey() === climbSize) return;
   renderBoard();
 }).observe(boardEl);
 
@@ -1169,6 +1598,6 @@ if (!specRes.ok) {
   fineEl.textContent = `${spec.meta.rules.join(" ")} Amounts, the triangle, and both mortality series live in the board spec. One player. Stats are public.`;
   state = createGame(spec, openingSeed(), pointFromQuery(), modeFromQuery());
   const preset = params.get("path");
-  if ((preset === "study" || preset === "work") && gameName() && state.mode) startPath(preset);
+  if ((preset === "study" || preset === "work") && state.mode) startPath(preset);
   render();
 }

@@ -1,6 +1,6 @@
 /**
  * Accumulation simulation. Reads spec/accumulation.json.
- * Spins, reviews, the operation, and flavor cards use separate streams.
+ * Spins, Gut Checks, the operation, and flavor cards use separate streams.
  * An investment rolls a fresh chance each landing. It is not on those streams.
  * The triangle sets income, the spending rate, and the death blend.
  * Weights are inverse distance to the vertices.
@@ -8,14 +8,15 @@
  * Decumulation is not in this version.
  * Death is on the spin stream, so answers do not move the wedge.
  * Life and Life$pan ignore the triangle, the wedge, and borrowing.
- * Life$pan and Life$pan+ turn former paydays into a review.
+ * Life collects salary on Payday. Life$pan and Life$pan+ settle every year entered,
+ * and their former paydays are Gut Checks that change the pay rate.
  * The climb is ages 18-68 only. There is no downslope.
  */
 
 const KINDS = new Set(["event", "payday", "stop", "choice"]);
 const TONES = new Set(["good", "bad", "neutral"]);
 const GAME_MODES = ["life", "lifespan", "lifespan-plus"];
-const SHARED_REVIEW_IDS = ["temp-bonus", "temp-cut", "promo", "expenses", "stay"];
+const GUT_IDS = ["heyday", "steady", "mayday"];
 
 export function isSpanPlus(state) {
   return state?.mode === "lifespan-plus";
@@ -62,7 +63,9 @@ export function validate(spec) {
         errors.push(`${space.id || i} missing text`);
       }
       if (space.kind === "choice" && !space.choice?.prompt) errors.push(`${space.id} choice missing prompt`);
-      if (space.kind !== "choice" && space.choice) errors.push(`${space.id} choice on non-choice`);
+      if (space.kind !== "choice" && space.choice && !(space.kind === "stop" && space.choice.housing)) {
+        errors.push(`${space.id} choice on non-choice`);
+      }
       if (space.flavor && (space.cash || space.salarySet != null || space.salaryDelta)) {
         errors.push(`${space.id} flavor year must not move cash or salary`);
       }
@@ -129,34 +132,24 @@ export function validate(spec) {
       errors.push("perSquare slot must be null until a later pass");
     }
   }
-  const review = spec.meta.review;
-  if (!review) errors.push("missing review");
+  const gut = spec.meta.gutCheck;
+  if (!gut) errors.push("missing gutCheck");
   else {
-    for (const key of ["shift", "tempPay", "permanentPromo", "expenseBump", "promoFloor"]) {
-      if (!Number.isFinite(review[key]) || review[key] <= 0 || review[key] > 1) {
-        errors.push(`review ${key} must be a fraction above 0`);
-      }
+    if (!(gut.floor > 0 && gut.floor <= 1)) errors.push("gutCheck floor must be a fraction above 0");
+    const ids = (gut.results || []).map((row) => row.id);
+    if (ids.join() !== GUT_IDS.join()) errors.push("gutCheck results must be heyday, steady, mayday");
+    for (const row of gut.results || []) {
+      if (!Number.isFinite(row.rate) || Math.abs(row.rate) >= 1) errors.push(`gutCheck ${row.id} rate must be a small fraction`);
+      if (!row.label || !row.line) errors.push(`gutCheck ${row.id} missing text`);
     }
-    const tables = {
-      lifespan: ["big-bonus", "demo", ...SHARED_REVIEW_IDS],
-      "lifespan-plus": ["closer", "away", ...SHARED_REVIEW_IDS],
-    };
-    for (const [mode, ids] of Object.entries(tables)) {
-      const bands = review[mode]?.bands || [];
-      const sum = bands.reduce((total, band) => total + band.count, 0);
-      if (sum !== 100) errors.push(`${mode} review bands sum to ${sum}, expected 100`);
-      const seen = new Set();
-      for (const band of bands) {
-        if (!ids.includes(band.id)) errors.push(`${mode} unknown review ${band.id}`);
-        if (seen.has(band.id)) errors.push(`${mode} duplicate review ${band.id}`);
-        seen.add(band.id);
-        if (band.per !== 100) errors.push(`${mode} ${band.id} odds must be out of 100`);
-        if (!band.label) errors.push(`${mode} ${band.id} missing odds label`);
-      }
-      for (const id of ids) {
-        if (!seen.has(id)) errors.push(`${mode} missing review ${id}`);
-      }
+    const rows = [gut.odds?.lifespan, ...(gut.odds?.["lifespan-plus"] || [])];
+    if (rows.length !== 4 || rows.some((row) => !row)) errors.push("gutCheck odds need Life$pan and three Life$pan+ rows");
+    for (const row of rows.filter(Boolean)) {
+      const sum = GUT_IDS.reduce((total, id) => total + (row[id] || 0), 0);
+      if (Math.abs(sum - 1) > 1e-9) errors.push(`gutCheck odds sum to ${sum}, expected 1`);
     }
+    const axes = (gut.odds?.["lifespan-plus"] || []).map((row) => row.workAxis);
+    if (axes.join() !== "-1,0,1") errors.push("gutCheck Life$pan+ rows must sit at work axis -1, 0, 1");
   }
   if (errors.length) throw new Error(errors.join("\n"));
   return spec;
@@ -338,9 +331,7 @@ export function portraitStats(spec, state) {
   const spending = annual;
   const borrowing = isSpanPlus(state) ? borrowingCharge(state.cash, spec) : 0;
   const interest = isSpanPlus(state) ? savingsInterest(state.cash, spec) : 0;
-  const extra = Math.round(income * (state.expenseLoad || 0));
-  const spendingWithLoad = spending + extra;
-  const bill = spendingWithLoad + borrowing;
+  const bill = spending + borrowing;
   const death = deathProbability(spec, age, rates.axis.h);
   const deathCenter = deathProbability(spec, age, 0);
   const qi = age - spec.meta.ageStart;
@@ -349,7 +340,7 @@ export function portraitStats(spec, state) {
     income,
     monthly,
     annual: bill,
-    spending: spendingWithLoad,
+    spending,
     borrowing,
     interest,
     death,
@@ -399,13 +390,30 @@ export function choiceRaise(spec, effect, mode) {
   return salaryDeltaOf(effect, mode, spec);
 }
 
+export function payForRoll(spec, path, roll) {
+  const band = spec?.meta?.lifePaySpin?.[path];
+  if (!band) throw new Error("No pay band");
+  if (!Number.isInteger(roll) || roll < 1 || roll > 10) throw new Error("Pay spin is 1 through 10");
+  return band.floor + (roll - 1) * band.step;
+}
+
 export function openingFigures(spec, mode) {
   const studyOpen = spec.paths.study.spaces[0];
   const studyJob = spec.paths.study.spaces[3];
   const workJob = spec.paths.work.spaces[0];
-  const stake = mode === "life"
-    ? (Number.isFinite(workJob.lifeCash) ? workJob.lifeCash : 0)
-    : workStakeOf(spec, mode);
+  if (mode === "life") {
+    const work = spec.meta.lifePaySpin.work;
+    const study = spec.meta.lifePaySpin.study;
+    return {
+      tuition: Math.abs(moneyEffect(studyOpen, mode, spec)),
+      studyPay: study.floor + 9 * study.step,
+      workPay: work.floor + 9 * work.step,
+      studyFloor: study.floor,
+      workFloor: work.floor,
+      workStart: 0,
+    };
+  }
+  const stake = workStakeOf(spec, mode);
   return {
     tuition: Math.abs(moneyEffect(studyOpen, mode, spec)),
     studyPay: salarySetOf(studyJob, mode, spec) || 0,
@@ -441,20 +449,18 @@ function nextUnit(a) {
 export function createGame(spec, seed, point, mode) {
   validate(spec);
   const s = seed >>> 0;
+  const modeName = normalizeMode(mode);
   return {
     seed: s,
     spinState: s,
     fateState: (s ^ 0xa5a5a5a5) >>> 0,
     flavorState: (s ^ 0x0f1a70c5) >>> 0,
-    mode: normalizeMode(mode),
+    mode: modeName,
     path: null,
     index: -1,
-    cash: spec.meta.startingCash,
+    cash: modeName === "life" ? 0 : spec.meta.startingCash,
     salary: 0,
     salaryBase: 0,
-    payMod: 1,
-    expenseLoad: 0,
-    promoted: false,
     startingPay: 0,
     reviewState: (s ^ 0xa5a5f00d) >>> 0,
     expenses: 0,
@@ -465,6 +471,14 @@ export function createGame(spec, seed, point, mode) {
     investOffer: null,
     lastChoice: null,
     death: null,
+    housing: null,
+    housingState: (s ^ 0x50f1a0e) >>> 0,
+    loanState: (s ^ 0x10a05eed) >>> 0,
+    notes: [],
+    paydayHold: null,
+    healthCover: false,
+    propertyCover: false,
+    coverSettled: false,
     log: [],
   };
 }
@@ -476,7 +490,7 @@ function payMul(spec, mode) {
 
 function salarySetOf(effect, mode, spec) {
   if (!effect) return null;
-  if (mode === "life" && Number.isFinite(effect.lifeSalarySet)) return effect.lifeSalarySet;
+  if (mode === "life" && Number.isFinite(effect.lifeSalarySet)) return null;
   if (mode === "lifespan" && Number.isFinite(effect.spanSalarySet)) return effect.spanSalarySet;
   if (mode === "lifespan-plus" && Number.isFinite(effect.plusSalarySet)) return effect.plusSalarySet;
   if (effect.salarySet == null) return null;
@@ -518,11 +532,11 @@ function applyEffects(cash, salary, effect, rates, salaryBase = 0, mode = null, 
   return { cash, salary, salaryBase, cashDelta, salaryDelta, salarySet };
 }
 
-function settleYear(spec, cash, expenses, salary, rates, mode, expenseLoad = 0) {
+function settleYear(spec, cash, expenses, salary, rates, mode) {
   const idle = { cash, expenses: expenses || 0, pay: 0, bill: 0, gap: 0, borrow: 0, interest: 0 };
   if (mode !== "lifespan" && mode !== "lifespan-plus") return idle;
   const pay = salary || 0;
-  const bill = annualExpenses(pay, rates, spec) + Math.round(pay * (expenseLoad || 0));
+  const bill = annualExpenses(pay, rates, spec);
   let next = cash + pay - bill;
   let spent = (expenses || 0) + bill;
   let interest = 0;
@@ -578,18 +592,96 @@ function takeFlavor(spec, state) {
   };
 }
 
+function covered(state, kind) {
+  if (kind === "health") return Boolean(state.healthCover);
+  if (kind === "property") return Boolean(state.propertyCover);
+  return false;
+}
+
+function waiveHit(applied) {
+  if (!(applied.cashDelta < 0)) return applied;
+  return { ...applied, cash: applied.cash - applied.cashDelta, cashDelta: 0 };
+}
+
 function settleLanding(spec, state, space) {
   let flavorState = state.flavorState;
   let flavor = null;
+  let housingState = state.housingState;
   if (space.flavor) {
     const drawn = takeFlavor(spec, state);
     flavorState = drawn.flavorState;
     flavor = drawn.flavor;
   }
-  const applied = space.flavor
+  let applied = space.flavor
     ? { cash: state.cash, salary: state.salary, salaryBase: state.salaryBase || 0, cashDelta: 0, salaryDelta: 0, salarySet: null }
     : applyEffects(state.cash, state.salary, space, ratesFor(spec, state), state.salaryBase || 0, state.mode, spec);
-  return { applied, flavorState, flavor };
+  if (state.mode === "life" && covered(state, space.cover)) applied = waiveHit(applied);
+  if (state.mode === "life" && space.id === "quiet-50") {
+    if (state.housing === "rent") {
+      const rent = space.lifeRent || 0;
+      applied = { ...applied, cash: state.cash - rent, cashDelta: -rent, salary: state.salary, salaryBase: state.salaryBase || 0, salaryDelta: 0, salarySet: null };
+    } else if (state.housing === "own") {
+      const drawn = nextUnit(housingState || 1);
+      housingState = drawn.state;
+      if (drawn.unit >= 0.5) applied = waiveHit(applied);
+    }
+  }
+  return { applied, flavorState, flavor, housingState };
+}
+
+export function coverPremium(spec, kind) {
+  let peak = 0;
+  for (const name of ["study", "work"]) {
+    for (const space of track(spec, name)) {
+      if (space.cover !== kind) continue;
+      const bill = Math.abs(space.lifeCash || space.choice?.yes?.lifeCash || space.choice?.fate?.lifeFailCash || 0);
+      if (bill > peak) peak = bill;
+    }
+  }
+  return Math.round(peak / 3);
+}
+
+export function buyCover(spec, state, kind) {
+  if (kind !== "health" && kind !== "property") throw new Error("Coverage is health or property");
+  const key = kind === "health" ? "healthCover" : "propertyCover";
+  if (state[key]) return state;
+  const premium = coverPremium(spec, kind);
+  return {
+    ...state,
+    [key]: true,
+    cash: state.cash - premium,
+    log: state.log.concat({
+      n: state.log.length + 1,
+      t: "decision",
+      choice: "cover",
+      value: kind,
+      cash: state.cash - premium,
+      salary: state.salary,
+      cashDelta: -premium,
+    }),
+  };
+}
+
+export function finishCover(state) {
+  return { ...state, coverSettled: true };
+}
+
+function settleNotes(state) {
+  if (!state.notes?.length) return state;
+  let cash = state.cash;
+  let loanState = state.loanState;
+  const paid = [];
+  for (const note of state.notes) {
+    const drawn = nextUnit(loanState || 1);
+    loanState = drawn.state;
+    let mult = 1;
+    if (drawn.unit < 0.2) mult = 3;
+    else if (drawn.unit < 0.4) mult = 0;
+    const pay = note.amount * mult;
+    cash += pay;
+    paid.push({ ...note, mult, pay });
+  }
+  return { ...state, cash, loanState, notes: [], notePayout: paid };
 }
 
 function baseEntry(state, space, extra) {
@@ -629,6 +721,9 @@ export function choosePath(spec, state, pathName) {
   if (space.kind === "choice") {
     return { ...next, phase: "choice", pendingChoiceId: space.id };
   }
+  if (state.mode === "life" && pathName === "work") {
+    return { ...next, cash: 0, salary: 0, salaryBase: 0, startingPay: 0, phase: "salary" };
+  }
   const settled = settleLanding(spec, next, space);
   const rates = ratesFor(spec, next);
   const salaryBase = settled.applied.salaryBase ?? next.salaryBase ?? 0;
@@ -644,7 +739,6 @@ export function choosePath(spec, state, pathName) {
     settled.applied.salary,
     rates,
     next.mode,
-    next.expenseLoad || 0,
   );
   next = {
     ...next,
@@ -672,120 +766,61 @@ export function choosePath(spec, state, pathName) {
   };
 }
 
-export function reviewBands(spec, mode) {
-  const table = mode === "lifespan" ? spec.meta.review.lifespan : spec.meta.review["lifespan-plus"];
-  if (!table?.bands) throw new Error("Missing review odds for this mode");
-  return table.bands;
+function lerpOdds(a, b, t) {
+  const row = {};
+  for (const id of GUT_IDS) row[id] = a[id] + (b[id] - a[id]) * t;
+  return row;
 }
 
-export function reviewFromUnit(spec, unit, mode = "lifespan-plus") {
-  const bands = reviewBands(spec, mode);
-  const ticket = Math.floor(unit * 100);
-  if (!Number.isFinite(ticket) || ticket < 0 || ticket > 99) throw new Error("Review draw is out of range");
+export function gutCheckOdds(spec, mode, point) {
+  const odds = spec.meta.gutCheck.odds;
+  if (mode === "lifespan") return { heyday: odds.lifespan.heyday, steady: odds.lifespan.steady, mayday: odds.lifespan.mayday };
+  if (mode !== "lifespan-plus") throw new Error("Gut Check is for Life$pan and Life$pan+");
+  const [low, mid, high] = odds["lifespan-plus"];
+  const w = triangleRates(spec, point ?? centerPoint()).axis.w;
+  return w >= 0 ? lerpOdds(mid, high, w) : lerpOdds(mid, low, -w);
+}
+
+export function gutCheckFromUnit(spec, unit, odds) {
+  if (!Number.isFinite(unit) || unit < 0 || unit >= 1) throw new Error("Gut Check draw is out of range");
+  const results = spec.meta.gutCheck.results;
   let cursor = 0;
-  for (const band of bands) {
-    cursor += band.count;
-    if (ticket < cursor) return band;
+  for (const result of results) {
+    cursor += odds[result.id];
+    if (unit < cursor) return result;
   }
-  return bands[bands.length - 1];
+  return results[results.length - 1];
 }
 
-function shiftWork(point, delta) {
-  const current = parsePoint(point);
-  let w = current.w + delta;
-  if (w < 0) w = 0;
-  if (w > 1) w = 1;
-  const rest = 1 - w;
-  const other = current.h + current.f;
-  if (other <= 1e-12) return { h: rest / 2, w, f: rest / 2 };
-  return {
-    h: rest * (current.h / other),
-    w,
-    f: rest * (current.f / other),
-  };
+export function weakGoal(spec, state) {
+  if (!isSpanPlus(state)) return null;
+  const weights = attributeWeights(state.point);
+  const rows = [["health", weights.h], ["work", weights.w], ["frugality", weights.f]];
+  const high = Math.max(...rows.map((row) => row[1]));
+  const low = Math.min(...rows.map((row) => row[1]));
+  if (high - low <= spec.meta.gutCheck.centerTolerance) return null;
+  return rows.reduce((min, row) => (row[1] < min[1] ? row : min))[0];
 }
 
-function raisePay(salary, salaryBase, rate) {
-  return {
-    salary: Math.round(salary * (1 + rate)),
-    salaryBase: Math.round(salaryBase * (1 + rate)),
-  };
-}
-
-function lowerPay(salary, salaryBase, startingPay, rate, floorRate) {
-  const floor = Math.round((startingPay || 0) * floorRate);
-  let nextSalary = Math.round(salary * (1 - rate));
-  let nextBase = Math.round((salaryBase || 0) * (1 - rate));
+export function applyGutCheck(spec, state, unit) {
+  const odds = gutCheckOdds(spec, state.mode, state.point);
+  const result = gutCheckFromUnit(spec, unit, odds);
+  const before = state.salary || 0;
+  const beforeBase = state.salaryBase || 0;
+  let salary = Math.round(before * (1 + result.rate));
+  let salaryBase = Math.round(beforeBase * (1 + result.rate));
   let held = false;
-  if (startingPay && nextSalary < floor) {
-    held = true;
-    if (salary > 0) nextBase = Math.round((salaryBase || 0) * (floor / salary));
-    else nextBase = floor;
-    nextSalary = floor;
+  const start = state.startingPay || 0;
+  if (start && result.rate < 0) {
+    const floorBase = Math.round(start * spec.meta.gutCheck.floor);
+    const floorPay = Math.round(floorBase * ratesFor(spec, state).income);
+    if (salary < floorPay || salaryBase < floorBase) {
+      held = true;
+      salary = Math.max(salary, Math.min(before, floorPay));
+      salaryBase = Math.max(salaryBase, Math.min(beforeBase, floorBase));
+    }
   }
-  return { salary: nextSalary, salaryBase: nextBase, held };
-}
-
-export function applyReview(spec, state, unit) {
-  const band = reviewFromUnit(spec, unit, state.mode);
-  const table = spec.meta.review;
-  let cash = state.cash;
-  let salary = state.salary || 0;
-  let salaryBase = state.salaryBase || 0;
-  let payMod = state.payMod ?? 1;
-  let point = state.point;
-  let expenseLoad = state.expenseLoad || 0;
-  let promoted = Boolean(state.promoted);
-  const startingPay = state.startingPay || 0;
-  if (!salaryBase && salary && state.mode !== "lifespan-plus") salaryBase = salary;
-  let held = false;
-  let expenseAdded = 0;
-  const beforeCash = cash;
-  const beforeSalary = salary;
-  if (band.id === "closer") {
-    point = shiftWork(point, table.shift);
-  } else if (band.id === "away") {
-    point = shiftWork(point, -table.shift);
-  } else if (band.id === "big-bonus" && salaryBase > 0) {
-    cash += Math.round(beforeSalary * table.tempPay);
-    const raised = raisePay(salary, salaryBase, table.permanentPromo);
-    salary = raised.salary;
-    salaryBase = raised.salaryBase;
-    promoted = true;
-  } else if (band.id === "demo" && salaryBase > 0) {
-    expenseAdded = Math.round(beforeSalary * table.expenseBump);
-    cash -= expenseAdded;
-    const lowered = lowerPay(salary, salaryBase, startingPay, table.permanentPromo, table.promoFloor);
-    salary = lowered.salary;
-    salaryBase = lowered.salaryBase;
-    held = lowered.held;
-  } else if (band.id === "temp-bonus") {
-    cash += Math.round(salary * table.tempPay);
-  } else if (band.id === "temp-cut") {
-    cash -= Math.round(salary * table.tempPay);
-  } else if (band.id === "promo" && salaryBase > 0) {
-    const raised = raisePay(salary, salaryBase, table.permanentPromo);
-    salary = raised.salary;
-    salaryBase = raised.salaryBase;
-    promoted = true;
-  } else if (band.id === "expenses") {
-    expenseLoad += table.expenseBump;
-    expenseAdded = Math.round(beforeSalary * table.expenseBump);
-  }
-  return {
-    cash,
-    salary,
-    salaryBase,
-    payMod,
-    point,
-    expenseLoad,
-    promoted,
-    startingPay,
-    held,
-    band,
-    expenseAdded,
-    cashDelta: cash - beforeCash,
-  };
+  return { result, odds, salary, salaryBase, held, weak: weakGoal(spec, state) };
 }
 
 export function applyRoll(spec, state, roll) {
@@ -812,30 +847,27 @@ export function applyRoll(spec, state, roll) {
   let cashDelta = 0;
   let salaryDelta = 0;
   let living = 0;
-  let point = state.point;
-  let payMod = state.payMod ?? 1;
-  let expenseLoad = state.expenseLoad || 0;
   let reviewState = state.reviewState;
-  let promoted = Boolean(state.promoted);
   let startingPay = state.startingPay || 0;
-  const reviews = [];
+  const gutChecks = [];
+  const years = [];
   const paydayAges = [];
   let paydayCash = 0;
   let yearPay = 0;
   let yearBill = 0;
   let cardBalance = state.cardBalance || 0;
   let cardPaid = 0;
+  let housingState = state.housingState;
+  let paydayHold = state.paydayHold || null;
   const view = () => ({
     ...state,
     cash,
     salary,
     salaryBase,
-    point,
-    payMod,
-    expenseLoad,
-    promoted,
     startingPay,
     flavorState,
+    housingState,
+    paydayHold,
   });
 
   for (let n = 1; n <= moved; n += 1) {
@@ -844,36 +876,24 @@ export function applyRoll(spec, state, roll) {
     if (space.kind === "payday") {
       paydayAges.push(space.age);
       if (!isYearMode(state)) {
-        cash += salary;
-        paydayCash += salary;
-      } else {
-        const drawn = nextUnit(reviewState);
-        reviewState = drawn.state;
-        const beforeSalary = salary;
-        const applied = applyReview(spec, view(), drawn.unit);
-        cash = applied.cash;
-        salary = applied.salary;
-        salaryBase = applied.salaryBase;
-        point = applied.point;
-        payMod = applied.payMod;
-        expenseLoad = applied.expenseLoad;
-        promoted = applied.promoted;
-        reviews.push({
-          age: space.age,
-          spaceId: space.id,
-          id: applied.band.id,
-          label: applied.band.label,
-          cashDelta: applied.cashDelta,
-          expenseAdded: applied.expenseAdded,
-          salaryBefore: beforeSalary,
-          salaryAfter: applied.salary,
-          payMod: applied.payMod,
-          held: applied.held,
-        });
+        if (paydayHold) {
+          const hold = paydayHold;
+          paydayHold = null;
+          if (hold.hit) {
+            const doubled = hold.amount * 2;
+            cash += doubled;
+            paydayCash += doubled;
+          }
+        } else {
+          cash += salary;
+          paydayCash += salary;
+        }
       }
     }
-    if (landing && space.kind !== "choice" && space.kind !== "payday") {
+    const deferHousing = landing && state.mode === "life" && space.choice?.housing;
+    if (landing && space.kind !== "choice" && space.kind !== "payday" && !deferHousing) {
       const settled = settleLanding(spec, view(), space);
+      housingState = settled.housingState ?? housingState;
       cash = settled.applied.cash;
       salary = settled.applied.salary;
       salaryBase = settled.applied.salaryBase ?? salaryBase;
@@ -891,12 +911,35 @@ export function applyRoll(spec, state, roll) {
       expenses += cards.paid;
       cardPaid += cards.paid;
     }
-    const year = settleYear(spec, cash, expenses, salary, ratesFor(spec, view()), state.mode, expenseLoad);
+    const year = settleYear(spec, cash, expenses, salary, ratesFor(spec, view()), state.mode);
     cash = year.cash;
     expenses = year.expenses;
     living += year.gap;
     yearPay += year.pay;
     yearBill += year.bill;
+    if (space.kind === "payday" && isYearMode(state)) {
+      const drawn = nextUnit(reviewState);
+      reviewState = drawn.state;
+      const before = salary;
+      const checked = applyGutCheck(spec, view(), drawn.unit);
+      salary = checked.salary;
+      salaryBase = checked.salaryBase;
+      gutChecks.push({
+        age: space.age,
+        spaceId: space.id,
+        id: checked.result.id,
+        label: checked.result.label,
+        landed: landing,
+        odds: checked.odds,
+        weak: checked.weak,
+        salaryBefore: before,
+        salaryAfter: salary,
+        held: checked.held,
+      });
+    }
+    if (isYearMode(state)) {
+      years.push({ age: space.age, pay: year.pay, bill: year.bill, interest: year.interest, borrow: year.borrow, cash, salary });
+    }
   }
   const landed = spaces[i];
   let next = {
@@ -907,15 +950,13 @@ export function applyRoll(spec, state, roll) {
     salaryBase,
     expenses,
     flavorState,
-    point,
-    payMod,
-    expenseLoad,
     reviewState,
-    promoted,
     startingPay,
     cardBalance,
     lastChoice: null,
     investOffer: null,
+    housingState,
+    paydayHold,
   };
   const spinEntry = baseEntry(
     { ...next, log: state.log },
@@ -931,9 +972,10 @@ export function applyRoll(spec, state, roll) {
       paydayCash,
       yearPay,
       yearBill,
+      years,
       cardPaid,
       cardBalance,
-      reviews,
+      gutChecks,
       livingGap: living,
       cash,
       salary,
@@ -941,6 +983,9 @@ export function applyRoll(spec, state, roll) {
   );
   next.log = state.log.concat(spinEntry);
 
+  if (state.mode === "life" && landed.choice?.housing) {
+    return { ...next, phase: "choice", pendingChoiceId: landed.id, investOffer: null };
+  }
   if (landed.kind === "choice") {
     const stake = landed.choice?.invest;
     const offer = Number.isFinite(stake)
@@ -959,6 +1004,7 @@ export function applyRoll(spec, state, roll) {
     );
   }
   if (landed.terminal || landed.age === spec.meta.ageEnd) {
+    next = settleNotes(next);
     next = {
       ...next,
       phase: "ended",
@@ -972,7 +1018,37 @@ export function applyRoll(spec, state, roll) {
   } else {
     next = { ...next, phase: "play", pendingChoiceId: null };
   }
+  if (next.phase === "play" && state.mode === "life" && Number.isFinite(landed.lifeSalarySet) && !next.salary) {
+    next = { ...next, phase: "salary" };
+  }
   return next;
+}
+
+export function assignPay(spec, state, roll) {
+  if (state.phase !== "salary") throw new Error("Pay is not waiting");
+  const salary = payForRoll(spec, state.path, roll);
+  const next = {
+    ...state,
+    salary,
+    salaryBase: salary,
+    startingPay: salary,
+    phase: "play",
+  };
+  return {
+    ...next,
+    log: state.log.concat(baseEntry(next, currentSpace(spec, state), {
+      t: "pay",
+      roll,
+      note: "Each Payday pays this.",
+    })),
+  };
+}
+
+export function spinPay(spec, state) {
+  if (state.phase !== "salary") throw new Error("Pay is not waiting");
+  const drawn = nextUnit(state.spinState);
+  const roll = 1 + Math.floor(drawn.unit * 10);
+  return assignPay(spec, { ...state, spinState: drawn.state }, roll);
 }
 
 function endDeath(spec, state, age, q) {
@@ -981,7 +1057,7 @@ function endDeath(spec, state, age, q) {
   const custom = spec.mortality.perSquare?.[space.id];
   const animation = custom || band.animation;
   const death = { age, q, band: band.id, animation };
-  const next = { ...state, phase: "ended", death };
+  const next = settleNotes({ ...state, phase: "ended", death });
   return {
     ...next,
     log: state.log.concat(baseEntry(next, space, {
@@ -1008,7 +1084,7 @@ export function spin(spec, state) {
   return applyRoll(spec, stepped, outcome.roll);
 }
 
-export function resolveChoice(spec, state, accept) {
+export function resolveChoice(spec, state, accept, options = null) {
   if (state.phase !== "choice") throw new Error("No choice is waiting");
   const space = track(spec, state.path)[state.index];
   if (space.id !== state.pendingChoiceId) throw new Error("Choice mismatch");
@@ -1022,8 +1098,23 @@ export function resolveChoice(spec, state, accept) {
   let salaryDelta = 0;
   let spent = 0;
   let cardBalance = state.cardBalance || 0;
+  let housing = state.housing ?? null;
+  let notes = state.notes ? state.notes.slice() : [];
+  let paydayHold = state.paydayHold || null;
   const rates = ratesFor(spec, state);
-  if (accept) {
+  if (space.choice?.housing) {
+    const pick = accept ? space.choice.yes : space.choice.no;
+    if (pick?.housing) housing = pick.housing;
+    if (pick) {
+      const applied = applyEffects(cash, salary, pick, rates, salaryBase, state.mode, spec);
+      cash = applied.cash;
+      salary = applied.salary;
+      salaryBase = applied.salaryBase;
+      cashDelta += applied.cashDelta;
+      salaryDelta += applied.salaryDelta;
+      if (applied.cashDelta < 0) spent -= applied.cashDelta;
+    }
+  } else if (accept) {
     const applied = applyEffects(cash, salary, space.choice.yes, rates, salaryBase, state.mode, spec);
     cash = applied.cash;
     salary = applied.salary;
@@ -1039,19 +1130,41 @@ export function resolveChoice(spec, state, accept) {
   }
   let chance = null;
   const offer = state.investOffer && state.investOffer.spaceId === space.id ? state.investOffer : null;
+  if (space.choice?.loan && accept && !space.choice?.housing) {
+    const from = options?.from;
+    const amount = Math.round(Number(options?.amount));
+    if (from === "savings" && Number.isInteger(amount) && amount >= 1 && amount <= Math.max(0, Math.floor(state.cash))) {
+      cash -= amount;
+      cashDelta -= amount;
+      spent += amount;
+      notes.push({ amount, from: "savings" });
+    } else if (from === "payday" && state.salary > 0 && !paydayHold) {
+      paydayHold = { amount: state.salary, hit: false, loan: true };
+      notes.push({ amount: state.salary, from: "payday" });
+    }
+  }
   if (offer) {
     chance = offer.p;
     if (accept) {
-      const stake = offer.stake;
-      cash -= stake;
-      cashDelta -= stake;
-      spent += stake;
-      const success = investRandom() < offer.p;
-      fate = success ? "success" : "fail";
-      if (success) {
-        const doubled = stake * 2;
-        cash += doubled;
-        cashDelta += doubled;
+      const from = options?.from === "payday" ? "payday" : "savings";
+      if (from === "payday" && state.salary > 0 && !paydayHold) {
+        const success = investRandom() < offer.p;
+        paydayHold = { amount: state.salary, hit: success };
+        fate = success ? "success" : "fail";
+      } else if (from === "savings") {
+        const stake = Number.isInteger(options?.amount) ? options.amount : offer.stake;
+        if (stake > 0) {
+          cash -= stake;
+          cashDelta -= stake;
+          spent += stake;
+          const success = investRandom() < offer.p;
+          fate = success ? "success" : "fail";
+          if (success) {
+            const doubled = stake * 2;
+            cash += doubled;
+            cashDelta += doubled;
+          }
+        }
       }
     }
   }
@@ -1080,11 +1193,15 @@ export function resolveChoice(spec, state, accept) {
     cardBalance,
     expenses: (state.expenses || 0) + spent,
     fateState,
+    housing,
+    notes,
+    paydayHold,
     phase: space.terminal ? "ended" : "play",
     pendingChoiceId: null,
     investOffer: null,
     lastChoice: { spaceId: space.id, accept, chance },
   };
+  if (next.phase === "ended") next = settleNotes(next);
   next = {
     ...next,
     log: state.log.concat(
