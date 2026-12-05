@@ -170,38 +170,51 @@ function groundYAt(x) {
 }
 
 function placeGraves(marks) {
-  const pitchX = 80;
-  const pitchY = 96;
+  const pitchY = 72;
+  const gap = 52;
+  const pad = 18;
+  const feetMax = 828;
+  const at = (age) => along(clamp((age - 18) / 50, 0, 1)).x;
+  const x18 = at(18);
+  const x68 = at(68);
+  const mid = (x18 + x68) / 2;
   const placed = [];
-  const ordered = [...marks].sort((a, b) => a.pathX - b.pathX || a.seed - b.seed);
-  const slotX = (x) => clamp(180 + Math.round((x - 180) / pitchX) * pitchX, 180, 1460);
+  const ordered = [...marks].sort((a, b) => a.age - b.age || a.pathX - b.pathX || a.seed - b.seed);
   for (const mark of ordered) {
+    const lo = Math.max(x18 + pad, at(mark.age - 3));
+    const hi = Math.min(x68 - pad, at(mark.age + 3));
+    const home = clamp(at(mark.age), Math.min(lo, hi), Math.max(lo, hi));
+    const xs = [];
+    for (let step = 0; step <= 4; step += 1) {
+      for (const dir of step === 0 ? [0] : [-1, 1]) {
+        const x = home + dir * step * gap;
+        if (x >= lo - 0.5 && x <= hi + 0.5) xs.push(clamp(x, lo, hi));
+      }
+    }
+    const hits = (x, y) => placed.some((p) => Math.abs(p.x - x) < gap - 4 && Math.abs(p.y - y) < pitchY - 8);
     let chosen = null;
-    for (let row = 0; row < 5 && !chosen; row += 1) {
-      for (let step = 0; step <= 12 && !chosen; step += 1) {
-        const dirs = step === 0 ? [0] : [-step, step];
-        for (const dir of dirs) {
-          const x = slotX(mark.pathX + dir * pitchX);
-          const y = groundYAt(x) + row * pitchY;
-          if (y > 810) continue;
-          const clash = placed.some((p) => Math.abs(p.x - x) < pitchX - 8 && Math.abs(p.y - y) < pitchY - 8);
-          if (!clash) {
-            chosen = { x, y, side: dir };
-            break;
-          }
-        }
+    for (let row = 0; row < 6 && !chosen; row += 1) {
+      for (const x of xs) {
+        const y = groundYAt(x) + row * pitchY;
+        if (y > feetMax || hits(x, y)) continue;
+        chosen = { x, y };
+        break;
       }
     }
     if (!chosen) {
-      let y = groundYAt(slotX(mark.pathX));
-      const x = slotX(mark.pathX);
-      while (placed.some((p) => Math.abs(p.x - x) < pitchX - 8 && Math.abs(p.y - y) < pitchY - 8)) y += pitchY;
-      chosen = { x, y, side: 0 };
+      const base = groundYAt(home);
+      const rows = 5;
+      const pitch = Math.min(pitchY, (feetMax - base) / (rows - 1));
+      for (let row = 0; row < rows && !chosen; row += 1) {
+        const y = base + row * pitch;
+        if (!hits(home, y)) chosen = { x: home, y };
+      }
+      if (!chosen) chosen = { x: home, y: Math.min(base, feetMax) };
     }
     placed.push(chosen);
     mark.homeX = chosen.x;
     mark.homeY = chosen.y;
-    mark.side = chosen.side;
+    mark.side = chosen.x <= mid ? 1 : -1;
   }
 }
 
@@ -308,6 +321,7 @@ export function drawRun(t, row) {
         rot: stumble ? Math.sin(t * 16 + i) * 0.16 : 0,
         prop: !pillar ? null : pillar === "health" ? "flower" : pillar === "frugality" ? (life.clear ? "bag" : "pebble") : (life.clear ? "medal" : null),
         showProp: sunk > 0.62,
+        age: life.age,
         pathX: spot.px,
         pathY: spot.py,
       });
