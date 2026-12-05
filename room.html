@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Life$pan — shared screen</title>
+<title>Life$pan+ — shared screen</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root { --school-red: #f3efe6; --school-white: #f3efe6; }
@@ -24,13 +24,17 @@ h1 { position:absolute; left:110px; top:96px; margin:0; font-family:Didot, "Bodo
 .w { display:inline-block; opacity:0; transform:translateY(.45em) rotate(4deg); filter:blur(6px);
   animation:word .8s cubic-bezier(.2,.9,.25,1.25) forwards; animation-delay:var(--d,0s); }
 @keyframes word { to { opacity:1; transform:none; filter:none; } }
-.hit { position:absolute; top:40px; right:70px; width:520px; pointer-events:auto; text-align:right; font-size:15px; color:#a8a49a; }
+#key { position:absolute; top:22px; right:28px; z-index:2; pointer-events:auto; background:none; border:0; color:#5d5a54; font:22px Didot, Georgia, serif; cursor:pointer; }
+body.tools #key { color:#d4ab52; }
+.hit { display:none; position:absolute; top:52px; right:28px; width:280px; pointer-events:auto; text-align:right; font-size:15px; color:#a8a49a; }
+body.tools .hit { display:block; }
 .hit button, .hit label { font:15px "Avenir Next", "Helvetica Neue", sans-serif; color:#a8a49a; background:none; border:0; }
 .hit button { cursor:pointer; letter-spacing:.14em; text-transform:uppercase; padding:0 6px; }
 .hit button.on { color:#d4ab52; }
 .hit input[type="number"] { width:5.2em; background:#08080a; color:#f3efe6; border:0; border-bottom:1px solid #5d5a54; font:18px Didot, Georgia, serif; text-align:right; }
 .hit a { color:#d4ab52; pointer-events:auto; }
-.foot { position:absolute; left:110px; right:110px; bottom:16px; font-size:14px; color:#a8a49a; }
+#spotDim, #spotBeam { position:absolute; left:0; top:0; width:1600px; height:900px; opacity:0; pointer-events:none; }
+#spotBeam { mix-blend-mode:screen; }
 </style>
 </head>
 <body>
@@ -39,7 +43,10 @@ h1 { position:absolute; left:110px; top:96px; margin:0; font-family:Didot, "Bodo
   <div class="ov">
     <div class="k">The game</div>
     <div class="school">Montgomery Blair High School · <i>Crescens Scientia</i></div>
-    <h1><span id="life-word" class="pulse-life">Life$pan</span></h1>
+    <h1><span id="life-word" class="pulse-life">Life$pan+</span></h1>
+    <button id="key" type="button" aria-label="Room settings">·</button>
+    <div id="spotDim"></div>
+    <div id="spotBeam"></div>
     <div class="hit">
       <div>
         <button type="button" data-teams="6">6</button>

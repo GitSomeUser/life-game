@@ -1,49 +1,57 @@
-// Shared-screen picture. Drawing is the deck engine in noir.mjs.
+// Shared screen. The line work and the coats are the deck engine.
+import spec from "../spec/accumulation.json" with { type: "json" };
+import { spotReadout } from "./lives.mjs";
 import {
   W, H, INK, DIM, FAINT, GOLD, BG, FILL, MONEYC,
   useContext, setClock, grain,
-  stroke, circ, text, qmark, fig, walkPath, pose,
-  eout, sstep, clamp, at, plen,
+  stroke, circ, text, fig, walkPath, pose,
+  eout, sstep, ease, clamp, lerp, add, sub, mul,
 } from "./noir.mjs";
 
-const HX = [430, 248];
-const WX = [760, 690];
-const FX = [150, 690];
-const GROUND = [[110, 828], [460, 800], [820, 832], [1160, 796], [1490, 824]];
+const HX = [640, 300];
+const WX = [980, 680];
+const FX = [340, 680];
+const PLACED = { h: 0.48, w: 0.12, f: 0.40 };
 const POSES = ["scratch", "phone", "weigh", "tip", "behind", "cheer", "hands", "flail", "weigh", "phone"];
 
 const cv = document.getElementById("c");
 const ctx = cv.getContext("2d");
 useContext(ctx);
+const beamEl = document.getElementById("spotBeam");
+const dimEl = document.getElementById("spotDim");
 
 let teams = 8;
 let mode = "each";
 let lives = 100;
 let active = 0;
-const spots = Array.from({ length: 10 }, (_, i) => seedSpot(i));
 let dragging = false;
+let cardOpen = false;
 let started = performance.now();
+let scripted = true;
+
+const homeSpots = [
+  { h: 0.34, w: 0.33, f: 0.33 },
+  { h: 0.62, w: 0.22, f: 0.16 },
+  { h: 0.18, w: 0.64, f: 0.18 },
+  { h: 0.16, w: 0.20, f: 0.64 },
+  { h: 0.48, w: 0.36, f: 0.16 },
+  { h: 0.22, w: 0.28, f: 0.50 },
+  { h: 0.40, w: 0.18, f: 0.42 },
+  { h: 0.28, w: 0.46, f: 0.26 },
+  { h: 0.55, w: 0.15, f: 0.30 },
+  { h: 0.20, w: 0.40, f: 0.40 },
+];
+const readouts = new Map();
 
 const livesInput = document.getElementById("lives");
 const modeEach = document.getElementById("mode-each");
 const modeSplit = document.getElementById("mode-split");
 const teamButtons = [...document.querySelectorAll("[data-teams]")];
 
-function seedSpot(i) {
-  const mixes = [
-    [0.34, 0.33, 0.33],
-    [0.62, 0.22, 0.16],
-    [0.18, 0.64, 0.18],
-    [0.16, 0.2, 0.64],
-    [0.48, 0.36, 0.16],
-    [0.22, 0.28, 0.5],
-    [0.4, 0.18, 0.42],
-    [0.28, 0.46, 0.26],
-    [0.55, 0.15, 0.3],
-    [0.2, 0.4, 0.4],
-  ];
-  const [h, w, f] = mixes[i];
-  return { h, w, f };
+function remember(point) {
+  const key = `${point.h.toFixed(3)}:${point.w.toFixed(3)}:${point.f.toFixed(3)}`;
+  if (!readouts.has(key)) readouts.set(key, spotReadout(spec, point));
+  return readouts.get(key);
 }
 
 function shares() {
@@ -51,6 +59,10 @@ function shares() {
   const base = Math.floor(lives / teams);
   const extra = lives % teams;
   return Array.from({ length: teams }, (_, i) => base + (i < extra ? 1 : 0));
+}
+
+function mix(a, b, t) {
+  return { h: lerp(a.h, b.h, t), w: lerp(a.w, b.w, t), f: lerp(a.f, b.f, t) };
 }
 
 function xy(b) {
@@ -63,10 +75,9 @@ function area(a, b, c) {
 
 function bary(p) {
   const den = area(HX, WX, FX) || 1;
-  let h = area(p, WX, FX) / den;
-  let w = area(HX, p, FX) / den;
-  let f = area(HX, WX, p) / den;
-  h = Math.max(0, h); w = Math.max(0, w); f = Math.max(0, f);
+  let h = Math.max(0, area(p, WX, FX) / den);
+  let w = Math.max(0, area(HX, p, FX) / den);
+  let f = Math.max(0, area(HX, WX, p) / den);
   const s = h + w + f || 1;
   return { h: h / s, w: w / s, f: f / s };
 }
@@ -77,78 +88,17 @@ function stagePoint(ev) {
 }
 
 function insideTri(p) {
-  const b = bary(p);
-  const q = xy(b);
-  return Math.hypot(q[0] - p[0], q[1] - p[1]) < 28;
+  const q = xy(bary(p));
+  return Math.hypot(q[0] - p[0], q[1] - p[1]) < 36;
 }
 
-function rowAt(y) {
-  const i = Math.floor((y - 324) / 34);
-  if (i < 0 || i >= teams) return -1;
-  return i;
+function groundY(x) {
+  return lerp(868, 832, clamp((x - 120) / 1360));
 }
 
-function applyHash() {
-  const q = new URLSearchParams(location.search);
-  if (q.get("teams")) teams = clamp(+q.get("teams"), 6, 10);
-  if (q.get("lives")) lives = Math.max(1, +q.get("lives") || 100);
-  if (q.get("mode") === "split") mode = "split";
-  if (q.get("team")) active = clamp((+q.get("team") || 1) - 1, 0, teams - 1);
-  livesInput.value = String(lives);
-  modeEach.checked = mode === "each";
-  modeSplit.checked = mode === "split";
-  paintTeams();
-  const still = q.get("still");
-  if (still != null) started = performance.now() - (+still || 0) * 1000;
-}
-
-function paintTeams() {
-  teamButtons.forEach(btn => btn.classList.toggle("on", +btn.dataset.teams === teams));
-}
-
-function lifeLine(n) {
-  return `— of ${n}  ·  —%`;
-}
-
-function spotLine(b) {
-  const pct = v => Math.round(v * 100);
-  return `Health ${pct(b.h)}  ·  Profession ${pct(b.w)}  ·  Annuity ${pct(b.f)}`;
-}
-
-function scoreUrl(i) {
-  const b = spots[i];
-  const n = shares()[i];
-  const q = new URLSearchParams({
-    team: String(i + 1),
-    lives: String(n),
-    h: String(Math.round(b.h * 100)),
-    w: String(Math.round(b.w * 100)),
-    f: String(Math.round(b.f * 100)),
-  });
-  return `scorecard.html?${q}`;
-}
-
-function qrModules(data) {
-  const qr = window.qrcode(0, "M");
-  qr.addData(data);
-  qr.make();
-  return qr;
-}
-
-function drawQR(data, x, y, cell) {
-  const qr = qrModules(data);
-  const n = qr.getModuleCount();
-  const pad = 2;
-  const size = (n + pad * 2) * cell;
-  ctx.fillStyle = INK;
-  ctx.fillRect(x, y, size, size);
-  ctx.fillStyle = BG;
-  for (let r = 0; r < n; r++) {
-    for (let c = 0; c < n; c++) {
-      if (qr.isDark(r, c)) ctx.fillRect(x + (c + pad) * cell, y + (r + pad) * cell, cell, cell);
-    }
-  }
-  return size;
+function slotX(i) {
+  if (teams === 1) return 800;
+  return 150 + (1460 - 150) * (i / (teams - 1));
 }
 
 function arm(name, which) {
@@ -158,125 +108,278 @@ function arm(name, which) {
   if (name === "scratch") return which === "F" ? pose.scratch : pose.behind;
   if (name === "phone") return which === "F" ? pose.phone : pose.behind;
   if (name === "tip") return which === "F" ? pose.tip : pose.behind;
-  if (name === "behind") return which === "F" ? pose.behind : pose.behind;
+  if (name === "behind") return pose.behind;
   if (name === "hands") return which === "F" ? pose.hands : pose.hands2;
   return null;
 }
 
-function drawFrame(t) {
-  const box = [[64, 188], [1536, 188], [1536, 868], [64, 868], [64, 188]];
-  stroke(box, { w: 1.6, c: FAINT, a: 0.7, seed: 4, f: eout(t / 1.2) });
+function beat(t) {
+  const call3 = sstep(3.2, 4.4, t);
+  const walk = walkPath([[528, groundY(528)], [500, 760], [560, 742]], t, 5.0, 42, 96);
+  const place = ease(sstep(11.0, 14.2, t));
+  const line = eout(sstep(11.6, 14.4, t));
+  const react = sstep(13.4, 15.2, t) * (1 - sstep(18.5, 21, t));
+  const read = [15.6, 17.3, 19.0, 20.7].map((t0) => eout(sstep(t0, t0 + 0.95, t)));
+  const call4 = sstep(26.2, 27.6, t);
+  const walk4 = walkPath([[slotX(3), groundY(slotX(3))], [slotX(3) - 20, groundY(slotX(3)) - 70]], t, 28.2, 28, 84);
+  const who = call4 > 0.4 ? 3 : call3 > 0.2 ? 2 : -1;
+  return { call3, walk, place, line, react, read, call4, walk4, who };
+}
+
+function spotNow(i, t) {
+  if (scripted && i === 2) return mix(homeSpots[2], PLACED, beat(t).place);
+  return homeSpots[i];
+}
+
+function coatAt(i, t) {
+  const b = beat(t);
+  if (scripted && i === 2 && t >= 5) {
+    const done = b.walk.done && t > b.walk.tDone;
+    return {
+      x: b.walk.x, y: b.walk.y, u: done ? 0 : b.walk.u, st: done ? 1 : b.walk.st,
+      dir: b.walk.dir, s: 96, ground: done ? null : b.walk.ground,
+    };
+  }
+  if (scripted && i === 3 && t >= 28) {
+    return {
+      x: b.walk4.x, y: b.walk4.y, u: b.walk4.u, st: b.walk4.st,
+      dir: b.walk4.dir, s: 84, ground: b.walk4.ground,
+    };
+  }
+  const x = slotX(i);
+  return { x, y: groundY(x), u: 0, st: 1, dir: i % 2 ? -1 : 1, s: 68, ground: null };
+}
+
+function pct(n) { return `${Math.round(n * 100)}%`; }
+function times(n) { return `${n.toFixed(1)}×`; }
+
+function applyHash() {
+  const q = new URLSearchParams(location.search);
+  if (q.get("teams")) teams = clamp(+q.get("teams"), 6, 10);
+  if (q.get("lives")) lives = Math.max(1, +q.get("lives") || 100);
+  if (q.get("mode") === "split") mode = "split";
+  if (q.get("team")) active = clamp((+q.get("team") || 1) - 1, 0, teams - 1);
+  if (q.get("card") === "1") cardOpen = true;
+  if (q.get("chrome") === "1") document.body.classList.add("tools");
+  if (q.get("play") === "0") scripted = false;
+  livesInput.value = String(lives);
+  modeEach.checked = mode === "each";
+  modeSplit.checked = mode === "split";
+  teamButtons.forEach((btn) => btn.classList.toggle("on", +btn.dataset.teams === teams));
+  const still = q.get("still");
+  if (still != null) started = performance.now() - (+still || 0) * 1000;
+}
+
+function iconHealth(x, y, alpha) {
+  const um = [];
+  for (let i = 0; i <= 18; i += 1) {
+    const th = Math.PI + (i / 18) * Math.PI;
+    um.push([x + Math.cos(th) * 34, y + Math.sin(th) * 16]);
+  }
+  stroke(um, { w: 1.7, c: INK, seed: 11, a: 0.9, alpha, fill: FILL, close: true, smooth: true });
+  stroke([[x, y], [x, y + 22]], { w: 1.5, c: INK, seed: 12, a: 0.5, alpha });
+  stroke([[x + 40, y - 6], [x + 52, y - 6], [x + 58, y - 16], [x + 66, y + 6], [x + 72, y - 6], [x + 84, y - 6]], {
+    w: 1.5, c: GOLD, seed: 13, a: 0.7, alpha, smooth: true,
+  });
+}
+
+function iconWork(x, y, alpha) {
+  stroke([[x - 36, y], [x + 36, y]], { w: 1.8, c: INK, seed: 21, a: 0.6, alpha });
+  stroke([[x - 28, y], [x - 28, y + 26]], { w: 1.5, c: INK, seed: 22, a: 0.5, alpha });
+  stroke([[x + 28, y], [x + 28, y + 26]], { w: 1.5, c: INK, seed: 23, a: 0.5, alpha });
+  stroke([[x - 10, y - 2], [x - 10, y - 28], [x + 16, y - 28], [x + 16, y - 2]], { w: 1.5, c: DIM, seed: 24, a: 0.5, alpha, fill: FILL });
+  circ(x + 30, y + 18, 5, { w: 1.3, c: GOLD, seed: 25, a: 0.4, alpha, fill: "rgba(212,171,82,.2)" });
+  circ(x + 42, y + 24, 4, { w: 1.2, c: MONEYC, seed: 26, a: 0.4, alpha });
+}
+
+function iconSave(x, y, alpha) {
+  stroke([[x - 16, y - 8], [x - 22, y + 16], [x, y + 26], [x + 22, y + 16], [x + 16, y - 8], [x - 16, y - 8]], {
+    w: 1.6, c: GOLD, seed: 31, a: 0.8, alpha, fill: "rgba(212,171,82,.14)", close: true,
+  });
+  stroke([[x - 10, y - 8], [x - 8, y - 22], [x + 8, y - 22], [x + 10, y - 8]], { w: 1.4, c: GOLD, seed: 32, a: 0.6, alpha, fill: FILL });
+  text("$", x, y + 8, { font: '400 16px Didot, Georgia, serif', c: GOLD, align: "center", alpha });
 }
 
 function drawTriangle(t) {
-  const f = eout(Math.min(1, t / 1.5));
+  const draw = eout(Math.min(1, t / 1.8));
   const tri = [HX, WX, FX, HX];
-  stroke(tri, { w: 2.2, c: INK, a: 1.1, seed: 21, f, close: true, fill: "rgba(212,171,82,.08)" });
-  text("Health", HX[0] - 46, HX[1] - 18, { font: '400 28px Didot, Georgia, serif', c: INK, align: "center", alpha: sstep(0.2, 0.8, t) });
-  text("Insurance", HX[0] - 46, HX[1] + 8, { font: '400 15px "Avenir Next"', c: DIM, align: "center", alpha: sstep(0.4, 1, t) });
-  text("Profession", WX[0] + 16, WX[1] + 8, { font: '400 22px Didot, Georgia, serif', c: INK, align: "left", alpha: sstep(0.3, 0.9, t) });
-  text("Annuity", FX[0] - 16, FX[1] + 8, { font: '400 22px Didot, Georgia, serif', c: INK, align: "right", alpha: sstep(0.3, 0.9, t) });
-  for (let i = 0; i < teams; i++) {
-    const p = xy(spots[i]);
-    const on = i === active;
-    circ(p[0], p[1], on ? 9 : 5, { c: on ? GOLD : INK, fill: on ? GOLD : FILL, w: 1.6, a: 0.5, seed: 40 + i, alpha: sstep(0.5 + i * 0.04, 1.1 + i * 0.04, t) });
-  }
-}
-
-function drawCard(t) {
-  const rule = [[980, 214], [980, 700]];
-  stroke(rule, { w: 2, c: GOLD, a: 0.4, seed: 8, f: eout(t / 1.1) });
-  text("Scorecard", 1008, 236, { font: '400 40px Didot, Georgia, serif', c: INK, alpha: sstep(0.15, 0.7, t) });
-  text("28 of 100 · 28%     or     91 of 326 · 28%", 1008, 268, { font: '400 16px "Avenir Next"', c: DIM, alpha: sstep(0.3, 0.9, t) });
-  text(spotLine(spots[active]), 1008, 296, { font: '400 16px "Avenir Next"', c: GOLD, alpha: sstep(0.45, 1, t) });
-  const allot = shares();
-  for (let i = 0; i < teams; i++) {
-    const y = 348 + i * 34;
-    const on = i === active;
-    const a = sstep(0.35 + i * 0.05, 0.85 + i * 0.05, t);
-    if (on) stroke([[1004, y - 24], [1360, y - 24], [1360, y + 10], [1004, y + 10], [1004, y - 24]], { w: 1.2, c: GOLD, a: 0.35, seed: 60 + i, alpha: a * 0.9 });
-    text(String(i + 1), 1024, y, { font: '400 24px Didot, Georgia, serif', c: on ? GOLD : INK, alpha: a });
-    text(lifeLine(allot[i]), 1080, y, { font: '400 24px Didot, Georgia, serif', c: on ? INK : DIM, alpha: a });
-  }
-}
-
-function drawGround(t) {
-  stroke(GROUND, { w: 2.4, c: GOLD, a: 0.45, seed: 100, alpha: 0.4 + 0.5 * eout(Math.min(1, t / 2)), f: eout(Math.min(1, t / 2)) });
-  const L = plen(GROUND);
-  const total = L[L.length - 1];
-  for (let i = 0; i < 5; i++) {
-    const p = at(GROUND, total * (i + 1) / 6, L);
-    const pop = sstep(0.8 + i * 0.18, 1.3 + i * 0.18, t);
-    qmark(p.x, p.y - 78 + 4 * Math.sin(t * 2 + i), 26, (0.55 + 0.35 * Math.sin(t * 2 + i)) * pop, i % 2 ? GOLD : MONEYC);
-  }
-  const wk = walkPath(GROUND, t, 0.5, 78, 68);
-  fig({ x: wk.x, y: wk.y, s: 96, dir: wk.dir, u: wk.u, st: wk.st, seed: 12, ground: wk.ground, band: GOLD });
-}
-
-function drawTeams(t) {
-  const left = 150;
-  const right = 900;
-  for (let i = 0; i < teams; i++) {
-    const x = teams === 1 ? 480 : left + (right - left) * (i / (teams - 1));
-    const name = POSES[i];
-    const moment = Math.floor(t / 3.2) % teams === i;
-    const a = sstep(0.4 + i * 0.12, 1 + i * 0.12, t);
-    fig({
-      x, y: 824, s: moment ? 72 : 60, dir: i % 2 ? -1 : 1, u: 0, st: 1, seed: 3 + i,
-      alpha: a,
-      armF: arm(name, "F"),
-      armB: arm(name, "B"),
-      hatTilt: name === "tip" && moment ? -0.5 : 0,
-      hatLift: name === "tip" && moment ? 0.04 : 0,
-      laugh: name === "cheer" && moment,
-      band: INK,
+  stroke(tri, { w: 2.2, c: INK, a: 1.5, seed: 21, f: draw });
+  const react = scripted ? beat(t).react : 0;
+  if (react > 0.02) stroke(tri, { w: 2.6, c: GOLD, a: 1.3, seed: 22, alpha: react * (0.45 + 0.25 * Math.sin(t * 6)) });
+  const label = sstep(0.4, 1.3, t);
+  iconHealth(HX[0], HX[1] - 118, label);
+  text("Health", HX[0], HX[1] - 58, { font: '400 26px Didot, Georgia, serif', c: INK, align: "center", alpha: label });
+  text("Insurance", HX[0], HX[1] - 36, { font: '400 15px "Avenir Next"', c: DIM, align: "center", alpha: label });
+  iconWork(WX[0] + 70, WX[1] - 90, label);
+  text("Profession", WX[0] + 28, WX[1] + 4, { font: '400 22px Didot, Georgia, serif', c: INK, align: "left", alpha: label });
+  text("Spender", WX[0] + 28, WX[1] + 26, { font: '400 15px "Avenir Next"', c: DIM, align: "left", alpha: label });
+  iconSave(FX[0] - 150, FX[1] - 70, label);
+  text("Annuity", FX[0] - 188, FX[1] + 8, { font: '400 22px Didot, Georgia, serif', c: INK, align: "left", alpha: label });
+  text("Saver", FX[0] - 188, FX[1] + 30, { font: '400 15px "Avenir Next"', c: DIM, align: "left", alpha: label });
+  for (let i = 0; i < teams; i += 1) {
+    const p = xy(spotNow(i, t));
+    const on = i === (scripted ? Math.max(beat(t).who, 0) : active) && (scripted ? beat(t).who === i : true);
+    const show = sstep(0.6 + i * 0.05, 1.3 + i * 0.05, t);
+    circ(p[0], p[1], on ? 8 : 5, { c: on ? GOLD : INK, fill: on ? GOLD : FILL, w: 1.5, a: 0.55, seed: 40 + i, alpha: show });
+    text(String(i + 1), p[0] + 14, p[1] - 12, {
+      font: '400 18px Didot, Georgia, serif', c: on ? GOLD : DIM, align: "left", alpha: show,
     });
   }
 }
 
-function titleBox() {
-  const el = document.getElementById("life-word");
-  const stage = document.getElementById("stage").getBoundingClientRect();
-  const r = el.getBoundingClientRect();
-  return {
-    x: (r.left - stage.left) / stage.width * W + r.width / stage.width * W / 2,
-    y: (r.top - stage.top) / stage.height * H + r.height / stage.height * H / 2,
-  };
+function drawReadout(t) {
+  const b = scripted ? beat(t) : { who: active, call3: 1, call4: 0, read: [1, 1, 1, 1] };
+  const who = scripted ? 2 : active;
+  if (!scripted || b.call3 > 0.02) {
+    text(`Team ${who + 1}`, 1180, 168, { font: '400 48px Didot, Georgia, serif', c: GOLD, alpha: scripted ? b.call3 : 1 });
+    const point = spotNow(who, t);
+    const readout = remember(scripted ? PLACED : point);
+    const lines = [
+      ["To 68", pct(readout.survival * (scripted ? b.read[0] : 1))],
+      ["Savings rate", pct(readout.savingsRate * (scripted ? b.read[1] : 1))],
+      ["Median", times(readout.median * (scripted ? b.read[2] : 1))],
+      ["Spread", `${times(readout.low * (scripted ? b.read[3] : 1))} – ${times(readout.high * (scripted ? b.read[3] : 1))}`],
+    ];
+    lines.forEach((line, i) => {
+      const a = scripted ? b.read[i] : 1;
+      if (a < 0.02) return;
+      text(line[0], 1180, 250 + i * 58, { font: '400 16px "Avenir Next"', c: DIM, alpha: a });
+      text(line[1], 1180, 278 + i * 58, { font: '400 32px Didot, Georgia, serif', c: INK, alpha: a });
+    });
+    const goal = scripted ? b.read[3] : 1;
+    if (goal > 0.02) text("Alive at 68, with at least 10× pay", 1180, 512, { font: '400 18px Didot, Georgia, serif', c: GOLD, alpha: goal });
+  }
+  if (scripted && b.call4 > 0.02) {
+    const coat = coatAt(3, t);
+    text("Team 4", coat.x, coat.y - coat.s * 1.38, { font: '400 28px Didot, Georgia, serif', c: GOLD, align: "center", alpha: b.call4 });
+  }
+  let x = 1180;
+  for (let i = 0; i < teams; i += 1) {
+    if (i === who && (!scripted || b.call3 > 0.45)) continue;
+    const on = scripted && b.who === i;
+    text(String(i + 1), x, 590, { font: '400 22px Didot, Georgia, serif', c: on ? GOLD : FAINT, alpha: sstep(0.8, 1.6, t) });
+    x += 36;
+  }
 }
 
-function drawBeam(t) {
-  const fade = 1 - sstep(5.2, 7.2, t);
-  if (fade < 0.02) return;
-  const wk = walkPath(GROUND, Math.min(t, 4), 0.5, 78, 68);
-  const from = [wk.x + 30, wk.y - 90];
-  let aim;
-  try { aim = titleBox(); } catch { aim = [280, 120]; }
-  const tremor = fade > 0.2 ? [7 * Math.sin(t * 1.3), 5 * Math.cos(t * 1.7)] : [0, 0];
-  const tx = aim.x + tremor[0];
-  const ty = aim.y + tremor[1];
-  const spread = 70;
-  ctx.save();
-  ctx.globalAlpha = 0.55 * fade;
-  ctx.fillStyle = "rgba(0,0,0,.55)";
-  ctx.fillRect(0, 0, W, H);
-  ctx.globalCompositeOperation = "screen";
-  ctx.globalAlpha = fade;
-  ctx.beginPath();
-  ctx.moveTo(from[0], from[1]);
-  ctx.lineTo(tx - spread, ty - 28);
-  ctx.lineTo(tx + spread, ty + 28);
-  ctx.closePath();
-  const g = ctx.createRadialGradient(tx, ty, 10, tx, ty, 160);
-  g.addColorStop(0, "rgba(255,244,220,.55)");
-  g.addColorStop(1, "rgba(255,190,100,0)");
-  ctx.fillStyle = g;
-  ctx.fill();
-  ctx.restore();
-  document.getElementById("life-word").classList.toggle("lit", fade > 0.35);
+function drawGround(t) {
+  const path = [[90, 878], [520, 858], [980, 848], [1520, 828]];
+  stroke(path, { w: 2.2, c: GOLD, a: 0.55, seed: 90, alpha: 0.35 + 0.55 * eout(Math.min(1, t / 2.2)), f: eout(Math.min(1, t / 2.2)) });
+}
+
+function drawTeams(t) {
+  const b = beat(t);
+  for (let i = 0; i < teams; i += 1) {
+    const coat = coatAt(i, t);
+    const called = scripted && b.who === i;
+    const name = POSES[i];
+    const show = sstep(0.3 + i * 0.08, 1.1 + i * 0.08, t);
+    const aiming = scripted && i === 2 && t > 11.2 && t < 26;
+    fig({
+      x: coat.x, y: coat.y, s: coat.s, dir: coat.dir, u: coat.u, st: coat.st, seed: 3 + i,
+      ground: coat.ground, alpha: show * (called || !scripted || b.who < 0 ? 1 : 0.72),
+      band: called ? GOLD : INK,
+      armF: aiming ? null : arm(name, "F"),
+      armB: aiming ? null : arm(name, "B"),
+      pointAt: aiming ? xy(spotNow(2, t)) : null,
+      laugh: name === "cheer" && called,
+    });
+    text(String(i + 1), coat.x, coat.y - coat.s * 1.08, {
+      font: '400 22px Didot, Georgia, serif', c: called ? GOLD : DIM, align: "center", alpha: show,
+    });
+  }
+}
+
+function tieLine(t) {
+  const b = beat(t);
+  if (!scripted || b.line < 0.02) return;
+  const coat = coatAt(2, t);
+  const dot = xy(spotNow(2, t));
+  const hand = [coat.x + coat.dir * 18, coat.y - coat.s * 0.42];
+  stroke([hand, dot], { w: 1.4, c: GOLD, a: 0.7, seed: 77, f: b.line, alpha: 0.9 });
+}
+
+function flashlight(t) {
+  const b = beat(t);
+  const on = scripted && t > 4.6 && t < 36;
+  if (!on) {
+    beamEl.style.opacity = 0;
+    dimEl.style.opacity = 0;
+    return;
+  }
+  const follow = t < 26 ? coatAt(2, t) : coatAt(3, t);
+  const aiming = t > 11.2 && t < 26;
+  const target = aiming ? xy(spotNow(2, t)) : [follow.x, follow.y - follow.s * 0.72];
+  const sh = [follow.x, follow.y - follow.s * 0.78];
+  const delta = sub(target, sh);
+  const dist = Math.hypot(delta[0], delta[1]) || 1;
+  const u = mul(delta, 1 / dist);
+  const n = [-u[1], u[0]];
+  const pull = aiming ? sstep(11.2, 12.2, t) : 0.35;
+  const hand = add(sh, mul(u, 0.33 * follow.s));
+  const tip = add(hand, mul(u, 26));
+  if (aiming) {
+    ctx.save();
+    ctx.globalAlpha = pull;
+    stroke([add(hand, mul(n, 5)), add(tip, mul(n, 6)), add(tip, mul(n, -6)), add(hand, mul(n, -5))], {
+      close: true, fill: "#1b1a18", w: 1.6, seed: 31, a: 0.35,
+    });
+    stroke([add(tip, mul(n, 8)), add(tip, mul(n, -8))], { w: 2.4, c: "#f7e2b0", seed: 32, a: 0.25 });
+    ctx.restore();
+  }
+  const origin = aiming ? tip : [follow.x - 80, 70];
+  const aim = aiming ? target : [follow.x, follow.y - follow.s * 0.55];
+  const trem = [7 * Math.sin(t * 1.3), 5 * Math.cos(t * 1.7)];
+  const T = [aim[0] + trem[0], aim[1] + trem[1]];
+  const du = sub(T, origin);
+  const D = Math.hypot(du[0], du[1]) || 1;
+  const uu = mul(du, 1 / D);
+  const nn = [-uu[1], uu[0]];
+  const w = aiming ? 78 : 64;
+  const far = add(T, mul(uu, 80));
+  const poly = [add(origin, mul(nn, 6)), add(far, mul(nn, w)), add(far, mul(nn, -w)), add(origin, mul(nn, -6))];
+  const alpha = sstep(4.6, 5.6, t) * (1 - sstep(34, 36, t));
+  const wide = aiming && t > 15;
+  beamEl.style.opacity = alpha;
+  dimEl.style.opacity = alpha * 0.9;
+  beamEl.style.clipPath = `polygon(${poly.map((p) => `${p[0].toFixed(1)}px ${p[1].toFixed(1)}px`).join(",")})`;
+  beamEl.style.background = `radial-gradient(circle at ${origin[0].toFixed(0)}px ${origin[1].toFixed(0)}px, rgba(255,232,170,.55) 0px, rgba(255,214,140,.18) ${(D * 0.45).toFixed(0)}px, rgba(255,214,140,0) ${(D + 140).toFixed(0)}px)`;
+  dimEl.style.background = `radial-gradient(ellipse ${wide ? 640 : 200}px ${wide ? 360 : 130}px at ${T[0].toFixed(0)}px ${T[1].toFixed(0)}px, rgba(255,226,160,.16) 0%, rgba(0,0,0,.12) 58%, rgba(0,0,0,.38) 100%)`;
+}
+
+function drawQR(data, x, y, cell) {
+  const qr = window.qrcode(0, "M");
+  qr.addData(data);
+  qr.make();
+  const n = qr.getModuleCount();
+  const pad = 2;
+  ctx.fillStyle = INK;
+  ctx.fillRect(x, y, (n + pad * 2) * cell, (n + pad * 2) * cell);
+  ctx.fillStyle = BG;
+  for (let r = 0; r < n; r += 1) {
+    for (let c = 0; c < n; c += 1) {
+      if (qr.isDark(r, c)) ctx.fillRect(x + (c + pad) * cell, y + (r + pad) * cell, cell, cell);
+    }
+  }
+}
+
+function scoreUrl(i, t) {
+  const point = spotNow(i, t);
+  const readout = remember(scripted && i === 2 ? PLACED : point);
+  const q = new URLSearchParams({
+    team: String(i + 1),
+    surv: String(Math.round(readout.survival * 100)),
+    save: String(Math.round(readout.savingsRate * 100)),
+    med: readout.median.toFixed(1),
+    lo: readout.low.toFixed(1),
+    hi: readout.high.toFixed(1),
+  });
+  return `scorecard.html?${q}`;
 }
 
 function frame(now) {
   const t = (now - started) / 1000;
+  if (scripted) active = beat(t).who >= 0 ? beat(t).who : 0;
   setClock(t, 1 / 60);
   const dpr = window.devicePixelRatio || 1;
   const k = Math.min(innerWidth / W, innerHeight / H);
@@ -288,42 +391,47 @@ function frame(now) {
   ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
   ctx.fillStyle = BG;
   ctx.fillRect(0, 0, W, H);
-  drawFrame(t);
-  drawTriangle(t);
-  drawCard(t);
   drawGround(t);
+  drawTriangle(t);
   drawTeams(t);
-  const qx = 1416, qy = 360;
-  const qrSize = drawQR(scoreUrl(active), qx, qy, 2);
-  text("Phone", qx, qy + qrSize + 16, { font: '400 13px "Avenir Next"', c: DIM, align: "left", alpha: sstep(1, 1.6, t) });
-  drawBeam(t);
+  tieLine(t);
+  drawReadout(t);
+  if (cardOpen) drawQR(scoreUrl(active, t), 1360, 80, 3);
+  flashlight(t);
   grain();
   requestAnimationFrame(frame);
 }
 
-cv.addEventListener("pointerdown", ev => {
+cv.addEventListener("pointerdown", (ev) => {
   const p = stagePoint(ev);
-  if (p[0] > 990 && p[1] > 260 && p[1] < 780) {
-    const i = rowAt(p[1]);
-    if (i >= 0) active = i;
+  if (p[0] > 1160 && p[1] > 560 && p[1] < 640) {
+    const i = Math.floor((p[0] - 1180) / 36);
+    if (i >= 0 && i < teams) {
+      scripted = false;
+      active = i;
+    }
     return;
   }
   if (insideTri(p)) {
+    scripted = false;
     dragging = true;
-    spots[active] = bary(p);
+    homeSpots[active] = bary(p);
     cv.setPointerCapture(ev.pointerId);
   }
 });
-cv.addEventListener("pointermove", ev => {
+cv.addEventListener("pointermove", (ev) => {
   if (!dragging) return;
-  spots[active] = bary(stagePoint(ev));
+  homeSpots[active] = bary(stagePoint(ev));
 });
 cv.addEventListener("pointerup", () => { dragging = false; });
 
-teamButtons.forEach(btn => btn.addEventListener("click", () => {
+document.getElementById("key").addEventListener("click", () => {
+  document.body.classList.toggle("tools");
+});
+teamButtons.forEach((btn) => btn.addEventListener("click", () => {
   teams = +btn.dataset.teams;
   if (active >= teams) active = teams - 1;
-  paintTeams();
+  btn.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === btn));
 }));
 modeEach.addEventListener("change", () => { if (modeEach.checked) mode = "each"; });
 modeSplit.addEventListener("change", () => { if (modeSplit.checked) mode = "split"; });
@@ -331,10 +439,11 @@ livesInput.addEventListener("input", () => {
   const n = parseInt(livesInput.value, 10);
   if (n > 0) lives = n;
 });
-
 document.getElementById("open-card").addEventListener("click", () => {
-  window.open(scoreUrl(active), "scorecard");
+  cardOpen = true;
+  window.open(scoreUrl(active, (performance.now() - started) / 1000), "scorecard");
 });
 
+remember(PLACED);
 applyHash();
 requestAnimationFrame(frame);

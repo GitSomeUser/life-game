@@ -217,7 +217,7 @@ export const pose = {
   weighB: sk => add(sk.sh, [.19, -.06 - .035 * Math.sin(TT * 2.2)]),
 };
 
-export { clamp, lerp, ease, eout, backOut, sstep, hash, plen, at, cut, stroke, circ, text, qmark, fig, walkX, walkPath };
+export { clamp, lerp, ease, eout, backOut, sstep, hash, plen, at, cut, stroke, circ, text, qmark, fig, walkX, walkPath, add, sub, mul };
 
 const grainC = document.createElement("canvas"); grainC.width = grainC.height = 256;
 (() => { const g = grainC.getContext("2d"), id = g.createImageData(256, 256); for (let i = 0; i < id.data.length; i += 4) { const v = Math.random() * 255; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = Math.random() < .5 ? 40 : 0; } g.putImageData(id, 0, 0); })();
