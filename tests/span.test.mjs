@@ -27,4 +27,10 @@ test("a team's hundred lives score closeness against the run", () => {
   assert.equal(focus.total, focus.blair + focus.points);
   assert.ok(focus.run.lives.every((life) => !life.clear || !life.dead));
   assert.ok(focus.run.lives.filter((life) => life.clear).every((life) => life.ratio >= 10));
+  assert.equal(focus.run.lives.filter((life) => !life.dead && !life.clear).length, 72);
+  assert.ok(focus.readout.survival > 0.5);
+  assert.ok(focus.readout.savingsRate > 0);
+  assert.ok(focus.readout.median > 0);
+  assert.ok(focus.readout.low <= focus.readout.median);
+  assert.ok(focus.readout.median <= focus.readout.high);
 });
