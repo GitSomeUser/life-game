@@ -142,12 +142,20 @@ function drawQuestion(t, problem) {
   });
 }
 
-function drawRows(t, problem, asks, full, teams = TEAMS, live = false) {
+export function fitLabel(label, x, y, maxW, px, o = {}) {
+  ctx.font = `400 ${px}px Didot, Georgia, serif`;
+  const w = ctx.measureText(label).width;
+  const size = w > maxW ? Math.max(14, Math.floor((px * maxW) / w)) : px;
+  text(label, x, y, { ...o, font: `400 ${size}px Didot, Georgia, serif` });
+}
+
+function drawRows(t, problem, asks, full, teams = TEAMS, live = false, names = null) {
   const count = teams.length;
   const head = full ? sstep(0.2, 0.8, t) : sstep(1.1, 1.9, t);
   const cols = [full ? 72 : 96];
   const gap = full ? 250 : (asks.length > 2 ? 300 : 300);
-  const first = full ? 210 : 300;
+  const first = full ? (names ? 250 : 210) : 300;
+  const nameW = first - cols[0] - 22;
   asks.forEach((_, i) => cols.push(first + i * gap));
   const formulaX = full ? 1260 : first + asks.length * gap + 80;
   const scoreX = full ? 1564 : 1520;
@@ -168,7 +176,8 @@ function drawRows(t, problem, asks, full, teams = TEAMS, live = false) {
     const y = y0 + 58 + i * pitch;
     const type = live || full ? 1 : ease(sstep(2.6 + i * 1.55, 3.7 + i * 1.55, t));
     const mark = live || full ? 1 : sstep(3.7 + i * 1.55, 4.3 + i * 1.55, t);
-    text(String(i + 1), cols[0], y, { font: `400 ${num}px Didot, Georgia, serif`, c: GOLD, alpha: head });
+    if (names) fitLabel(names[i], cols[0], y, nameW, num, { c: GOLD, alpha: head });
+    else text(String(i + 1), cols[0], y, { font: `400 ${num}px Didot, Georgia, serif`, c: GOLD, alpha: head });
     asks.forEach((ask, k) => {
       const state = full ? "done" : keyState(problem, ask.key);
       if (state === "wait") return;
@@ -312,7 +321,7 @@ function drawFormula(t, problem) {
   verdict(problem, 90, 150 + asks.length * 120, sum);
 }
 
-function drawProblem(t, problem, teams = TEAMS, live = false) {
+function drawProblem(t, problem, teams = TEAMS, live = false, names = null) {
   const reveal = sstep(13.6, 14.6, t);
   drawQuestion(t, problem);
   if (problem.id === "insurance") drawInsuranceArt(t);
@@ -320,20 +329,21 @@ function drawProblem(t, problem, teams = TEAMS, live = false) {
   if (problem.id === "annuity") drawAnnuityMath(t);
   else if (reveal > 0.02) drawFormula(t, problem);
   const asks = problem.asks || [{ key: problem.key, label: problem.kicker }];
-  if (!live || reveal > 0.02) drawRows(t, problem, asks, false, teams, live);
+  if (!live || reveal > 0.02) drawRows(t, problem, asks, false, teams, live, names);
 }
 
-function drawBoard(t, teams = TEAMS, live = false) {
+function drawBoard(t, teams = TEAMS, live = false, names = null) {
   const a = sstep(0.2, 0.9, t);
   caps("BLAIR", 96, 120, { alpha: a, c: "#e9c98a" });
   text("Scoreboard", 96, 190, { font: "400 64px Didot, Georgia, serif", c: INK, alpha: a });
-  drawRows(t, null, ASKS, true, teams, live);
+  drawRows(t, null, ASKS, true, teams, live, names);
 }
 
 export function drawBlair(t, deal, options = {}) {
   const teams = options.teams || TEAMS;
   const live = !!options.live;
+  const names = options.names || null;
   if (deal === "title") drawTitle(t);
-  else if (deal === "scoreboard") drawBoard(t, teams, live);
-  else drawProblem(t, PROBLEMS.find((item) => item.id === deal) || PROBLEMS[2], teams, live);
+  else if (deal === "scoreboard") drawBoard(t, teams, live, names);
+  else drawProblem(t, PROBLEMS.find((item) => item.id === deal) || PROBLEMS[2], teams, live, names);
 }

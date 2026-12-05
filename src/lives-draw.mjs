@@ -54,6 +54,13 @@ function along(frac) {
   return held;
 }
 
+function fitName(label, x, y, maxW, px, o = {}) {
+  ctx.font = `400 ${px}px Didot, Georgia, serif`;
+  const w = ctx.measureText(label).width;
+  const size = w > maxW ? Math.max(14, Math.floor((px * maxW) / w)) : px;
+  text(label, x, y, { ...o, font: `400 ${size}px Didot, Georgia, serif` });
+}
+
 function pct(n) { return `${Math.round(n * 100)}%`; }
 function times(n) { return `${n.toFixed(1)}×`; }
 
@@ -158,12 +165,13 @@ export function drawRun(t, row) {
   const guessA = eout(sstep(0.4, 1.2, t));
   const typed = ease(sstep(1.2, 4.2, t));
   const askA = guessA * (1 - sstep(4.4, 5.3, t));
-  text(`Team ${row.team}`, 72, 78, { font: "400 52px Didot, Georgia, serif", c: GOLD, alpha: guessA });
+  const short = row.rule ? row.rule.short : "10×";
+  fitName(row.name || `Team ${row.team}`, 72, 78, 420, 52, { c: GOLD, alpha: guessA });
   text(`${n} lives`, 72, 114, {
     font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif',
     c: DIM, alpha: guessA, track: "0.16em",
   });
-  text("How many clear 10×?", 72, 164, {
+  text(`How many clear ${short}?`, 72, 164, {
     font: '400 26px "Avenir Next", "Helvetica Neue", sans-serif',
     c: "#d6d1c6", alpha: askA,
   });
@@ -325,7 +333,7 @@ export function drawRun(t, row) {
 
   const countA = sstep(WALK_AT, WALK_AT + 0.6, t);
   text(String(clear), 72, 390, { font: "400 72px Didot, Georgia, serif", c: GOLD, alpha: countA });
-  text("cleared 10×", 72, 424, {
+  text(`cleared ${short}`, 72, 424, {
     font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif',
     c: DIM, alpha: countA, track: "0.14em",
   });
@@ -379,25 +387,28 @@ export function drawPodium(t, rows) {
       x: step.x, y: top, s: step.rank === 1 ? 78 : 64, dir: 1, st: 1, seed: 30 + row.team,
       band: GOLD, alpha: show, fill: FILL,
     });
-    text(`Team ${row.team}`, step.x, top - (step.rank === 1 ? 108 : 92), {
-      font: "400 28px Didot, Georgia, serif", c: INK, align: "center", alpha: show,
+    fitName(row.name || `Team ${row.team}`, step.x, top - (step.rank === 1 ? 108 : 92), 230, 28, {
+      c: INK, align: "center", alpha: show,
     });
     text(String(row.total), step.x, floor - 28, {
       font: "400 40px Didot, Georgia, serif", c: GOLD, align: "center", alpha: show,
     });
   });
-  ranked.slice(3).forEach((row, i) => {
-    const x = 260 + i * 420;
+  const rest = ranked.slice(3);
+  const pitch = rest.length <= 3 ? 420 : 1280 / (rest.length - 1);
+  const half = Math.min(90, pitch / 2 - 10);
+  rest.forEach((row, i) => {
+    const x = rest.length <= 3 ? 260 + i * 420 : 160 + i * pitch;
     const show = eout(sstep(1.2 + i * 0.15, 1.8 + i * 0.15, t));
     const low = 860;
     const top = low - 64;
     stroke(
-      [[x - 90, top], [x + 90, top], [x + 90, low], [x - 90, low]],
+      [[x - half, top], [x + half, top], [x + half, low], [x - half, low]],
       { close: true, fill: FILL, w: 1.8, c: FAINT, seed: 20 + i, f: show },
     );
     fig({ x, y: top, s: 48, dir: 1, st: 1, seed: 40 + row.team, alpha: show, fill: FILL });
-    text(`Team ${row.team}`, x, top - 70, {
-      font: "400 22px Didot, Georgia, serif", c: DIM, align: "center", alpha: show,
+    fitName(row.name || `Team ${row.team}`, x, top - 70, Math.min(200, pitch - 16), 22, {
+      c: DIM, align: "center", alpha: show,
     });
     text(String(row.total), x, low - 18, {
       font: "400 32px Didot, Georgia, serif", c: GOLD, align: "center", alpha: show,

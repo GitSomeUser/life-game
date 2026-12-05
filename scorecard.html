@@ -48,14 +48,15 @@ button { margin-top:28px; background:none; color:#d4ab52; border:0; border-botto
 <script>
 const q = new URLSearchParams(location.search);
 const team = q.get("team") || "1";
-const row = (name, value) => `<li><span>${name}</span><b>${value}</b></li>`;
-document.getElementById("team").textContent = "Team " + team;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const row = (name, value) => `<li><span>${name}</span><b>${esc(value)}</b></li>`;
+document.getElementById("team").textContent = q.get("name") || "Team " + team;
 document.getElementById("read").innerHTML = [
   row("To 68", q.get("surv") ? q.get("surv") + "%" : "—"),
   row("Savings rate", q.get("save") ? q.get("save") + "%" : "—"),
   row("Median", q.get("med") ? q.get("med") + "×" : "—"),
   row("Spread", q.get("lo") && q.get("hi") ? q.get("lo") + "× – " + q.get("hi") + "×" : "—"),
-  row("Goal", "10× pay, alive at 68"),
+  row("Goal", q.get("goal") || "10× pay, alive at 68"),
 ].join("");
 </script>
 </body>
