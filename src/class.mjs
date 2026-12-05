@@ -1,5 +1,5 @@
 import { closeness } from "./anchors.mjs";
-import { ASKS, scoreTeam } from "./blair.mjs";
+import { cleanDeal, practiceScore } from "./blair.mjs";
 import { runLives, spotReadout } from "./lives.mjs";
 import { successRule } from "./success.mjs";
 
@@ -53,12 +53,13 @@ export function teamSeed(index) {
 }
 
 export function blankAnswer() {
-  const row = {};
-  for (const ask of ASKS) {
-    row[ask.key] = "";
-    row[`${ask.key}Yes`] = false;
-  }
-  return row;
+  return {
+    insurance: "",
+    insuranceDeal: "",
+    savingsFuture: "",
+    savingsPresent: "",
+    annuity: "",
+  };
 }
 
 export function blankTimer(minutes = DEFAULT_MINUTES) {
@@ -139,18 +140,25 @@ export function resize(state, count) {
   return next;
 }
 
+function readDollar(row, key) {
+  const raw = String(row?.[key] ?? "").trim();
+  if (!raw) return null;
+  const n = Number(raw.replace(/[$,\s]/g, ""));
+  return Number.isFinite(n) ? n : null;
+}
+
 export function numericAnswer(row) {
-  const out = {};
-  for (const ask of ASKS) {
-    const n = Number(String(row?.[ask.key] ?? "").replace(/[$,\s]/g, ""));
-    out[ask.key] = Number.isFinite(n) ? n : 0;
-    out[`${ask.key}Yes`] = !!row?.[`${ask.key}Yes`];
-  }
-  return out;
+  return {
+    insurance: readDollar(row, "insurance"),
+    insuranceDeal: cleanDeal(row?.insuranceDeal),
+    savingsFuture: readDollar(row, "savingsFuture"),
+    savingsPresent: readDollar(row, "savingsPresent"),
+    annuity: cleanDeal(row?.annuity),
+  };
 }
 
 export function blairScores(answers) {
-  return answers.map((row) => scoreTeam(numericAnswer(row)).total);
+  return answers.map((row) => practiceScore(numericAnswer(row)).total);
 }
 
 export function runForTeam(spec, { point, lives = 100, guess = 0, index = 0, multiple, blair = 0, name }) {

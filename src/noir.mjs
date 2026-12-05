@@ -119,6 +119,33 @@ function walkFoot(u, stride, lift) {
   u -= Math.floor(u); if (u < .5) return [stride * (.5 - 2 * u), 0];
   const k = (u - .5) * 2, e = k * k * (3 - 2 * k); return [stride * (-.5 + e), Math.sin(Math.PI * k) * lift];
 }
+function carryUmbrella(hand, s) {
+  const sc = s / 120;
+  const x = hand[0];
+  const y = hand[1] - 6 * sc;
+  const rim = [];
+  for (let i = 0; i <= 14; i += 1) {
+    const th = Math.PI + (i / 14) * Math.PI;
+    rim.push([x + Math.cos(th) * 34 * sc, y - 30 * sc + Math.sin(th) * 15 * sc]);
+  }
+  stroke(rim, { w: Math.max(1.3, 1.5 * sc), c: INK, seed: 11, a: 0.7, fill: FILL, close: true, smooth: true });
+  stroke([[x, y - 28 * sc], [x, y + 4 * sc]], { w: Math.max(1.2, 1.4 * sc), c: INK, seed: 12, a: 0.35 });
+}
+function carryBill(hand, s, seed) {
+  const sc = s / 120;
+  const x = hand[0];
+  const y = hand[1];
+  const w = 13 * sc;
+  const h = 6 * sc;
+  stroke(
+    [[x - w, y - h], [x + w, y - h], [x + w, y + h], [x - w, y + h], [x - w, y - h]],
+    { w: Math.max(1.1, 1.2 * sc), c: GOLD, seed, a: 0.35, fill: "rgba(212,171,82,.12)" },
+  );
+  text("$", x, y + 4 * sc, {
+    font: `400 ${Math.max(10, Math.round(13 * sc))}px Didot, Georgia, serif`,
+    c: GOLD, align: "center",
+  });
+}
 function fig(f) {
   const s = f.s, dir = f.dir || 1, st = f.st ?? 1, u = f.u || 0, sd = f.seed || 1;
   const stride = f.stride ?? .30, lift = f.lift ?? .07;
@@ -147,6 +174,8 @@ function fig(f) {
   if (f.pointAt) { const t = [(f.pointAt[0] - f.x) * dir / s, (f.y - f.pointAt[1]) / s], d = sub(t, sh), n = Math.hypot(d[0], d[1]) || 1;
     hF = add(sh, mul(d, .33 / n)); }
   if (f.armF) hF = f.armF(sk); if (f.armB) hB = f.armB(sk);
+  if (f.umbrella) hB = add(sh, [-0.2, -0.02]);
+  if (f.money && !f.pointAt) hF = add(sh, [0.24, -0.08]);
   const aF = ik(sh[0], sh[1], hF[0], hF[1], SK.ua, SK.fa, -1), aB = ik(sh[0] - .01, sh[1], hB[0], hB[1], SK.ua, SK.fa, -1);
   const lw = Math.max(1.5, s * .013), C = f.c || INK, CB = f.cb || "#9d988e";
   ctx.lineCap = "round"; ctx.lineJoin = "round";
@@ -177,6 +206,8 @@ function fig(f) {
   ctx.fillStyle = f.fill || FILL; ctx.fill(); ctx.strokeStyle = C; ctx.lineWidth = lw; ctx.stroke();
   ln([add(hb, rot([-.047, .052], ha)), add(hb, rot([.049, .052], ha))], f.band || C, lw * (f.band ? 1.3 : .6), 8);
   ln([add(hb, rot([-.088, .03], ha)), add(hb, rot([.092, .03], ha))], C, lw * 1.1, 9);
+  if (f.umbrella) carryUmbrella(P(aB[1]), s);
+  if (f.money) carryBill(P(aF[1]), s, sd);
   ctx.restore();
 }
 function bike(P, b, lw, C, sd) {

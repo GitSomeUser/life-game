@@ -1,4 +1,4 @@
-import { ANCHORS, scoreAnswer } from "./anchors.mjs";
+import { ANCHORS, scoreAnswer, withinFive } from "./anchors.mjs";
 
 export const PROBLEMS = [
   {
@@ -95,4 +95,111 @@ export function scoreTeam(team) {
 
 export function blairTotals(teams = DEMO_TEAMS) {
   return teams.map((team) => scoreTeam(team).total);
+}
+
+// Practice round, v2. Students never see these expressions.
+const RATE = 0.05;
+const growth = (years) => (1 + RATE) ** years;
+const dollars = (n) => Math.round(n);
+
+function savingsRows() {
+  const rows = [];
+  for (let year = 1; year <= 10; year += 1) {
+    rows.push({
+      year,
+      kind: "deposit",
+      deposit: 10000,
+      atTen: dollars(10000 * growth(10 - year)),
+      today: dollars(10000 / growth(year)),
+    });
+  }
+  rows.push({
+    year: 5,
+    kind: "loss",
+    deposit: 50000,
+    chance: 0.5,
+    atTen: -dollars(0.5 * 50000 * growth(5)),
+    today: -dollars(0.5 * 50000 / growth(5)),
+  });
+  return rows;
+}
+
+function annuityWorth() {
+  let total = 0;
+  for (let year = 1; year <= 10; year += 1) {
+    const alive = year <= 5 ? 1 : 0.5;
+    total += (100000 * alive) / growth(year);
+  }
+  return dollars(total);
+}
+
+export const SAVINGS_ROWS = savingsRows();
+
+function columnSum(key) {
+  return SAVINGS_ROWS.reduce((sum, row) => sum + row[key], 0);
+}
+
+export const PRACTICE = {
+  insurance: dollars(100000 / growth(30)),
+  savingsFuture: columnSum("atTen"),
+  savingsPresent: columnSum("today"),
+  annuityDeal: "bad",
+  annuityWorth: annuityWorth(),
+};
+
+export const V2_PROBLEMS = [
+  {
+    id: "insurance",
+    kicker: "Insurance",
+    lines: [
+      "90% chance you live 30 more years, 10% chance you don’t.",
+      "If you don’t, the policy pays $1,000,000 at the end of the 30 years.",
+      "What is the fair price to pay today? Good deal or bad deal?",
+    ],
+  },
+  {
+    id: "savings",
+    kicker: "Savings",
+    lines: [
+      "Set aside $10,000 at the end of every year for 10 years, at 5%.",
+      "There is a 50% chance that in year 5 you lose $50,000.",
+      "What does that pile become? What is it worth today?",
+    ],
+  },
+  {
+    id: "annuity",
+    kicker: "Annuity",
+    lines: [
+      "The company offers a $1,000,000 annuity. You receive $100,000 at the end of each year.",
+      "A 50% chance you survive year 5. A 50% chance you survive year 10. No one survives year 11.",
+      "At 5%, is that stream a good deal or a bad deal?",
+    ],
+  },
+];
+
+export function cleanDeal(value) {
+  const v = String(value ?? "").trim().toLowerCase();
+  return v === "good" || v === "bad" ? v : "";
+}
+
+export function practiceScore(team = {}) {
+  const insurance = withinFive(team.insurance, PRACTICE.insurance) ? 1 : 0;
+  const later = withinFive(team.savingsFuture, PRACTICE.savingsFuture) ? 1 : 0;
+  const today = withinFive(team.savingsPresent, PRACTICE.savingsPresent) ? 1 : 0;
+  const annuity = cleanDeal(team.annuity) === PRACTICE.annuityDeal ? 1 : 0;
+  return {
+    insurance,
+    later,
+    today,
+    annuity,
+    round: insurance + later + today + annuity,
+    total: insurance + later + today + annuity,
+  };
+}
+
+export function roundPoints(deal, scored) {
+  if (deal === "insurance") return scored.insurance;
+  if (deal === "savings") return scored.later + scored.today;
+  if (deal === "annuity") return scored.annuity;
+  return scored.total;
 }
