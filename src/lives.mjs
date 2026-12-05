@@ -1,5 +1,4 @@
 import { assignPay, choosePath, createGame, resolveChoice, spin, triangleRates, deathProbability } from "./engine.mjs";
-import { successRule } from "./success.mjs";
 
 function pointSeed(point) {
   const h = Math.round(point.h * 1000);
@@ -40,7 +39,7 @@ export function spotReadout(spec, point, sample = 36) {
     median: at(0.5),
     low: at(0.25),
     high: at(0.75),
-    multiple: successRule(point).multiple,
+    multiple: 10,
   };
 }
 
@@ -59,7 +58,7 @@ export function populationReadout(spec, point, threshold) {
 
 export function runLives(spec, point, lives = 100, seed = 1, multiple = 10) {
   const n = Math.max(1, lives | 0);
-  const rule = successRule(point, { multiple });
+  const rule = { clear: (life) => !life.dead && life.ratio >= multiple };
   const rows = [];
   for (let i = 0; i < n; i += 1) {
     const path = i % 2 === 0 ? "work" : "study";

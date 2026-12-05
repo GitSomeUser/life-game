@@ -1,6 +1,5 @@
-import { closeness } from "./anchors.mjs";
 import { cleanDeal, practiceScore } from "./blair.mjs";
-import { runLives, spotReadout } from "./lives.mjs";
+import { guessPoint, pillarProfile, runPillar } from "./pillar.mjs";
 import { successRule } from "./success.mjs";
 
 // A separate key, so a class saved by the earlier build in this browser is left alone.
@@ -87,8 +86,7 @@ export function blankClass(count = 6, order = "triangle") {
 
 export function stages(count, order = "triangle") {
   const n = clampCount(count);
-  const place = Array.from({ length: n }, (_, i) => ({ kind: "place", team: i }));
-  const triangle = [...place, { kind: "grid" }];
+  const triangle = [{ kind: "place", team: 0 }, { kind: "chart" }];
   const blair = [
     { kind: "title" },
     { kind: "problem", deal: "insurance" },
@@ -137,6 +135,7 @@ export function resize(state, count) {
     guesses: fit(state.guesses, () => null),
   };
   next.stage = Math.min(next.stage | 0, stages(teams, next.order).length - 1);
+  if ((next.beat | 0) >= teams) next.beat = Math.max(0, teams - 1);
   return next;
 }
 
@@ -161,17 +160,18 @@ export function blairScores(answers) {
   return answers.map((row) => practiceScore(numericAnswer(row)).total);
 }
 
-export function runForTeam(spec, { point, lives = 100, guess = 0, index = 0, multiple, blair = 0, name }) {
+export function runForTeam(_spec, { point, lives = 100, guess = 0, index = 0, blair = 0, name }) {
   const seed = teamSeed(index);
-  const rule = successRule(point, multiple == null ? {} : { multiple });
-  const run = runLives(spec, point, lives, seed, rule.multiple);
+  const rule = successRule(point);
+  const run = runPillar(point, lives, seed);
   const guessN = Number(guess);
-  const points = closeness(Number.isFinite(guessN) ? guessN : 0, run.reached);
+  const g = Number.isFinite(guessN) ? guessN : 0;
+  const points = guessPoint(g, run.reached);
   return {
     point,
     rule,
-    readout: spotReadout(spec, point),
-    guess: Number.isFinite(guessN) ? guessN : 0,
+    readout: pillarProfile(point),
+    guess: g,
     run,
     blair,
     points,
@@ -184,8 +184,8 @@ export function runForTeam(spec, { point, lives = 100, guess = 0, index = 0, mul
 
 export function withGuess(row, guess, blair) {
   const guessN = Number(guess);
-  const g = Number.isFinite(guessN) ? guessN : 0;
-  const points = closeness(g, row.run.reached);
+  const g = Number.isFinite(guessN) ? guessN : null;
+  const points = g == null ? 0 : guessPoint(g, row.run.reached);
   return { ...row, guess: g, blair, points, total: blair + points };
 }
 
