@@ -23,7 +23,8 @@ test("class mode is the default and starts with empty answers", () => {
   assert.equal(fresh.teams, 6);
   assert.equal(fresh.order, "triangle");
   assert.equal(fresh.answers[0].insurance, "");
-  assert.equal(fresh.answers[0].insuranceYes, false);
+  assert.equal(fresh.answers[0].insuranceDeal, "");
+  assert.equal(fresh.answers[0].annuity, "");
   assert.equal(fresh.spots[0], null);
   assert.equal(fresh.guesses[0], null);
   assert.equal(fresh.names[0], "");

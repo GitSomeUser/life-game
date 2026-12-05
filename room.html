@@ -13,6 +13,7 @@ html, body { margin:0; height:100%; background:#000; overflow:hidden; }
   font-family:"Avenir Next", "Helvetica Neue", sans-serif; font-size:22px; line-height:1.45; }
 .k { position:absolute; left:110px; top:46px; font-size:15px; letter-spacing:.26em; text-transform:uppercase; color:#e9c98a; }
 .school { position:absolute; left:110px; top:72px; font-size:15px; letter-spacing:.08em; color:#a8a49a; }
+.school .mascot { height:22px; width:auto; vertical-align:-6px; margin-right:8px; }
 .school i { color:var(--school-red); font-style:normal; }
 h1 { position:absolute; left:110px; top:96px; margin:0; font-family:Didot, "Bodoni 72", Georgia, serif; font-weight:400; font-size:64px; line-height:1; }
 .pulse-life { display:inline-block; color:#d4ab52; animation:pulseGlow 1.4s ease-in-out infinite; }
@@ -30,7 +31,7 @@ body.blair .k, body.blair .school, body.blair h1,
 body.lives .k, body.lives .school, body.lives h1 { visibility:hidden; }
 #class-entry, #guess-entry { display:none; position:fixed; z-index:5; pointer-events:auto;
   background:rgba(8,8,10,.94); color:#f3efe6; border-top:1px solid #5d5a54; }
-#class-entry { left:0; right:0; bottom:0; max-height:46vh; overflow:auto; padding:18px 28px 22px; }
+#class-entry { left:0; right:0; bottom:0; max-height:46vh; overflow:auto; padding:18px 280px 22px 28px; }
 #class-entry.open, #guess-entry.open { display:block; }
 #guess-entry { left:6vw; top:22vh; padding:18px 22px; }
 #class-entry p, #guess-entry p { margin:0 0 10px; font:22px "Avenir Next", "Helvetica Neue", sans-serif; color:#d6d1c6; }
@@ -40,8 +41,8 @@ body.lives .k, body.lives .school, body.lives h1 { visibility:hidden; }
 #class-entry input, #guess-entry input { width:7em; background:transparent; color:#f3efe6; border:0; border-bottom:1px solid #5d5a54;
   font:32px Didot, Georgia, serif; }
 #guess-entry input { width:4.2em; font-size:72px; }
-#class-entry button.yn, #guess-entry button { background:none; border:0; color:#d4ab52; cursor:pointer; font:22px Didot, Georgia, serif; }
-#class-entry button.yn.off { color:#5d5a54; }
+#class-entry button.deal { background:none; border:0; color:#5d5a54; cursor:pointer; font:28px Didot, Georgia, serif; padding:0 8px; }
+#class-entry button.deal.on { color:#d4ab52; }
 body:not(.classmode) #reset-class, body:not(.classmode) #print-cards, body:not(.classmode) .timer-set { display:none; }
 .hit { display:none; position:absolute; top:52px; right:28px; width:280px; pointer-events:auto; text-align:right; font-size:15px; color:#a8a49a; }
 body.tools .hit { display:block; }
@@ -50,20 +51,22 @@ body.tools .hit { display:block; }
 .hit button.on { color:#d4ab52; }
 .hit input[type="number"] { width:5.2em; background:#08080a; color:#f3efe6; border:0; border-bottom:1px solid #5d5a54; font:18px Didot, Georgia, serif; text-align:right; }
 .hit a { color:#d4ab52; pointer-events:auto; }
-#setup-entry { display:none; position:fixed; z-index:5; pointer-events:auto; right:4vw; top:9vh; width:min(48vw, 860px);
-  padding:20px 26px 18px; background:rgba(8,8,10,.92); border:1px solid #2a2926; color:#f3efe6; }
+#setup-entry { display:none; position:fixed; z-index:5; pointer-events:auto; left:36px; bottom:28px; top:auto; width:min(42vw, 520px);
+  max-height:74vh; overflow:auto; padding:8px 8px 4px; color:#f3efe6; }
 #setup-entry.open { display:block; }
-#setup-entry .kick { margin:0 0 12px; font:15px "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing:.26em; text-transform:uppercase; color:#e9c98a; }
-#setup-entry .row { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; margin:6px 0 10px; }
-#setup-entry .cap { font:15px "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing:.14em; text-transform:uppercase; color:#a8a49a; min-width:5.6em; }
-#setup-entry button.pick { background:none; border:0; cursor:pointer; color:#5d5a54; font:30px Didot, Georgia, serif; padding:0 6px; }
-#setup-entry button.pick.on { color:#d4ab52; }
-#setup-entry .names { display:grid; grid-template-columns:1fr 1fr; gap:6px 28px; }
-#setup-entry label.name { display:flex; align-items:baseline; gap:12px; min-width:0; }
-#setup-entry label.name span { font:24px Didot, Georgia, serif; color:#a8a49a; width:1.4em; text-align:right; }
-#setup-entry input { flex:1; width:100%; min-width:0; background:transparent; color:#d4ab52; border:0; border-bottom:1px solid #5d5a54; font:34px Didot, Georgia, serif; }
-#setup-entry input::placeholder { color:#3c3a36; }
-#setup-entry .hint { margin:14px 0 0; font:18px "Avenir Next", "Helvetica Neue", sans-serif; color:#a8a49a; }
+#setup-entry label.count { display:flex; align-items:baseline; gap:16px; font:15px "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing:.16em; text-transform:uppercase; color:#a8a49a; }
+#setup-entry label.count input { width:2.4em; background:transparent; color:#d4ab52; border:0; border-bottom:1px solid #5d5a54; font:64px Didot, Georgia, serif; text-align:center; }
+#setup-entry label.name { display:flex; align-items:baseline; gap:14px; margin:6px 0; min-width:0; }
+#setup-entry label.name span { font:22px Didot, Georgia, serif; color:#a8a49a; width:5.2em; }
+#setup-entry label.name input { flex:1; width:100%; min-width:0; background:transparent; color:#d4ab52; border:0; border-bottom:1px solid #5d5a54; font:32px Didot, Georgia, serif; }
+#setup-entry .hint { margin:12px 0 0; font:16px "Avenir Next", "Helvetica Neue", sans-serif; color:#5d5a54; }
+#nav { display:none; position:fixed; z-index:8; right:18px; bottom:16px; pointer-events:auto;
+  background:rgba(14,14,16,.82); border:1px solid #2c2b28; padding:6px 8px; }
+body.classmode #nav { display:flex; gap:2px; align-items:center; }
+body.lives #nav { bottom: 28px; }
+#nav button { background:none; border:0; color:#a8a49a; cursor:pointer; font:14px "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing:.14em; text-transform:uppercase; padding:6px 8px; }
+#nav button:hover, #nav button#nav-again { color:#d4ab52; }
+#nav button[hidden] { display:none; }
 #timer { display:none; position:absolute; top:12px; right:84px; z-index:3; pointer-events:auto; cursor:pointer;
   font:400 40px Didot, Georgia, serif; color:#f3efe6; letter-spacing:.02em; transform-origin:100% 0;
   transition:transform .25s ease, color .25s ease; }
@@ -108,7 +111,7 @@ body.classmode.timer-on #timer { display:block; }
   <canvas id="c"></canvas>
   <div class="ov">
     <div class="k">The game</div>
-    <div class="school">Montgomery Blair High School · <i>Crescens Scientia</i></div>
+    <div class="school"><img class="mascot" src="assets/blair-mascot.png" alt="">Montgomery Blair High School · <i>Crescens Scientia</i></div>
     <h1><span id="life-word" class="pulse-life">Life$pan+</span></h1>
     <button id="key" type="button" aria-label="Room settings">·</button>
     <div id="timer" role="timer" aria-live="off" title="Start or pause (T)"><span id="timer-digits">8:00</span></div>
@@ -138,13 +141,30 @@ body.classmode.timer-on #timer { display:block; }
         <button id="timer-toggle" type="button">Start</button>
         <button id="timer-reset" type="button">Reset</button>
       </div>
+      <div style="margin-top:8px">
+        <button id="order-triangle" type="button">Triangle first</button>
+        <button id="order-blair" type="button">Blair first</button>
+      </div>
       <div style="margin-top:8px"><button id="open-card" type="button">Open this card</button></div>
       <div style="margin-top:8px"><button id="print-cards" type="button">Print all cards</button></div>
       <div style="margin-top:8px"><button id="reset-class" type="button">Reset class</button></div>
     </div>
   </div>
 </div>
-<div id="setup-entry"></div>
+<div id="setup-entry">
+  <label class="count">How many groups
+    <input id="group-count" type="number" min="1" max="10" step="1" inputmode="numeric" aria-label="How many groups">
+  </label>
+  <div id="group-names"></div>
+  <p class="hint">Space to begin.</p>
+</div>
+<nav id="nav" aria-label="Show navigation">
+  <button id="nav-start" type="button">Start</button>
+  <button id="nav-back" type="button">Back</button>
+  <button id="nav-forward" type="button">Forward</button>
+  <button id="nav-end" type="button">End</button>
+  <button id="nav-again" type="button" hidden>Play again</button>
+</nav>
 <div id="class-entry"></div>
 <div id="guess-entry">
   <p id="guess-ask">How many clear 10×?</p>
