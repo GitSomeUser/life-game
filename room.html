@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Life$pan — shared screen</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root { --school-red: #f3efe6; --school-white: #f3efe6; }
+html, body { margin:0; height:100%; background:#000; overflow:hidden; }
+#stage { position:absolute; left:0; top:0; width:1600px; height:900px; transform-origin:0 0; overflow:hidden; background:#08080a; }
+#c { position:absolute; left:0; top:0; width:1600px; height:900px; touch-action:none; }
+.ov { position:absolute; inset:0; pointer-events:none; color:#f3efe6;
+  font-family:"Avenir Next", "Helvetica Neue", sans-serif; font-size:22px; line-height:1.45; }
+.k { position:absolute; left:110px; top:46px; font-size:15px; letter-spacing:.26em; text-transform:uppercase; color:#e9c98a; }
+.school { position:absolute; left:110px; top:72px; font-size:15px; letter-spacing:.08em; color:#a8a49a; }
+.school i { color:var(--school-red); font-style:normal; }
+h1 { position:absolute; left:110px; top:96px; margin:0; font-family:Didot, "Bodoni 72", Georgia, serif; font-weight:400; font-size:64px; line-height:1; }
+.pulse-life { display:inline-block; color:#d4ab52; animation:pulseGlow 1.4s ease-in-out infinite; }
+.pulse-life.lit { color:#fff4dc; text-shadow:0 0 18px rgba(255,214,140,.75), 0 0 46px rgba(255,190,100,.45); }
+@keyframes pulseGlow {
+  0%, 100% { text-shadow:0 0 10px rgba(255,214,140,.35); transform:scale(1); }
+  50% { text-shadow:0 0 28px rgba(255,214,140,.95), 0 0 56px rgba(255,190,100,.45); transform:scale(1.03); }
+}
+.w { display:inline-block; opacity:0; transform:translateY(.45em) rotate(4deg); filter:blur(6px);
+  animation:word .8s cubic-bezier(.2,.9,.25,1.25) forwards; animation-delay:var(--d,0s); }
+@keyframes word { to { opacity:1; transform:none; filter:none; } }
+.hit { position:absolute; top:40px; right:70px; width:520px; pointer-events:auto; text-align:right; font-size:15px; color:#a8a49a; }
+.hit button, .hit label { font:15px "Avenir Next", "Helvetica Neue", sans-serif; color:#a8a49a; background:none; border:0; }
+.hit button { cursor:pointer; letter-spacing:.14em; text-transform:uppercase; padding:0 6px; }
+.hit button.on { color:#d4ab52; }
+.hit input[type="number"] { width:5.2em; background:#08080a; color:#f3efe6; border:0; border-bottom:1px solid #5d5a54; font:18px Didot, Georgia, serif; text-align:right; }
+.hit a { color:#d4ab52; pointer-events:auto; }
+.foot { position:absolute; left:110px; right:110px; bottom:16px; font-size:14px; color:#a8a49a; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <div class="ov">
+    <div class="k">The game</div>
+    <div class="school">Montgomery Blair High School · <i>Crescens Scientia</i></div>
+    <h1><span id="life-word" class="pulse-life">Life$pan</span></h1>
+    <div class="hit">
+      <div>
+        <button type="button" data-teams="6">6</button>
+        <button type="button" data-teams="7">7</button>
+        <button type="button" data-teams="8">8</button>
+        <button type="button" data-teams="9">9</button>
+        <button type="button" data-teams="10">10</button>
+        teams
+      </div>
+      <div style="margin-top:8px">
+        <label><input id="mode-each" type="radio" name="life-mode" checked> each team</label>
+        <label><input id="mode-split" type="radio" name="life-mode"> split</label>
+        <input id="lives" type="number" min="1" value="100" aria-label="Lives or enrollment">
+      </div>
+      <div style="margin-top:8px"><button id="open-card" type="button">Open this card</button></div>
+    </div>
+  </div>
+</div>
+<script src="./src/qrcode.js"></script>
+<script type="module" src="./src/room.mjs"></script>
+</body>
+</html>
