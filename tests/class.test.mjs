@@ -8,7 +8,6 @@ import {
   loadState, parseState, pauseTimer, resize, runForTeam, saveState, stageAt, stages, startTimer,
   teamLabel, teamSeed, timerCue, timerLeft, timerStarted, withGuess,
 } from "../src/class.mjs";
-import { runLives } from "../src/lives.mjs";
 import { DEMO_SPOTS } from "../src/span.mjs";
 import { successRule } from "../src/success.mjs";
 
@@ -43,7 +42,7 @@ test("team count runs from 1 to 10", () => {
   assert.equal(clampCount("x"), 6);
   assert.equal(blankClass(1).answers.length, 1);
   assert.equal(stages(1).length, 1 + 1 + 1 + 5 + 1 + 1);
-  assert.equal(stages(10).length, 1 + 10 + 1 + 5 + 10 + 1);
+  assert.equal(stages(10).length, 1 + 1 + 1 + 5 + 10 + 1);
   const grown = resize(blankClass(2), 5);
   assert.equal(grown.names.length, 5);
   assert.equal(grown.spots.length, 5);
@@ -51,18 +50,18 @@ test("team count runs from 1 to 10", () => {
 
 test("triangle-first is the default flow, and Blair-first is a setting", () => {
   const tri = stages(6).map((s) => s.kind);
-  assert.deepEqual(tri.slice(0, 9), ["setup", "place", "place", "place", "place", "place", "place", "grid", "title"]);
-  assert.deepEqual(tri.slice(9, 13), ["problem", "problem", "problem", "scoreboard"]);
-  assert.deepEqual(tri.slice(13), ["lives", "lives", "lives", "lives", "lives", "lives", "podium"]);
+  assert.deepEqual(tri.slice(0, 4), ["setup", "place", "chart", "title"]);
+  assert.deepEqual(tri.slice(4, 8), ["problem", "problem", "problem", "scoreboard"]);
+  assert.deepEqual(tri.slice(8), ["lives", "lives", "lives", "lives", "lives", "lives", "podium"]);
   const blair = stages(6, "blair").map((s) => s.kind);
   assert.deepEqual(blair.slice(0, 7), ["setup", "title", "problem", "problem", "problem", "scoreboard", "place"]);
-  assert.equal(blair[12], "grid");
-  assert.deepEqual(blair.slice(13), ["lives", "lives", "lives", "lives", "lives", "lives", "podium"]);
-  assert.equal(indexOfKind(6, "grid"), 7);
-  assert.equal(indexOfKind(6, "grid", "blair"), 12);
-  assert.equal(indexOfLives(6, 0), 13);
-  assert.equal(indexOfLives(6, 5), 18);
-  assert.equal(indexOfLives(6, 0, "blair"), 13);
+  assert.equal(blair[7], "chart");
+  assert.deepEqual(blair.slice(8), ["lives", "lives", "lives", "lives", "lives", "lives", "podium"]);
+  assert.equal(indexOfKind(6, "chart"), 2);
+  assert.equal(indexOfKind(6, "chart", "blair"), 7);
+  assert.equal(indexOfLives(6, 0), 8);
+  assert.equal(indexOfLives(6, 5), 13);
+  assert.equal(indexOfLives(6, 0, "blair"), 8);
   assert.equal(stageAt({ ...blankClass(6, "blair"), stage: 1 }).kind, "title");
   assert.equal(blankClass(6, "nonsense").order, "triangle");
 });
@@ -87,31 +86,36 @@ test("each team reruns from its own seed, and a repeat matches", () => {
   assert.equal(first.seed, teamSeed(1));
   assert.equal(first.seed, 9131);
   assert.equal(again.seed, first.seed);
-  assert.equal(first.run.reached, 23);
-  assert.equal(first.run.dead, 5);
   assert.equal(again.run.reached, first.run.reached);
   assert.equal(again.run.lives[1].age, first.run.lives[1].age);
-  assert.equal(first.points, 70);
-  assert.equal(first.total, 541);
-  assert.equal(other.run.reached, 82);
+  assert.equal(first.run.lives.length, 100);
+  assert.equal(first.points, Math.abs(30 - first.run.reached) <= 5 ? 1 : 0);
+  assert.equal(first.total, 471 + first.points);
   assert.notEqual(other.seed, first.seed);
   assert.equal(other.team, 1);
   assert.equal(first.team, 2);
-  const swapped = withGuess(first, 10, 471);
-  assert.equal(swapped.run.reached, 23);
-  assert.notEqual(swapped.points, first.points);
+  const swapped = withGuess(first, first.run.reached, 471);
+  assert.equal(swapped.points, 1);
+  assert.equal(swapped.total, 472);
+  const missed = withGuess(first, first.run.reached + 6, 471);
+  assert.equal(missed.points, 0);
 });
 
 test("the success rule is one function of the dot", () => {
   const rule = successRule(DEMO_SPOTS[1]);
-  assert.equal(rule.multiple, 10);
+  assert.equal(rule.pillar, "health");
   assert.equal(rule.age, 68);
-  assert.equal(rule.clear({ dead: false, ratio: 10 }), true);
-  assert.equal(rule.clear({ dead: false, ratio: 9.99 }), false);
-  assert.equal(rule.clear({ dead: true, ratio: 40 }), false);
-  const run = runLives(spec, DEMO_SPOTS[1], 100, teamSeed(1));
-  assert.equal(run.lives.filter((life) => rule.clear(life)).length, run.reached);
-  assert.equal(runForTeam(spec, { point: DEMO_SPOTS[1], index: 1 }).rule.multiple, 10);
+  assert.equal(rule.clear({ dead: false, ratio: 10, spent: 0 }), true);
+  assert.equal(rule.clear({ dead: false, ratio: 9.99, spent: 40 }), false);
+  assert.equal(rule.clear({ dead: true, ratio: 40, spent: 40 }), false);
+  const run = runForTeam(spec, { point: DEMO_SPOTS[1], index: 1 });
+  assert.equal(run.run.lives.filter((life) => rule.clear(life)).length, run.run.reached);
+  const frugal = successRule({ h: 0, w: 0, f: 1 });
+  assert.equal(frugal.pillar, "frugality");
+  assert.equal(frugal.clear({ dead: true, ratio: 3, spent: 0 }), true);
+  const prestige = successRule({ h: 0, w: 1, f: 0 });
+  assert.equal(prestige.clear({ dead: true, ratio: 0, spent: 20 }), true);
+  assert.equal(prestige.clear({ dead: false, ratio: 40, spent: 19.9 }), false);
 });
 
 test("the timer beeps once at 1:00, twice at 0:30, three times at 0:10", () => {
