@@ -50,6 +50,7 @@ body { overflow: hidden; }
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
 }
+.room-link { color: var(--gold, #d4ab52); font: 14px var(--sans); letter-spacing: 0.14em; text-transform: uppercase; text-decoration: none; }
 
 .modes button {
   min-height: 72px;
