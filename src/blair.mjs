@@ -59,6 +59,23 @@ export const DEMO_TEAMS = [
   { insurance: 100000, insuranceYes: false, savingsFuture: 300000, savingsFutureYes: false, savingsPresent: 300000, savingsPresentYes: false, annuity: 900000, annuityYes: false },
 ];
 
+export const REVEALS = {
+  insurance: [
+    { t: "Pay less than ", c: "ink" },
+    { t: "$23,138", c: "gold" },
+    { t: ": ", c: "ink" },
+    { t: "good deal", c: "good" },
+    { t: ". More: ", c: "ink" },
+    { t: "bad deal", c: "bad" },
+    { t: ".", c: "ink" },
+  ],
+  savings: [
+    { t: "A lump sum today above ", c: "ink" },
+    { t: "$153,725", c: "gold" },
+    { t: " beats saving $10,000 a year.", c: "ink" },
+  ],
+};
+
 export function money(n) {
   const v = Math.round(Number(n) || 0);
   const body = Math.abs(v).toLocaleString("en-US");

@@ -56,6 +56,30 @@ export function populationReadout(spec, point, threshold) {
   };
 }
 
+export function runLives(spec, point, lives = 100, seed = 1, multiple = 10) {
+  const n = Math.max(1, lives | 0);
+  const rows = [];
+  for (let i = 0; i < n; i += 1) {
+    const path = i % 2 === 0 ? "work" : "study";
+    let state = choosePath(spec, createGame(spec, (seed + i + 1) >>> 0, point, "lifespan-plus"), path);
+    let guard = 0;
+    while (state.phase !== "ended" && guard++ < 90) {
+      if (state.phase === "salary") state = assignPay(spec, state, 5);
+      else if (state.phase === "choice") state = resolveChoice(spec, state, false);
+      else state = spin(spec, state);
+    }
+    const dead = !!state.death;
+    const age = dead ? state.death.age : 68;
+    const ratio = state.salary > 0 ? state.cash / state.salary : 0;
+    rows.push({ dead, age, ratio, clear: !dead && ratio >= multiple });
+  }
+  return {
+    lives: rows,
+    reached: rows.filter((row) => row.clear).length,
+    dead: rows.filter((row) => row.dead).length,
+  };
+}
+
 export function countReached(spec, point, lives, seed, threshold) {
   let reached = 0;
   const n = Math.max(1, lives | 0);

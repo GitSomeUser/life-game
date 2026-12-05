@@ -1,7 +1,7 @@
-import { ASKS, DEMO_TEAMS, PROBLEMS, money, scoreTeam } from "./blair.mjs";
+import { ASKS, DEMO_TEAMS, PROBLEMS, REVEALS, money, scoreTeam } from "./blair.mjs";
 import {
   DIM, FAINT, FILL, GOLD, INK, MONEYC,
-  backOut, bagPile, clamp, drawBag, ease, eout, fig, lerp, sstep, stroke, text, walkX,
+  backOut, bagPile, clamp, ctx, drawBag, ease, eout, fig, lerp, sstep, stroke, text, walkX,
 } from "./noir.mjs";
 
 const TEAMS = DEMO_TEAMS;
@@ -56,15 +56,21 @@ function drawTitle(t) {
   const a = sstep(0.2, 1.0, t);
   caps("MONTGOMERY BLAIR HIGH SCHOOL", 110, 150, { alpha: a, c: "#e9c98a" });
   ["Insurance", "Savings", "Annuity"].forEach((name, i) => {
-    text(name, 110, 270 + i * 92, {
+    const y = 270 + i * 92;
+    const alpha = sstep(0.45 + i * 0.28, 1.2 + i * 0.28, t);
+    text(name, 110, y, {
       font: "400 76px Didot, Georgia, serif",
       c: INK,
-      alpha: sstep(0.45 + i * 0.28, 1.2 + i * 0.28, t),
+      alpha,
     });
+    const f = eout(sstep(0.7 + i * 0.28, 1.6 + i * 0.28, t));
+    if (i === 0) umbrella(640, y - 28, 0.42, f, alpha);
+    if (i === 1) bagPile(640, y + 6, 4 * f, 22, { per: 2, pyramid: true, seed: 7, alpha });
+    if (i === 2) drawBag(640, y + 4, 56 * f, { alpha, seed: 8 });
   });
-  const w = walkX(t, 1.4, 1080, 1420, 70, 120);
+  const w = walkX(t, 1.2, 980, 1360, 48, 180);
   fig({
-    x: w.x, y: 840, s: 120, dir: w.dir, u: w.u, st: w.st, seed: 4,
+    x: w.x, y: 640, s: 200, dir: w.dir, u: w.u, st: w.st, seed: 4,
     band: GOLD, alpha: sstep(0.6, 1.4, t), fill: FILL,
   });
 }
@@ -192,12 +198,31 @@ function drawRows(t, problem, asks, full) {
   });
 }
 
+const VERDICT_FONT = '400 28px "Avenir Next", "Helvetica Neue", sans-serif';
+const VERDICT_COLOR = { ink: INK, gold: GOLD, good: GOOD, bad: BAD };
+
 function verdict(problem, x, y, alpha) {
-  const good = problem.deal === "good";
-  text(good ? "Good deal" : "Bad deal", x, y, {
-    font: '400 32px "Avenir Next", "Helvetica Neue", sans-serif',
-    c: good ? GOOD : BAD,
-    alpha,
+  if (problem.id === "annuity") {
+    text("Bad deal", x, y, {
+      font: '400 32px "Avenir Next", "Helvetica Neue", sans-serif',
+      c: BAD,
+      alpha,
+    });
+    return;
+  }
+  const parts = REVEALS[problem.id];
+  if (!parts) return;
+  let cursor = x;
+  let line = y;
+  ctx.font = VERDICT_FONT;
+  parts.forEach((part) => {
+    if (part.br) {
+      cursor = x;
+      line += 40;
+      return;
+    }
+    text(part.t, cursor, line, { font: VERDICT_FONT, c: VERDICT_COLOR[part.c] || INK, alpha });
+    cursor += ctx.measureText(part.t).width;
   });
 }
 
