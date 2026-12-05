@@ -2,13 +2,15 @@
 import spec from "../spec/accumulation.json" with { type: "json" };
 import { spotReadout } from "./lives.mjs";
 import { blairTotals } from "./blair.mjs";
-import { drawBlair } from "./blair-draw.mjs";
+import { drawBlair, fitLabel } from "./blair-draw.mjs";
 import { buildRound, FOCUS } from "./span.mjs";
 import { drawPodium, drawRun, WALK_AT, SCORE_AT } from "./lives-draw.mjs";
+import { successRule } from "./success.mjs";
 import {
-  KEY_LABELS, PROBLEM_KEYS,
-  blankClass, blairScores, clearState, go, indexOfLives,
-  loadState, numericAnswer, resize, runForTeam, saveState, stageAt, stages, withGuess,
+  KEY_LABELS, NAME_MAX, PROBLEM_KEYS,
+  blankClass, blankTimer, blairScores, cleanName, cleanOrder, clearState, clockText, go,
+  indexOfKind, indexOfLives, loadState, numericAnswer, pauseTimer, resize, runForTeam, saveState,
+  stageAt, stages, startTimer, teamLabel, timerCue, timerLeft, timerStarted, withGuess,
 } from "./class.mjs";
 import {
   W, H, INK, DIM, GOLD, BG, FILL, MONEYC,
@@ -21,6 +23,7 @@ const HX = [640, 300];
 const WX = [980, 680];
 const FX = [340, 680];
 const PLACED = { h: 0.48, w: 0.12, f: 0.40 };
+const FAINT = "#5d5a54";
 const POSES = ["scratch", "phone", "weigh", "tip", "behind", "cheer", "hands", "flail", "weigh", "phone"];
 
 const cv = document.getElementById("c");
@@ -249,9 +252,12 @@ function drawTriangle(t) {
     const on = i === (scripted ? Math.max(beat(t).who, 0) : active) && (scripted ? beat(t).who === i : true);
     const show = sstep(0.6 + i * 0.05, 1.3 + i * 0.05, t);
     circ(p[0], p[1], on ? 8 : 5, { c: on ? GOLD : INK, fill: on ? GOLD : FILL, w: 1.5, a: 0.55, seed: 40 + i, alpha: show });
-    text(String(i + 1), p[0] + 16, p[1] - 14, {
-      font: "400 26px Didot, Georgia, serif", c: on ? GOLD : DIM, align: "left", alpha: show,
-    });
+    if (classOn) fitLabel(teamLabel(classState, i), p[0] + 16, p[1] - 14, 150, 26, { c: on ? GOLD : DIM, alpha: show });
+    else {
+      text(String(i + 1), p[0] + 16, p[1] - 14, {
+        font: "400 26px Didot, Georgia, serif", c: on ? GOLD : DIM, align: "left", alpha: show,
+      });
+    }
   }
 }
 
@@ -260,7 +266,8 @@ function drawReadout(t) {
   const who = scripted ? 2 : active;
   if (!scripted || b.call3 > 0.02) {
     const shown = scripted ? b.call3 : 1;
-    text(`Team ${who + 1}`, 1140, 168, { font: "400 56px Didot, Georgia, serif", c: GOLD, alpha: shown });
+    if (classOn) fitLabel(teamLabel(classState, who), 1140, 168, showBlair ? 300 : 420, 56, { c: GOLD, alpha: shown });
+    else text(`Team ${who + 1}`, 1140, 168, { font: "400 56px Didot, Georgia, serif", c: GOLD, alpha: shown });
     if (showBlair && carried.length) {
       text("BLAIR", 1560, 132, {
         font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "right", alpha: shown, track: "0.2em",
@@ -286,8 +293,9 @@ function drawReadout(t) {
     });
     const goal = scripted ? b.read[3] : 1;
     if (goal > 0.02) {
-      text("Alive at 68,", 1140, 688, { font: "400 32px Didot, Georgia, serif", c: GOLD, alpha: goal });
-      text("with at least 10× pay", 1140, 724, { font: "400 32px Didot, Georgia, serif", c: GOLD, alpha: goal });
+      const [first, second] = successRule(scripted ? PLACED : point).lines;
+      text(first, 1140, 688, { font: "400 32px Didot, Georgia, serif", c: GOLD, alpha: goal });
+      text(second, 1140, 724, { font: "400 32px Didot, Georgia, serif", c: GOLD, alpha: goal });
     }
   }
   if (scripted && b.call4 > 0.02) {
@@ -297,19 +305,27 @@ function drawReadout(t) {
   const upcoming = [];
   for (let i = 0; i < teams; i += 1) {
     if (i === who) continue;
-    if (scripted && i < who) continue;
-    upcoming.push(String(i + 1));
+    if ((scripted || classOn) && i < who) continue;
+    upcoming.push(classOn ? teamLabel(classState, i) : String(i + 1));
   }
   if (upcoming.length) {
     const a = sstep(0.8, 1.6, t);
-    const head = upcoming.slice(0, 3).join(" · ");
-    const tail = upcoming.length > 3 ? `${head} · …` : head;
+    const take = classOn ? 2 : 3;
+    const head = upcoming.slice(0, take).join(" · ");
+    const tail = upcoming.length > take ? `${head} · …` : head;
     text("NEXT:", 1140, 216, {
       font: '400 28px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a, track: "0.18em",
     });
-    text(tail, 1290, 216, {
-      font: '400 28px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a, track: "0.14em",
-    });
+    if (classOn) {
+      ctx.font = '400 28px "Avenir Next", "Helvetica Neue", sans-serif';
+      const w = ctx.measureText(tail).width;
+      const size = w > 270 ? Math.max(16, Math.floor((28 * 270) / w)) : 28;
+      text(tail, 1290, 216, { font: `400 ${size}px "Avenir Next", "Helvetica Neue", sans-serif`, c: INK, alpha: a });
+    } else {
+      text(tail, 1290, 216, {
+        font: '400 28px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a, track: "0.14em",
+      });
+    }
   }
 }
 
@@ -335,9 +351,15 @@ function drawTeams(t) {
       pointAt: aiming ? xy(spotNow(2, t)) : null,
       laugh: name === "cheer" && called,
     });
-    text(String(i + 1), coat.x, coat.y - coat.s * 1.12, {
-      font: "400 28px Didot, Georgia, serif", c: called ? GOLD : DIM, align: "center", alpha: show,
-    });
+    if (classOn) {
+      fitLabel(teamLabel(classState, i), coat.x, coat.y - coat.s * 1.12, Math.min(170, 1240 / teams), 28, {
+        c: called ? GOLD : DIM, align: "center", alpha: show,
+      });
+    } else {
+      text(String(i + 1), coat.x, coat.y - coat.s * 1.12, {
+        font: "400 28px Didot, Georgia, serif", c: called ? GOLD : DIM, align: "center", alpha: show,
+      });
+    }
   }
 }
 
@@ -476,8 +498,6 @@ teamButtons.forEach((btn) => btn.addEventListener("click", () => {
   if (classOn) {
     classState = resize(classState, btn.dataset.teams);
     teams = classState.teams;
-    const entry = document.getElementById("class-entry");
-    if (entry) entry.dataset.deal = "";
     saveClass();
     markTeams();
     return;
@@ -517,6 +537,7 @@ document.getElementById("reset-class").addEventListener("click", () => {
 });
 
 function markTeams() {
+  if (classOn) teams = classState.teams;
   teamButtons.forEach((b) => b.classList.toggle("on", +b.dataset.teams === teams));
 }
 
@@ -554,7 +575,11 @@ function rowFor(i) {
     row = runForTeam(spec, { point: spot, lives: count, guess: 0, index: i, blair: 0 });
     runCache.set(key, row);
   }
-  return withGuess(row, classState.guesses[i], blairScores(classState.answers)[i]);
+  return { ...withGuess(row, classState.guesses[i], blairScores(classState.answers)[i]), name: teamLabel(classState, i) };
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
 function openOneCard(i) {
@@ -563,6 +588,8 @@ function openOneCard(i) {
   const readout = remember(spot);
   const q = new URLSearchParams({
     team: String(i + 1),
+    name: teamLabel(classState, i),
+    goal: successRule(spot).card,
     surv: String(Math.round(readout.survival * 100)),
     save: String(Math.round(readout.savingsRate * 100)),
     med: readout.median.toFixed(1),
@@ -584,16 +611,17 @@ function printAll() {
     return `<section>
       <p>Scorecard</p>
       <h1>Life$pan+</h1>
-      <h2>Team ${i + 1}</h2>
+      <h2>${escapeHtml(teamLabel(classState, i))}</h2>
       <ul>
+        ${line("Goal", escapeHtml(successRule(spot).card))}
         ${line("To 68", read ? readPct(read.survival) : "—")}
         ${line("Savings rate", read ? readPct(read.savingsRate) : "—")}
         ${line("Median", read ? readTimes(read.median) : "—")}
         ${line("Spread", read ? `${readTimes(read.low)} – ${readTimes(read.high)}` : "—")}
-        ${line("Insurance", raw.insurance || "—")}
-        ${line("Savings, later", raw.savingsFuture || "—")}
-        ${line("Savings, today", raw.savingsPresent || "—")}
-        ${line("Annuity", raw.annuity || "—")}
+        ${line("Insurance", escapeHtml(raw.insurance || "—"))}
+        ${line("Savings, later", escapeHtml(raw.savingsFuture || "—"))}
+        ${line("Savings, today", escapeHtml(raw.savingsPresent || "—"))}
+        ${line("Annuity", escapeHtml(raw.annuity || "—"))}
         ${line("Formula", ["insurance", "savingsFuture", "savingsPresent", "annuity"].map((key) => (raw[`${key}Yes`] ? "Y" : "N")).join(" "))}
         ${line("Guess", classState.guesses[i] ?? "—")}
         ${line("Cleared", run ? `${run.run.reached} of ${run.run.lives.length}` : "—")}
@@ -621,27 +649,59 @@ function printAll() {
 }
 
 const entryEl = document.getElementById("class-entry");
+const setupEl = document.getElementById("setup-entry");
 const guessEl = document.getElementById("guess-entry");
 const guessInput = document.getElementById("guess");
+const timerEl = document.getElementById("timer");
+const timerDigits = document.getElementById("timer-digits");
+const timerMinutes = document.getElementById("timer-minutes");
+const timerToggle = document.getElementById("timer-toggle");
+const timerReset = document.getElementById("timer-reset");
 
 function paintEntry(stage) {
   const open = stage.kind === "problem" && classState.beat === 0;
   entryEl.classList.toggle("open", open);
   if (!open) return;
-  if (entryEl.dataset.deal === stage.deal && entryEl.dataset.n === String(classState.teams)) return;
-  entryEl.dataset.deal = stage.deal;
-  entryEl.dataset.n = String(classState.teams);
+  const sig = `${stage.deal}:${classState.teams}:${classState.names.join("|")}`;
+  if (entryEl.dataset.sig === sig) return;
+  entryEl.dataset.sig = sig;
   const keys = PROBLEM_KEYS[stage.deal];
   const lines = classState.answers.map((row, i) => {
+    const label = escapeHtml(teamLabel(classState, i));
     const fields = keys.map((key) => {
       const yes = !!row[`${key}Yes`];
-      const value = String(row[key] ?? "").replace(/"/g, "&quot;");
-      return `<label>${KEY_LABELS[key]} <input data-team="${i}" data-key="${key}" value="${value}" inputmode="decimal" aria-label="Team ${i + 1} ${KEY_LABELS[key]}"></label>` +
+      const value = escapeHtml(row[key] ?? "");
+      return `<label>${KEY_LABELS[key]} <input data-team="${i}" data-key="${key}" value="${value}" inputmode="decimal" aria-label="${label} ${KEY_LABELS[key]}"></label>` +
         `<button type="button" class="yn${yes ? "" : " off"}" data-team="${i}" data-yes="${key}">${yes ? "Y" : "N"}</button>`;
     }).join("");
-    return `<div class="line"><span class="team">${i + 1}</span>${fields}</div>`;
+    return `<div class="line"><span class="team">${label}</span>${fields}</div>`;
   }).join("");
   entryEl.innerHTML = `<p>Type each answer. Y or N is the formula.</p>${lines}`;
+}
+
+function paintSetup(stage) {
+  const open = stage.kind === "setup";
+  setupEl.classList.toggle("open", open);
+  if (!open) return;
+  const sig = `${classState.teams}:${classState.order}`;
+  if (setupEl.dataset.sig === sig) return;
+  setupEl.dataset.sig = sig;
+  const counts = Array.from({ length: 10 }, (_, k) => k + 1)
+    .map((n) => `<button type="button" class="pick${n === classState.teams ? " on" : ""}" data-count="${n}">${n}</button>`)
+    .join("");
+  const orders = [["triangle", "Triangle first"], ["blair", "Blair first"]]
+    .map(([id, label]) => `<button type="button" class="pick${classState.order === id ? " on" : ""}" data-order="${id}">${label}</button>`)
+    .join("");
+  const names = classState.names.map((name, i) => (
+    `<label class="name"><span>${i + 1}</span><input data-name="${i}" value="${escapeHtml(name)}" maxlength="${NAME_MAX}" placeholder="Team ${i + 1}" autocomplete="off" spellcheck="false" aria-label="Team ${i + 1} name"></label>`
+  )).join("");
+  setupEl.innerHTML = `
+    <p class="kick">Set up the room</p>
+    <div class="row"><span class="cap">Teams</span>${counts}</div>
+    <div class="row"><span class="cap">Order</span>${orders}</div>
+    <div class="row cap">One word each</div>
+    <div class="names">${names}</div>
+    <p class="hint">Space to begin.</p>`;
 }
 
 function paintGuess(stage) {
@@ -650,8 +710,87 @@ function paintGuess(stage) {
   if (!wait) guessEl.dataset.armed = "";
   else if (!guessEl.dataset.armed) {
     guessEl.dataset.armed = "1";
+    const ask = document.getElementById("guess-ask");
+    if (ask) ask.textContent = `How many clear ${successRule(classState.spots[stage.team]).short}?`;
     guessInput.focus();
   }
+}
+
+let audio = null;
+function wakeAudio() {
+  if (!audio) {
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return null;
+    audio = new Ctor();
+  }
+  if (audio.state === "suspended") audio.resume();
+  return audio;
+}
+
+function beep(count) {
+  window.__beeps = [...(window.__beeps || []), count];
+  const a = wakeAudio();
+  if (!a) return;
+  const t0 = a.currentTime + 0.03;
+  for (let k = 0; k < count; k += 1) {
+    const at = t0 + k * 0.3;
+    const osc = a.createOscillator();
+    const gain = a.createGain();
+    osc.type = "sine";
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(0.35, at + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.2);
+    osc.connect(gain).connect(a.destination);
+    osc.start(at);
+    osc.stop(at + 0.22);
+  }
+}
+
+let lastLeft = null;
+function paintTimer(stage) {
+  const shown = stage.kind === "grid" || stage.kind === "problem";
+  const timer = classState.timer;
+  const left = timerLeft(timer, Date.now());
+  document.body.classList.toggle("timer-on", shown);
+  if (shown && timer.running && lastLeft != null) {
+    const cue = timerCue(lastLeft, left);
+    if (cue) beep(cue);
+  }
+  lastLeft = left;
+  if (timer.running && left <= 0) {
+    classState.timer = pauseTimer(timer, Date.now());
+    saveClass();
+  }
+  const begun = timerStarted(timer, left);
+  const urgent = begun && left <= 60000;
+  const digits = clockText(left);
+  if (timerDigits.textContent !== digits) timerDigits.textContent = digits;
+  timerEl.classList.toggle("urgent", urgent);
+  timerEl.classList.toggle("idle", !timer.running);
+  timerEl.classList.toggle("done", begun && left <= 0);
+  timerMinutes.placeholder = String(timer.minutes);
+  timerToggle.textContent = timer.running ? "Pause" : "Start";
+}
+
+function toggleTimer() {
+  wakeAudio();
+  const now = Date.now();
+  if (classState.timer.running) classState.timer = pauseTimer(classState.timer, now);
+  else {
+    if (timerLeft(classState.timer, now) <= 0) classState.timer = blankTimer(classState.timer.minutes);
+    classState.timer = startTimer(classState.timer, now);
+  }
+  lastLeft = timerLeft(classState.timer, now);
+  saveClass();
+}
+
+function setTimerMinutes(value) {
+  const n = Number(value);
+  if (!(n > 0)) return;
+  classState.timer = blankTimer(n);
+  lastLeft = null;
+  saveClass();
 }
 
 function classForward() {
@@ -673,7 +812,6 @@ function classForward() {
   }
   classState = go(classState, 1);
   chapter = 0;
-  entryEl.dataset.deal = "";
   restart(0);
   saveClass();
 }
@@ -682,7 +820,7 @@ function classBack() {
   const stage = stageAt(classState);
   if (stage.kind === "problem" && classState.beat > 0) {
     classState.beat = 0;
-    entryEl.dataset.deal = "";
+    entryEl.dataset.sig = "";
     restart(0);
     saveClass();
     return;
@@ -694,16 +832,79 @@ function classBack() {
   }
   classState = go(classState, -1);
   chapter = 0;
-  entryEl.dataset.deal = "";
+  entryEl.dataset.sig = "";
   restart(0);
   saveClass();
 }
 
 function onClassKey(ev) {
+  wakeAudio();
   const tag = ev.target && ev.target.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA") return;
   if (ev.key === "ArrowLeft") { ev.preventDefault(); classBack(); }
   else if (ev.key === " " || ev.key === "ArrowRight") { ev.preventDefault(); classForward(); }
+  else if (ev.key === "t" || ev.key === "T") {
+    const kind = stageAt(classState).kind;
+    if (kind === "grid" || kind === "problem") { ev.preventDefault(); toggleTimer(); }
+  }
+}
+
+function miniTri(cx, cy, size, spot, alpha) {
+  const k = size / 380;
+  const cX = (HX[0] + WX[0] + FX[0]) / 3;
+  const cY = (HX[1] + WX[1] + FX[1]) / 3;
+  const map = (p) => [cx + (p[0] - cX) * k, cy + (p[1] - cY) * k];
+  const verts = [HX, WX, FX].map(map);
+  stroke([...verts, verts[0]], { w: 1.6, c: INK, a: 0.5, seed: 70, alpha: alpha * 0.85 });
+  if (!spot) return;
+  const p = map(xy(spot));
+  circ(p[0], p[1], 6, { c: GOLD, fill: GOLD, w: 1.4, a: 0.4, seed: 71, alpha });
+}
+
+function drawGrid(t) {
+  const a = sstep(0.1, 0.8, t);
+  text("LIFE$PAN+", 96, 92, {
+    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: "#e9c98a", alpha: a, track: "0.2em",
+  });
+  text("Worksheet", 96, 156, { font: "400 64px Didot, Georgia, serif", c: INK, alpha: a });
+  const n = classState.teams;
+  const top = 214;
+  const bottom = 820;
+  const pitch = Math.min(110, (bottom - top - 40) / n);
+  const px = Math.round(Math.min(52, Math.max(30, pitch * 0.56)));
+  const cols = { name: 96, dot: 500, surv: 640, save: 860, med: 1080, spread: 1270 };
+  const head = (label, x) => text(label, x, top, {
+    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: FAINT, alpha: a, track: "0.16em",
+  });
+  head("TEAM", cols.name);
+  head("DOT", cols.dot - 40);
+  head("TO 68", cols.surv);
+  head("SAVINGS RATE", cols.save);
+  head("MEDIAN", cols.med);
+  head("SPREAD", cols.spread);
+  stroke([[80, top + 16], [1540, top + 16]], { w: 1.4, c: FAINT, a: 0.35, seed: 4, alpha: a * 0.8 });
+  for (let i = 0; i < n; i += 1) {
+    const y = top + 30 + pitch * (i + 0.72);
+    const show = sstep(0.3 + i * 0.06, 0.9 + i * 0.06, t);
+    const spot = classState.spots[i];
+    const read = spot ? remember(spot) : null;
+    fitLabel(teamLabel(classState, i), cols.name, y, cols.dot - cols.name - 110, px, { c: GOLD, alpha: show });
+    miniTri(cols.dot, y - px * 0.34, Math.min(pitch * 0.74, 78), spot, show);
+    const cell = (value, x, maxW = 200) => fitLabel(value, x, y, maxW, px, { c: read ? INK : FAINT, alpha: show });
+    cell(read ? pct(read.survival) : "—", cols.surv);
+    cell(read ? pct(read.savingsRate) : "—", cols.save);
+    cell(read ? times(read.median) : "—", cols.med);
+    cell(read ? `${times(read.low)}–${times(read.high)}` : "—", cols.spread, 1530 - cols.spread);
+  }
+  const rule = successRule(classState.spots.find(Boolean) || null);
+  text(`Clears: ${rule.label.charAt(0).toLowerCase()}${rule.label.slice(1)}.`, 96, 868, {
+    font: "400 28px Didot, Georgia, serif", c: GOLD, alpha: a * 0.9,
+  });
+}
+
+function drawSetup(t) {
+  drawGround(t);
+  drawTeams(t);
 }
 
 function classFrame(now) {
@@ -719,63 +920,77 @@ function classFrame(now) {
   ctx.fillRect(0, 0, W, H);
   beamEl.style.opacity = 0;
   dimEl.style.opacity = 0;
-  const paper = stage.kind === "title" || stage.kind === "problem" || stage.kind === "scoreboard";
+  const paper = ["title", "problem", "scoreboard", "grid"].includes(stage.kind);
   const running = stage.kind === "lives" || stage.kind === "podium";
   document.body.classList.toggle("blair", paper);
   document.body.classList.toggle("lives", running);
-  active = stage.team ?? 0;
-  if (stage.kind === "title") drawBlair(t, "title");
+  active = stage.team ?? -1;
+  const names = Array.from({ length: classState.teams }, (_, i) => teamLabel(classState, i));
+  const answers = classState.answers.map(numericAnswer);
+  if (stage.kind === "setup") drawSetup(t);
+  else if (stage.kind === "grid") drawGrid(t);
+  else if (stage.kind === "title") drawBlair(t, "title");
   else if (stage.kind === "problem") {
     const base = stage.deal === "annuity" ? 20 : 13;
     const shown = classState.beat === 0 ? Math.min(t, 8) : t + base;
-    drawBlair(shown, stage.deal, { teams: classState.answers.map(numericAnswer), live: true });
+    drawBlair(shown, stage.deal, { teams: answers, live: true, names });
   } else if (stage.kind === "scoreboard") {
-    drawBlair(t, "scoreboard", { teams: classState.answers.map(numericAnswer), live: true });
+    drawBlair(t, "scoreboard", { teams: answers, live: true, names });
   } else if (stage.kind === "place") {
     for (let i = 0; i < teams; i += 1) {
       if (classState.spots[i]) homeSpots[i] = classState.spots[i];
     }
     carried = blairScores(classState.answers);
-    showBlair = true;
+    showBlair = indexOfKind(classState.teams, "scoreboard", classState.order) < stage.index;
     drawGround(t);
     drawTriangle(t);
     drawTeams(t);
     if (classState.spots[stage.team]) drawReadout(t);
     else {
-      text(`Team ${stage.team + 1}`, 1140, 120, { font: "400 48px Didot, Georgia, serif", c: GOLD });
+      fitLabel(names[stage.team], 1140, 120, 400, 48, { c: GOLD });
       text("Click the triangle", 1140, 168, { font: "400 32px Didot, Georgia, serif", c: DIM });
     }
   } else if (stage.kind === "lives") {
     const row = rowFor(stage.team);
-    if (!row) text(`Place Team ${stage.team + 1} first`, 120, 180, { font: "400 48px Didot, Georgia, serif", c: GOLD });
+    if (!row) text(`Place ${names[stage.team]} first`, 120, 180, { font: "400 48px Didot, Georgia, serif", c: GOLD });
     else drawRun(classState.guesses[stage.team] == null ? Math.min(t, 1) : t, row);
   } else drawPodium(t, Array.from({ length: classState.teams }, (_, i) => {
     const row = rowFor(i);
-    return row || { team: i + 1, total: blairScores(classState.answers)[i] || 0 };
+    return row || { team: i + 1, name: names[i], total: blairScores(classState.answers)[i] || 0 };
   }));
   ambient();
   grain();
+  paintSetup(stage);
   paintEntry(stage);
   paintGuess(stage);
+  paintTimer(stage);
   requestAnimationFrame(classFrame);
 }
 
 function startClass(params) {
   classOn = true;
   document.body.classList.add("classmode");
-  classState = loadState(localStorage) || blankClass(params.get("teams") || 6);
+  classState = loadState(localStorage) || blankClass(params.get("teams") || 6, params.get("order"));
   if (params.get("teams")) classState = resize(classState, params.get("teams"));
+  if (params.get("order")) classState = resize({ ...classState, order: cleanOrder(params.get("order")) }, classState.teams);
   if (params.get("lives")) classState.lives = Math.max(1, +params.get("lives") || 100);
   if (params.get("mode") === "split") classState.mode = "split";
+  const list = () => stages(classState.teams, classState.order);
   if (params.get("view") === "lives") {
     const team = Math.min(classState.teams - 1, Math.max(0, (+params.get("team") || 1) - 1));
     classState.stage = params.get("beat") === "board"
-      ? stages(classState.teams).length - 1
-      : indexOfLives(classState.teams, team);
+      ? list().length - 1
+      : indexOfLives(classState.teams, team, classState.order);
+  } else if (params.get("view") === "grid") {
+    classState.stage = indexOfKind(classState.teams, "grid", classState.order);
   } else if (params.get("stage") != null) {
-    classState.stage = Math.max(0, Math.min(stages(classState.teams).length - 1, +params.get("stage") || 0));
+    classState.stage = Math.max(0, Math.min(list().length - 1, +params.get("stage") || 0));
   }
   if (params.get("beat") != null && params.get("view") !== "lives") classState.beat = +params.get("beat") || 0;
+  if (params.get("timer") != null) {
+    const seconds = Math.max(1, +params.get("timer") || 60);
+    classState.timer = { ...classState.timer, running: true, endsAt: Date.now() + seconds * 1000, left: seconds * 1000 };
+  }
   teams = classState.teams;
   mode = classState.mode;
   lives = classState.lives;
@@ -786,6 +1001,33 @@ function startClass(params) {
   const still = params.get("still");
   restart(still != null ? (+still || 0) : 0);
   window.addEventListener("keydown", onClassKey);
+  window.addEventListener("pointerdown", wakeAudio);
+  setupEl.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("button.pick");
+    if (!btn) return;
+    if (btn.dataset.count) {
+      classState = resize(classState, btn.dataset.count);
+      markTeams();
+    } else if (btn.dataset.order) {
+      classState = resize({ ...classState, order: cleanOrder(btn.dataset.order) }, classState.teams);
+    }
+    saveClass();
+  });
+  setupEl.addEventListener("input", (ev) => {
+    const el = ev.target;
+    if (!el.dataset || el.dataset.name == null) return;
+    const clean = cleanName(el.value);
+    if (clean !== el.value) el.value = clean;
+    classState.names[+el.dataset.name] = clean;
+    saveClass();
+  });
+  setupEl.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter" || ev.target.dataset?.name == null) return;
+    ev.preventDefault();
+    const next = setupEl.querySelector(`input[data-name="${+ev.target.dataset.name + 1}"]`);
+    if (next) next.focus();
+    else ev.target.blur();
+  });
   entryEl.addEventListener("input", (ev) => {
     const el = ev.target;
     if (!el.dataset || el.dataset.key == null) return;
@@ -816,6 +1058,16 @@ function startClass(params) {
     restart(0);
     saveClass();
   });
+  timerToggle.addEventListener("click", toggleTimer);
+  timerReset.addEventListener("click", () => setTimerMinutes(timerMinutes.value || classState.timer.minutes));
+  timerMinutes.addEventListener("change", () => setTimerMinutes(timerMinutes.value));
+  timerMinutes.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter") return;
+    ev.preventDefault();
+    setTimerMinutes(timerMinutes.value);
+    timerMinutes.blur();
+  });
+  timerEl.addEventListener("click", toggleTimer);
   cv.addEventListener("pointerdown", (ev) => {
     const stage = stageAt(classState);
     if (stage.kind !== "place") return;

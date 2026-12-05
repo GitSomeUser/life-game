@@ -1,8 +1,13 @@
 import { closeness } from "./anchors.mjs";
 import { ASKS, scoreTeam } from "./blair.mjs";
 import { runLives, spotReadout } from "./lives.mjs";
+import { successRule } from "./success.mjs";
 
-export const STORAGE_KEY = "lifespan-plus-class";
+// A separate key, so a class saved by the earlier build in this browser is left alone.
+export const STORAGE_KEY = "lifespan-plus-class-2";
+export const ORDERS = ["triangle", "blair"];
+export const NAME_MAX = 12;
+export const DEFAULT_MINUTES = 8;
 
 export const PROBLEM_KEYS = {
   insurance: ["insurance"],
@@ -25,7 +30,22 @@ export function isDemo(search) {
 export function clampCount(n) {
   const v = Math.round(Number(n));
   if (!Number.isFinite(v)) return 6;
-  return Math.min(10, Math.max(6, v));
+  return Math.min(10, Math.max(1, v));
+}
+
+export function cleanOrder(order) {
+  return order === "blair" ? "blair" : "triangle";
+}
+
+export function cleanName(raw) {
+  return String(raw ?? "")
+    .replace(/[^\p{L}\p{N}'’-]/gu, "")
+    .slice(0, NAME_MAX);
+}
+
+export function teamLabel(state, i) {
+  const name = cleanName(state?.names?.[i]);
+  return name || `Team ${i + 1}`;
 }
 
 export function teamSeed(index) {
@@ -41,48 +61,61 @@ export function blankAnswer() {
   return row;
 }
 
-export function blankClass(count = 6) {
+export function blankTimer(minutes = DEFAULT_MINUTES) {
+  const m = Math.max(0.5, Math.min(90, Number(minutes) || DEFAULT_MINUTES));
+  return { minutes: m, running: false, endsAt: null, left: m * 60000 };
+}
+
+export function blankClass(count = 6, order = "triangle") {
   const teams = clampCount(count);
   return {
-    v: 1,
+    v: 2,
     teams,
+    order: cleanOrder(order),
     mode: "each",
     lives: 100,
     stage: 0,
     beat: 0,
+    names: Array.from({ length: teams }, () => ""),
     answers: Array.from({ length: teams }, blankAnswer),
     spots: Array.from({ length: teams }, () => null),
     guesses: Array.from({ length: teams }, () => null),
+    timer: blankTimer(),
   };
 }
 
-export function stages(count) {
+export function stages(count, order = "triangle") {
   const n = clampCount(count);
-  const list = [
+  const place = Array.from({ length: n }, (_, i) => ({ kind: "place", team: i }));
+  const triangle = [...place, { kind: "grid" }];
+  const blair = [
     { kind: "title" },
     { kind: "problem", deal: "insurance" },
     { kind: "problem", deal: "savings" },
     { kind: "problem", deal: "annuity" },
     { kind: "scoreboard" },
   ];
-  for (let i = 0; i < n; i += 1) list.push({ kind: "place", team: i });
-  for (let i = 0; i < n; i += 1) list.push({ kind: "lives", team: i });
-  list.push({ kind: "podium" });
-  return list;
+  const lives = Array.from({ length: n }, (_, i) => ({ kind: "lives", team: i }));
+  const middle = cleanOrder(order) === "blair" ? [...blair, ...triangle] : [...triangle, ...blair];
+  return [{ kind: "setup" }, ...middle, ...lives, { kind: "podium" }];
 }
 
 export function stageAt(state) {
-  const list = stages(state.teams);
+  const list = stages(state.teams, state.order);
   const index = Math.min(list.length - 1, Math.max(0, state.stage | 0));
   return { index, ...list[index], list };
 }
 
-export function indexOfLives(count, team) {
-  return stages(count).findIndex((stage) => stage.kind === "lives" && stage.team === team);
+export function indexOfLives(count, team, order = "triangle") {
+  return stages(count, order).findIndex((stage) => stage.kind === "lives" && stage.team === team);
+}
+
+export function indexOfKind(count, kind, order = "triangle") {
+  return stages(count, order).findIndex((stage) => stage.kind === kind);
 }
 
 export function go(state, dir) {
-  const list = stages(state.teams);
+  const list = stages(state.teams, state.order);
   const stage = Math.min(list.length - 1, Math.max(0, (state.stage | 0) + dir));
   return { ...state, stage, beat: 0 };
 }
@@ -97,11 +130,12 @@ export function resize(state, count) {
   const next = {
     ...state,
     teams,
+    names: fit(state.names, () => ""),
     answers: fit(state.answers, blankAnswer),
     spots: fit(state.spots, () => null),
     guesses: fit(state.guesses, () => null),
   };
-  next.stage = Math.min(next.stage | 0, stages(teams).length - 1);
+  next.stage = Math.min(next.stage | 0, stages(teams, next.order).length - 1);
   return next;
 }
 
@@ -119,13 +153,15 @@ export function blairScores(answers) {
   return answers.map((row) => scoreTeam(numericAnswer(row)).total);
 }
 
-export function runForTeam(spec, { point, lives = 100, guess = 0, index = 0, multiple = 10, blair = 0 }) {
+export function runForTeam(spec, { point, lives = 100, guess = 0, index = 0, multiple, blair = 0, name }) {
   const seed = teamSeed(index);
-  const run = runLives(spec, point, lives, seed, multiple);
+  const rule = successRule(point, multiple == null ? {} : { multiple });
+  const run = runLives(spec, point, lives, seed, rule.multiple);
   const guessN = Number(guess);
   const points = closeness(Number.isFinite(guessN) ? guessN : 0, run.reached);
   return {
     point,
+    rule,
     readout: spotReadout(spec, point),
     guess: Number.isFinite(guessN) ? guessN : 0,
     run,
@@ -133,6 +169,7 @@ export function runForTeam(spec, { point, lives = 100, guess = 0, index = 0, mul
     points,
     total: blair + points,
     team: index + 1,
+    name: name || `Team ${index + 1}`,
     seed,
   };
 }
@@ -144,17 +181,55 @@ export function withGuess(row, guess, blair) {
   return { ...row, guess: g, blair, points, total: blair + points };
 }
 
+export function timerLeft(timer, now) {
+  if (!timer) return 0;
+  if (timer.running) return Math.max(0, (timer.endsAt ?? now) - now);
+  return Math.max(0, timer.left ?? timer.minutes * 60000);
+}
+
+export function startTimer(timer, now) {
+  const left = timerLeft(timer, now) || timer.minutes * 60000;
+  return { ...timer, running: true, endsAt: now + left, left };
+}
+
+export function pauseTimer(timer, now) {
+  return { ...timer, running: false, endsAt: null, left: timerLeft(timer, now) };
+}
+
+export function timerStarted(timer, left) {
+  return !!timer && (timer.running || left < timer.minutes * 60000);
+}
+
+// The number of beeps owed when the clock moves from `before` to `after` milliseconds left.
+export function timerCue(before, after) {
+  let beeps = 0;
+  for (const [mark, count] of [[60000, 1], [30000, 2], [10000, 3]]) {
+    if (before > mark && after <= mark) beeps = count;
+  }
+  return beeps;
+}
+
+export function clockText(ms) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
 export function serialize(state) {
   return JSON.stringify({
-    v: 1,
+    v: 2,
     teams: state.teams,
+    order: cleanOrder(state.order),
     mode: state.mode === "split" ? "split" : "each",
     lives: state.lives,
     stage: state.stage | 0,
     beat: state.beat | 0,
+    names: state.names,
     answers: state.answers,
     spots: state.spots,
     guesses: state.guesses,
+    timer: state.timer,
   });
 }
 
@@ -162,16 +237,21 @@ export function parseState(raw) {
   if (!raw || typeof raw !== "string") return null;
   try {
     const data = JSON.parse(raw);
-    if (!data || data.v !== 1 || !Array.isArray(data.answers)) return null;
+    if (!data || (data.v !== 1 && data.v !== 2) || !Array.isArray(data.answers)) return null;
+    const timer = data.timer && Number(data.timer.minutes) > 0
+      ? { ...blankTimer(data.timer.minutes), ...data.timer }
+      : blankTimer();
     return resize({
-      ...blankClass(data.teams),
+      ...blankClass(data.teams, data.order),
       mode: data.mode === "split" ? "split" : "each",
       lives: Math.max(1, Number(data.lives) || 100),
       stage: Number(data.stage) || 0,
       beat: Number(data.beat) || 0,
+      names: Array.isArray(data.names) ? data.names.map(cleanName) : [],
       answers: data.answers,
       spots: Array.isArray(data.spots) ? data.spots : [],
       guesses: Array.isArray(data.guesses) ? data.guesses : [],
+      timer,
     }, data.teams);
   } catch {
     return null;
