@@ -70,8 +70,8 @@ const HERO = heroPoints();
 
 function drawTitle(t) {
   const a = sstep(0.2, 1.0, t);
-  const mark = drawMascot(110, 148, 32);
-  caps("MONTGOMERY BLAIR HIGH SCHOOL", 110 + mark + 10, 146, { alpha: a, c: "#e9c98a" });
+  const mark = drawMascot(96, 188, 96);
+  caps("MONTGOMERY BLAIR HIGH SCHOOL", 96 + mark + 16, 168, { alpha: a, c: "#e9c98a" });
   const cards = [
     ["Insurance", (x, y, f) => umbrella(x, y - 10, 0.7 * f, f)],
     ["Savings", (x, y, f) => drawBag(x, y + 8, 48 * f, { alpha: f, seed: 7 })],
@@ -136,48 +136,48 @@ function yearAxis(t, y, x0, x1, last, step) {
 }
 
 function drawInsuranceArt(t) {
-  const y = 430;
-  const x0 = 120;
-  const x1 = 1480;
+  const y = 470;
+  const x0 = 220;
+  const x1 = 1420;
   yearAxis(t, y, x0, x1, 30, 5);
   const f = eout(sstep(0.5, 1.8, t));
   if (f < 0.02) return;
+  const yOf = (p) => y - 24 - ((p - 0.88) / 0.12) * 150;
   const line = [];
   for (let i = 0; i <= 30; i += 1) {
-    const x = x0 + (x1 - x0) * (i / 30);
-    const drop = i < 28 ? 0 : ((i - 28) / 2) ** 2 * 18;
-    line.push([x, y - 150 + drop]);
+    const living = 1 - (0.10 * i) / 30;
+    line.push([x0 + (x1 - x0) * (i / 30), yOf(living)]);
   }
-  stroke(line, { w: 2.2, c: INK, seed: 40, a: 0.6, alpha: f, smooth: true });
-  const end = line[line.length - 1];
-  for (let k = 0; k < 4; k += 1) {
-    stroke([[end[0] - 36 + k * 12, end[1]], [end[0] - 20 + k * 14, y - 16]], {
-      w: 1.5, c: MONEYC, seed: 41 + k, a: 0.45, alpha: f,
-    });
-  }
-  caps("STILL LIVING", x0, y - 186, { alpha: f, c: GOLD });
-  text("90%", end[0] - 120, y - 158, { font: "400 36px Didot, Georgia, serif", c: INK, alpha: f });
-  text("10% don’t", end[0] - 150, y - 36, { font: "400 28px Didot, Georgia, serif", c: MONEYC, alpha: f });
-  caps("MORTALITY", end[0] - 150, y - 8, { alpha: f, c: MONEYC });
-  umbrella(x0 + 70, y - 210, 1.05, f);
+  stroke(line, { w: 2.4, c: INK, seed: 40, a: 0.6, alpha: f, smooth: true });
+  umbrella(78, yOf(1) - 8, 0.72, f);
+  caps("STILL LIVING", x0 + 8, yOf(1) - 28, { alpha: f, c: GOLD });
+  text("100%", x0 + 36, yOf(1) + 36, { font: "400 28px Didot, Georgia, serif", c: INK, alpha: f });
+  const payX = x1;
+  const payY = yOf(0.9);
+  stroke([[payX, payY], [payX, y - 8]], { w: 1.4, c: GOLD, seed: 46, a: 0.4, alpha: f });
+  text("90%", payX - 16, payY - 46, { font: "400 32px Didot, Georgia, serif", c: INK, align: "right", alpha: f });
+  text("$1,000,000", payX - 16, payY - 16, {
+    font: "400 28px Didot, Georgia, serif", c: GOLD, align: "right", alpha: f,
+  });
 }
 
 function drawSavingsTable(t) {
   const head = sstep(0.25, 0.8, t);
-  const cols = [120, 300, 620, 960];
+  const cols = [760, 900, 1120, 1360];
   const labels = ["YEAR", "DEPOSIT", "AT YEAR 10", "WORTH TODAY"];
-  labels.forEach((label, i) => caps(label, cols[i], 196, { alpha: head }));
-  stroke([[110, 210], [1220, 210]], { w: 1.3, c: FAINT, a: 0.3, seed: 4, alpha: head });
+  labels.forEach((label, i) => caps(label, cols[i], 78, { alpha: head }));
+  stroke([[740, 92], [1560, 92]], { w: 1.3, c: FAINT, a: 0.3, seed: 4, alpha: head });
   SAVINGS_ROWS.forEach((row, i) => {
     const a = sstep(0.3 + i * 0.04, 0.75 + i * 0.04, t);
     if (a < 0.02) return;
-    const y = 240 + i * 22;
+    const y = 128 + i * 34;
     const loss = row.kind === "loss";
     const c = loss ? MONEYC : INK;
-    text(loss ? "5 loss" : String(row.year), cols[0], y, { font: "400 22px Didot, Georgia, serif", c, alpha: a });
-    text(loss ? "half of 50,000" : money(row.deposit), cols[1], y, { font: "400 22px Didot, Georgia, serif", c, alpha: a });
-    text(money(row.atTen), cols[2], y, { font: "400 22px Didot, Georgia, serif", c, alpha: a });
-    text(money(row.today), cols[3], y, { font: "400 22px Didot, Georgia, serif", c, alpha: a });
+    const font = "400 26px Didot, Georgia, serif";
+    text(loss ? "5 loss" : String(row.year), cols[0], y, { font, c, alpha: a });
+    text(loss ? "half of 50,000" : money(row.deposit), cols[1], y, { font, c, alpha: a });
+    text(money(row.atTen), cols[2], y, { font, c, alpha: a });
+    text(money(row.today), cols[3], y, { font, c, alpha: a });
   });
 }
 
@@ -201,15 +201,22 @@ function drawAnnuityArt(t) {
   });
 }
 
-function drawQuestion(t, problem) {
+function drawQuestion(t, problem, box) {
   const head = sstep(0.1, 0.6, t);
-  caps(problem.kicker.toUpperCase(), 90, 58, { alpha: head, c: "#e9c98a" });
+  const x = box?.x ?? 90;
+  const y0 = box?.y ?? 58;
+  caps(problem.kicker.toUpperCase(), x, y0, { alpha: head, c: "#e9c98a" });
   problem.lines.forEach((row, i) => {
-    text(row, 90, 100 + i * 32, {
-      font: '400 24px "Avenir Next", "Helvetica Neue", sans-serif',
-      c: "#d6d1c6",
-      alpha: sstep(0.2, 0.9, t),
-    });
+    const y = y0 + 42 + i * (box ? 36 : 32);
+    const alpha = sstep(0.2, 0.9, t);
+    if (box) fit(row, x, y, box.w, 24, { c: "#d6d1c6", alpha });
+    else {
+      text(row, x, y, {
+        font: '400 24px "Avenir Next", "Helvetica Neue", sans-serif',
+        c: "#d6d1c6",
+        alpha,
+      });
+    }
   });
 }
 
@@ -220,8 +227,11 @@ function dollar(n) {
 function drawScores(t, deal, teams, names) {
   const reveal = sstep(0.2, 0.8, t);
   const n = Math.max(1, teams.length);
-  const pitch = n > 8 ? 26 : n > 6 ? 30 : 34;
-  const y0 = Math.min(620, 860 - n * pitch);
+  const pitch = n > 8 ? 28 : n > 6 ? 32 : 36;
+  const block = 48 + n * pitch;
+  const y0 = deal == null
+    ? Math.round(250 + Math.max(0, (620 - block) / 2))
+    : Math.min(560, 840 - block);
   const wide = deal == null;
   const cols = wide
     ? { name: 64, a: 250, b: 460, c: 680, d: 900, round: 1120, total: 1380 }
@@ -241,7 +251,7 @@ function drawScores(t, deal, teams, names) {
     caps("TODAY", cols.c, y0, { alpha: reveal });
     caps("ANNUITY", cols.d, y0, { alpha: reveal });
   }
-  caps("SCORED THIS ROUND", cols.round, y0, { alpha: reveal, track: "0.08em" });
+  caps(deal == null ? "PRACTICE ROUND" : "SCORED THIS ROUND", cols.round, y0, { alpha: reveal, track: "0.06em" });
   caps("TOTAL SCORE", cols.total, y0, { alpha: reveal, track: "0.08em" });
   stroke([[64, y0 + 12], [1560, y0 + 12]], { w: 1.2, c: FAINT, a: 0.3, seed: 8, alpha: reveal });
   const num = n > 8 ? 22 : 28;
@@ -298,9 +308,9 @@ function verdict(deal, t) {
 
 function drawBoard(t, teams, names) {
   const a = sstep(0.15, 0.7, t);
-  const mark = drawMascot(96, 78, 36);
-  caps("BLAIR", 96 + mark + 12, 74, { alpha: a, c: "#e9c98a" });
-  text("Scoreboard", 96, 132, { font: "400 56px Didot, Georgia, serif", c: INK, alpha: a });
+  const mark = drawMascot(96, 168, 96);
+  caps("BLAIR", 96 + mark + 18, 140, { alpha: a, c: "#e9c98a" });
+  text("Scoreboard", 96, 214, { font: "400 56px Didot, Georgia, serif", c: INK, alpha: a });
   drawScores(t, null, teams, names);
 }
 
@@ -317,12 +327,14 @@ export function drawBlairV2(t, deal, options = {}) {
   }
   const problem = V2_PROBLEMS.find((item) => item.id === deal) || V2_PROBLEMS[0];
   const reveal = t > 12;
-  drawQuestion(reveal ? Math.min(t, 4) : t, problem);
-  if (!reveal) {
+  if (!reveal && problem.id === "savings") {
+    drawQuestion(t, problem, { x: 80, y: 70, w: 640 });
+    drawSavingsTable(t);
+  } else drawQuestion(reveal ? Math.min(t, 4) : t, problem);
+  if (!reveal && problem.id !== "savings") {
     if (problem.id === "insurance") drawInsuranceArt(t);
-    if (problem.id === "savings") drawSavingsTable(t);
     if (problem.id === "annuity") drawAnnuityArt(t);
-  } else {
+  } else if (reveal) {
     verdict(problem.id, t - 12);
     if (problem.id === "insurance") drawInsuranceArt(Math.min(t, 6));
     if (problem.id === "annuity") drawAnnuityArt(Math.min(t, 6));

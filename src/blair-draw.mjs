@@ -56,7 +56,7 @@ function caps(s, x, y, o = {}) {
 
 function drawTitle(t) {
   const a = sstep(0.2, 1.0, t);
-  const crest = drawMascot(110, 148, 28);
+  const crest = drawMascot(110, 168, 48);
   caps("MONTGOMERY BLAIR HIGH SCHOOL", 118 + crest, 150, { alpha: a, c: "#e9c98a" });
   ["Insurance", "Savings", "Annuity"].forEach((name, i) => {
     const y = 270 + i * 92;
@@ -337,7 +337,7 @@ function drawProblem(t, problem, teams = TEAMS, live = false, names = null) {
 
 function drawBoard(t, teams = TEAMS, live = false, names = null) {
   const a = sstep(0.2, 0.9, t);
-  const crest = drawMascot(96, 116, 32);
+  const crest = drawMascot(96, 140, 48);
   caps("BLAIR", 104 + crest, 120, { alpha: a, c: "#e9c98a" });
   text("Scoreboard", 96, 190, { font: "400 64px Didot, Georgia, serif", c: INK, alpha: a });
   drawRows(t, null, ASKS, true, teams, live, names);

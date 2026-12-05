@@ -6,6 +6,7 @@ import { drawBlair, fitLabel } from "./blair-draw.mjs";
 import { drawMascot, mascotHref, mascotImage } from "./mascot.mjs";
 import { buildRound, FOCUS } from "./span.mjs";
 import { drawPodium, drawRun, WALK_AT, SCORE_AT } from "./lives-draw.mjs";
+import { pillarProfile } from "./pillar.mjs";
 import { successRule } from "./success.mjs";
 import {
   NAME_MAX,
@@ -71,9 +72,13 @@ const modeSplit = document.getElementById("mode-split");
 const teamButtons = [...document.querySelectorAll("[data-teams]")];
 
 function remember(point) {
-  const key = `${point.h.toFixed(3)}:${point.w.toFixed(3)}:${point.f.toFixed(3)}`;
-  if (!readouts.has(key)) readouts.set(key, spotReadout(spec, point));
+  const key = `${classOn ? "p" : "d"}:${point.h.toFixed(3)}:${point.w.toFixed(3)}:${point.f.toFixed(3)}`;
+  if (!readouts.has(key)) readouts.set(key, classOn ? pillarProfile(point) : spotReadout(spec, point));
   return readouts.get(key);
+}
+
+function dollars(n) {
+  return `$${Math.round(n).toLocaleString("en-US")}`;
 }
 
 function shares() {
@@ -115,12 +120,15 @@ function insideTri(p) {
 }
 
 function groundY(x) {
+  if (classOn) return 846;
   return lerp(896, 860, clamp((x - 120) / 1360));
 }
 
 function slotX(i) {
-  if (teams === 1) return 800;
-  return 150 + (1460 - 150) * (i / (teams - 1));
+  if (teams === 1) return classOn ? 520 : 800;
+  const left = classOn ? 200 : 150;
+  const right = classOn ? 1040 : 1460;
+  return left + (right - left) * (i / (teams - 1));
 }
 
 function arm(name, which) {
@@ -169,7 +177,7 @@ function coatAt(i, t) {
     };
   }
   const x = slotX(i);
-  return { x, y: groundY(x), u: 0, st: 1, dir: i % 2 ? -1 : 1, s: 68, ground: null };
+  return { x, y: groundY(x), u: 0, st: 1, dir: i % 2 ? -1 : 1, s: classOn ? 54 : 68, ground: null };
 }
 
 function pct(n) { return `${Math.round(n * 100)}%`; }
@@ -282,7 +290,7 @@ function drawReadout(t) {
     if (classOn) fitLabel(teamLabel(classState, who), 1140, 168, showBlair ? 300 : 420, 56, { c: GOLD, alpha: shown });
     else text(`Team ${who + 1}`, 1140, 168, { font: "400 56px Didot, Georgia, serif", c: GOLD, alpha: shown });
     if (showBlair && carried.length) {
-      drawMascot(1416, 128, 26);
+      drawMascot(1348, 156, 48);
       text("BLAIR", 1560, 132, {
         font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "right", alpha: shown, track: "0.2em",
       });
@@ -292,12 +300,18 @@ function drawReadout(t) {
     }
     const point = spotNow(who, t);
     const readout = remember(scripted ? PLACED : point);
-    const lines = [
-      ["To 68", pct(readout.survival * (scripted ? b.read[0] : 1))],
-      ["Savings rate", pct(readout.savingsRate * (scripted ? b.read[1] : 1))],
-      ["Median", times(readout.median * (scripted ? b.read[2] : 1))],
-      ["Spread", `${times(readout.low * (scripted ? b.read[3] : 1))}–${times(readout.high * (scripted ? b.read[3] : 1))}`],
-    ];
+    const lines = classOn
+      ? [
+        ["To 68", pct(readout.survival)],
+        ["Savings rate", pct(readout.savingsRate)],
+        ["Income", dollars(readout.income)],
+      ]
+      : [
+        ["To 68", pct(readout.survival * b.read[0])],
+        ["Savings rate", pct(readout.savingsRate * b.read[1])],
+        ["Median", times(readout.median * b.read[2])],
+        ["Spread", `${times(readout.low * b.read[3])}–${times(readout.high * b.read[3])}`],
+      ];
     lines.forEach((line, i) => {
       const a = scripted ? b.read[i] : 1;
       if (a < 0.02) return;
@@ -305,7 +319,7 @@ function drawReadout(t) {
       text(line[0], 1140, y, { font: '400 32px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a });
       text(line[1], 1140, y + 50, { font: "400 64px Didot, Georgia, serif", c: INK, alpha: a });
     });
-    const goal = scripted ? b.read[3] : 1;
+    const goal = classOn ? 0 : (scripted ? b.read[3] : 1);
     if (goal > 0.02) {
       const [first, second] = successRule(scripted ? PLACED : point).lines;
       text(first, 1140, 688, { font: "400 32px Didot, Georgia, serif", c: GOLD, alpha: goal });
@@ -619,9 +633,7 @@ function openOneCard(i) {
     goal: successRule(spot).card,
     surv: String(Math.round(readout.survival * 100)),
     save: String(Math.round(readout.savingsRate * 100)),
-    med: readout.median.toFixed(1),
-    lo: readout.low.toFixed(1),
-    hi: readout.high.toFixed(1),
+    income: dollars(readout.income),
   });
   window.open(`scorecard.html?${q}`, "scorecard");
 }
@@ -643,16 +655,15 @@ function printAll() {
         ${line("Goal", escapeHtml(successRule(spot).card))}
         ${line("To 68", read ? readPct(read.survival) : "—")}
         ${line("Savings rate", read ? readPct(read.savingsRate) : "—")}
-        ${line("Median", read ? readTimes(read.median) : "—")}
-        ${line("Spread", read ? `${readTimes(read.low)} – ${readTimes(read.high)}` : "—")}
+        ${line("Income", read ? dollars(read.income) : "—")}
         ${line("Insurance", escapeHtml(raw.insurance || "—"))}
         ${line("Savings, later", escapeHtml(raw.savingsFuture || "—"))}
         ${line("Savings, today", escapeHtml(raw.savingsPresent || "—"))}
         ${line("Annuity", escapeHtml(raw.annuity || "—"))}
         ${line("Guess", classState.guesses[i] ?? "—")}
         ${line("Cleared", run ? `${run.run.reached} of ${run.run.lives.length}` : "—")}
-        ${line(`<img src="${mascotHref()}" alt="" width="22" height="22"> Blair`, scores[i])}
-        ${line("Life$pan+", run ? run.points : "—")}
+        ${line(`<img src="${mascotHref()}" alt="" width="48" height="48"> Blair`, scores[i])}
+        ${line("This round", run && classState.guesses[i] != null ? run.points : "—")}
         ${line("Total", run ? run.total : scores[i])}
       </ul>
     </section>`;
@@ -774,7 +785,7 @@ function beep(count) {
 
 let lastLeft = null;
 function paintTimer(stage) {
-  const shown = stage.kind === "grid" || stage.kind === "problem";
+  const shown = stage.kind === "chart" || stage.kind === "problem";
   const timer = classState.timer;
   const left = timerLeft(timer, Date.now());
   document.body.classList.toggle("timer-on", shown);
@@ -844,7 +855,15 @@ function classForward() {
     saveClass();
     return;
   }
-  if (stage.kind === "place" && !classState.spots[stage.team]) return;
+  if (stage.kind === "place") {
+    const who = classState.beat | 0;
+    if (!classState.spots[who]) return;
+    if (who < classState.teams - 1) {
+      classState.beat = who + 1;
+      saveClass();
+      return;
+    }
+  }
   if (stage.kind === "lives") {
     if (!classState.spots[stage.team] || classState.guesses[stage.team] == null) return;
     if (chapter < 2) {
@@ -868,12 +887,18 @@ function classBack() {
     saveClass();
     return;
   }
+  if (stage.kind === "place" && (classState.beat | 0) > 0) {
+    classState.beat -= 1;
+    saveClass();
+    return;
+  }
   if (stage.kind === "lives" && chapter > 0) {
     chapter -= 1;
     restart(CHAPTERS[chapter]);
     return;
   }
   classState = go(classState, -1);
+  if (stageAt(classState).kind === "place") classState.beat = classState.teams - 1;
   chapter = 0;
   entryEl.dataset.sig = "";
   restart(0);
@@ -888,7 +913,7 @@ function onClassKey(ev) {
   else if (ev.key === " " || ev.key === "ArrowRight") { ev.preventDefault(); classForward(); }
   else if (ev.key === "t" || ev.key === "T") {
     const kind = stageAt(classState).kind;
-    if (kind === "grid" || kind === "problem") { ev.preventDefault(); toggleTimer(); }
+    if (kind === "chart" || kind === "problem") { ev.preventDefault(); toggleTimer(); }
   }
 }
 
@@ -904,100 +929,136 @@ function miniTri(cx, cy, size, spot, alpha) {
   circ(p[0], p[1], 6, { c: GOLD, fill: GOLD, w: 1.4, a: 0.4, seed: 71, alpha });
 }
 
-function drawGrid(t) {
-  const a = sstep(0.1, 0.8, t);
-  text("LIFE$PAN+", 96, 92, {
-    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: "#e9c98a", alpha: a, track: "0.2em",
-  });
-  text("Worksheet", 96, 156, { font: "400 64px Didot, Georgia, serif", c: INK, alpha: a });
+function drawChart(t) {
+  const a = sstep(0.1, 0.7, t);
+  const mark = drawMascot(72, 118, 48);
+  text("Blair", 84 + mark, 112, { font: "400 48px Didot, Georgia, serif", c: INK, alpha: a });
   const n = classState.teams;
-  const top = 214;
-  const bottom = 820;
-  const pitch = Math.min(110, (bottom - top - 40) / n);
-  const px = Math.round(Math.min(52, Math.max(30, pitch * 0.56)));
-  const cols = { name: 96, dot: 500, surv: 640, save: 860, med: 1080, spread: 1270 };
-  const head = (label, x) => text(label, x, top, {
-    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: FAINT, alpha: a, track: "0.16em",
-  });
-  head("TEAM", cols.name);
-  head("DOT", cols.dot - 40);
-  head("TO 68", cols.surv);
-  head("SAVINGS RATE", cols.save);
-  head("MEDIAN", cols.med);
-  head("SPREAD", cols.spread);
-  stroke([[80, top + 16], [1540, top + 16]], { w: 1.4, c: FAINT, a: 0.35, seed: 4, alpha: a * 0.8 });
-  for (let i = 0; i < n; i += 1) {
-    const y = top + 30 + pitch * (i + 0.72);
-    const show = sstep(0.3 + i * 0.06, 0.9 + i * 0.06, t);
+  const labelX = 64;
+  const x0 = 300;
+  const x1 = 1520;
+  const colW = n === 1 ? 0 : (x1 - x0) / (n - 1);
+  const col = (i) => (n === 1 ? (x0 + x1) / 2 : x0 + colW * i);
+  const scores = blairScores(classState.answers);
+  const rows = classState.answers.map((raw, i) => {
     const spot = classState.spots[i];
     const read = spot ? remember(spot) : null;
-    fitLabel(teamLabel(classState, i), cols.name, y, cols.dot - cols.name - 110, px, { c: GOLD, alpha: show });
-    miniTri(cols.dot, y - px * 0.34, Math.min(pitch * 0.74, 78), spot, show);
-    const cell = (value, x, maxW = 200) => fitLabel(value, x, y, maxW, px, { c: read ? INK : FAINT, alpha: show });
-    cell(read ? pct(read.survival) : "—", cols.surv);
-    cell(read ? pct(read.savingsRate) : "—", cols.save);
-    cell(read ? times(read.median) : "—", cols.med);
-    cell(read ? `${times(read.low)}–${times(read.high)}` : "—", cols.spread, 1530 - cols.spread);
-  }
-  const rule = successRule(classState.spots.find(Boolean) || null);
-  text(`Clears: ${rule.label.charAt(0).toLowerCase()}${rule.label.slice(1)}.`, 96, 868, {
-    font: "400 28px Didot, Georgia, serif", c: GOLD, alpha: a * 0.9,
+    const run = spot ? rowFor(i) : null;
+    const answer = numericAnswer(raw);
+    const practice = scores[i] || 0;
+    const point = run && classState.guesses[i] != null ? run.points : null;
+    return [
+      teamLabel(classState, i),
+      read ? pct(read.survival) : "—",
+      read ? pct(read.savingsRate) : "—",
+      read ? dollars(read.income) : "—",
+      run ? String(run.run.reached) : "—",
+      answer.insurance == null ? "—" : dollars(answer.insurance),
+      answer.savingsFuture == null ? "—" : dollars(answer.savingsFuture),
+      answer.savingsPresent == null ? "—" : dollars(answer.savingsPresent),
+      answer.annuity || "—",
+      classState.guesses[i] == null ? "—" : String(classState.guesses[i]),
+      point == null ? "—" : String(point),
+      String(practice + (point || 0)),
+    ];
   });
+  const labels = ["", "To 68", "Savings", "Income", "Cleared", "Insurance", "The pile", "Today", "Annuity", "Guess", "Point", "Total"];
+  const top = 168;
+  const pitch = Math.min(52, (820 - top) / labels.length);
+  labels.forEach((label, r) => {
+    const y = top + r * pitch;
+    text(label, labelX, y, {
+      font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif',
+      c: r === labels.length - 1 ? GOLD : FAINT, alpha: a, track: "0.08em",
+    });
+  });
+  for (let i = 0; i < n; i += 1) {
+    const x = col(i);
+    const show = sstep(0.2 + i * 0.04, 0.7 + i * 0.04, t);
+    rows[i].forEach((value, r) => {
+      const y = top + r * pitch;
+      const head = r === 0;
+      fitLabel(value, x, y, Math.max(80, colW - 16), head ? 26 : 24, {
+        c: head || r === labels.length - 1 ? GOLD : INK,
+        align: "center",
+        alpha: show,
+      });
+    });
+  }
+}
+
+function battleSlots(n) {
+  const cols = n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 5;
+  const rows = Math.ceil(n / cols);
+  const s = n <= 2 ? 96 : n <= 4 ? 84 : n <= 6 ? 72 : 58;
+  const left = 800;
+  const right = 1340;
+  const pitchX = cols === 1 ? 0 : Math.min(230, (right - left) / (cols - 1));
+  const pitchY = Math.round(s * 1.5 + 70);
+  const span = (cols - 1) * pitchX;
+  const originX = left + ((right - left) - span) / 2;
+  const originY = 390 - ((rows - 1) * pitchY) / 2;
+  return { cols, s, pitchX, pitchY, originX, originY };
 }
 
 function drawBattle(t) {
   const n = classState.teams;
-  const cols = 2;
-  const rows = Math.ceil(n / cols);
-  const pitchY = Math.min(150, 620 / rows);
-  const size = n > 8 ? 62 : n > 4 ? 84 : 108;
-  const cycle = (t % 7 + 7) % 7;
+  const lay = battleSlots(n);
+  const cycle = (t % 8 + 8) % 8;
+  const reaching = cycle > 2.4 && cycle < 5.8;
+  const snatched = cycle > 4.4 && cycle < 5.8;
+  const spots = [];
   for (let i = 0; i < n; i += 1) {
-    const col = i % cols;
-    const row = Math.floor(i / cols);
-    const baseX = 980 + col * 250;
-    const baseY = 200 + row * pitchY + size;
-    const bob = Math.sin(t * 1.15 + i * 1.4) * 14;
-    const x = baseX + Math.sin(t * 0.6 + i) * 10;
-    const y = baseY + bob;
-    const mate = col === 0 ? i + 1 : i - 1;
-    const hasMate = mate >= 0 && mate < n && Math.floor(mate / cols) === row;
-    const grabbingUmbrella = hasMate && col === 0 && cycle > 3.4 && cycle < 5.6;
-    const grabbingMoney = hasMate && col === 1 && cycle > 5.4 && cycle < 6.8;
-    const mateX = 980 + (mate % cols) * 250;
-    const mateY = 200 + Math.floor(mate / cols) * pitchY + size;
-    const holdUmbrella = !grabbingUmbrella && !(hasMate && col === 1 && cycle > 4.6 && cycle < 5.6);
-    const holdMoney = !grabbingMoney && !(hasMate && col === 0 && cycle > 6.2);
+    const col = i % lay.cols;
+    const row = Math.floor(i / lay.cols);
+    spots.push({
+      x: lay.originX + col * lay.pitchX,
+      y: lay.originY + row * lay.pitchY,
+      row,
+    });
+  }
+  const role = Array.from({ length: n }, () => null);
+  for (let i = 0; i + 1 < n; i += 2) {
+    if (spots[i].row !== spots[i + 1].row) continue;
+    const purse = Math.floor(i / 2) % 2 === 1;
+    role[i] = { kind: "attack", purse, victim: i + 1 };
+    role[i + 1] = { kind: "hold", purse };
+  }
+  for (let i = 0; i < n; i += 1) {
+    const spot = spots[i];
+    const part = role[i];
+    let umbrella = true;
+    let money = true;
+    let pointAt = null;
+    let dir = 1;
+    if (part?.kind === "attack") {
+      const victim = spots[part.victim];
+      if (reaching) pointAt = [victim.x - 28, victim.y - lay.s * 0.62];
+      if (part.purse) money = snatched;
+      else umbrella = snatched;
+    } else if (part?.kind === "hold") {
+      dir = -1;
+      if (snatched && part.purse) money = false;
+      if (snatched && !part.purse) umbrella = false;
+    }
     fig({
-      x, y, s: size, dir: col === 0 ? 1 : -1,
-      u: t * 0.55 + i * 0.2,
-      st: grabbingUmbrella || grabbingMoney ? 0.35 : 0.15 + 0.1 * Math.sin(t + i),
+      x: spot.x,
+      y: spot.y,
+      s: lay.s,
+      dir,
+      u: t * 0.35 + i * 0.2,
+      st: pointAt ? 0.42 : 0.12,
       seed: 3 + i,
       band: i === 0 ? GOLD : INK,
       fill: FILL,
-      umbrella: holdUmbrella,
-      money: holdMoney,
-      pointAt: grabbingUmbrella || grabbingMoney ? [mateX, mateY - size * 0.9] : null,
-      lean: i === 2 && cycle < 1.2 ? 0.18 : 0,
-      squat: i === 2 && cycle < 1.2 ? 0.06 : 0,
+      umbrella,
+      money,
+      pointAt,
+      lean: pointAt ? 0.14 : 0,
     });
-    if (grabbingUmbrella) {
-      const k = (cycle - 3.4) / 2.2;
-      const ux = x + (mateX - x) * (0.35 + 0.4 * Math.sin(Math.min(1, k) * Math.PI));
-      const uy = y - size * 0.95;
-      stroke([[ux - 18, uy], [ux, uy - 16], [ux + 18, uy]], {
-        w: 1.6, c: INK, seed: 80 + i, a: 0.5, fill: FILL, smooth: true,
-      });
-    }
-    if (grabbingMoney) {
-      const k = (cycle - 5.4) / 1.4;
-      text("$", x + (mateX - x) * k * 0.5, y - size * 0.45, {
-        font: "400 28px Didot, Georgia, serif", c: GOLD, align: "center",
-      });
-    }
     const label = teamLabel(classState, i);
-    fitLabel(label === `Team ${i + 1}` ? `Group ${i + 1}` : label, x, y + 28, 160, 26, {
-      c: GOLD, align: "center", alpha: sstep(0.2 + i * 0.05, 0.8 + i * 0.05, t),
+    fitLabel(label === `Team ${i + 1}` ? `Group ${i + 1}` : label, spot.x, spot.y + 40, Math.max(96, lay.pitchX - 24), 26, {
+      c: GOLD, align: "center", alpha: sstep(0.2 + i * 0.04, 0.8 + i * 0.04, t),
     });
   }
 }
@@ -1019,7 +1080,7 @@ function classFrame(now) {
   ctx.fillRect(0, 0, W, H);
   beamEl.style.opacity = 0;
   dimEl.style.opacity = 0;
-  const paper = ["title", "problem", "scoreboard", "grid"].includes(stage.kind);
+  const paper = ["title", "problem", "scoreboard", "chart"].includes(stage.kind);
   const running = stage.kind === "lives" || stage.kind === "podium";
   document.body.classList.toggle("blair", paper);
   document.body.classList.toggle("lives", running);
@@ -1027,7 +1088,7 @@ function classFrame(now) {
   const names = Array.from({ length: classState.teams }, (_, i) => teamLabel(classState, i));
   const answers = classState.answers.map(numericAnswer);
   if (stage.kind === "setup") drawSetup(t);
-  else if (stage.kind === "grid") drawGrid(t);
+  else if (stage.kind === "chart") drawChart(t);
   else if (stage.kind === "title") drawBlair(t, "title", { v2: true });
   else if (stage.kind === "problem") {
     const base = stage.deal === "annuity" ? 20 : 13;
@@ -1036,6 +1097,8 @@ function classFrame(now) {
   } else if (stage.kind === "scoreboard") {
     drawBlair(t, "scoreboard", { teams: answers, live: true, names, v2: true });
   } else if (stage.kind === "place") {
+    const who = Math.min(teams - 1, classState.beat | 0);
+    active = who;
     for (let i = 0; i < teams; i += 1) {
       if (classState.spots[i]) homeSpots[i] = classState.spots[i];
     }
@@ -1044,9 +1107,9 @@ function classFrame(now) {
     drawGround(t);
     drawTriangle(t);
     drawTeams(t);
-    if (classState.spots[stage.team]) drawReadout(t);
+    if (classState.spots[who]) drawReadout(t);
     else {
-      fitLabel(names[stage.team], 1140, 120, 400, 48, { c: GOLD });
+      fitLabel(names[who], 1140, 120, 400, 48, { c: GOLD });
       text("Click the triangle", 1140, 168, { font: "400 32px Didot, Georgia, serif", c: DIM });
     }
   } else if (stage.kind === "lives") {
@@ -1081,8 +1144,8 @@ function startClass(params) {
     classState.stage = params.get("beat") === "board"
       ? list().length - 1
       : indexOfLives(classState.teams, team, classState.order);
-  } else if (params.get("view") === "grid") {
-    classState.stage = indexOfKind(classState.teams, "grid", classState.order);
+  } else if (params.get("view") === "grid" || params.get("view") === "chart") {
+    classState.stage = indexOfKind(classState.teams, "chart", classState.order);
   } else if (params.get("stage") != null) {
     classState.stage = Math.max(0, Math.min(list().length - 1, +params.get("stage") || 0));
   }
@@ -1178,12 +1241,12 @@ function startClass(params) {
   cv.addEventListener("pointerdown", (ev) => {
     const stage = stageAt(classState);
     if (stage.kind !== "place") return;
+    const who = classState.beat | 0;
+    if (classState.spots[who]) return;
     const p = stagePoint(ev);
     if (!insideTri(p)) return;
-    classState.spots[stage.team] = bary(p);
-    homeSpots[stage.team] = classState.spots[stage.team];
-    dragging = true;
-    cv.setPointerCapture(ev.pointerId);
+    classState.spots[who] = bary(p);
+    homeSpots[who] = classState.spots[who];
     saveClass();
   });
   cv.addEventListener("pointermove", (ev) => {

@@ -4,7 +4,7 @@ import { GOLD_BOX, WHITE_BOX, groupBackdrop, packSlots } from "./arrival.mjs";
 import { FOCUS } from "./span.mjs";
 import {
   DIM, FAINT, FILL, GOLD, INK,
-  clamp, ctx, ease, eout, fig, pose, sstep, stroke, text, walkPath, circ,
+  clamp, ctx, drawBag, ease, eout, fig, pose, sstep, stroke, text, walkPath, circ,
 } from "./noir.mjs";
 
 function smoothPts(pts, n = 8) {
@@ -87,6 +87,28 @@ function mini(p) {
 }
 
 
+function drawProp(kind, x, y, alpha) {
+  if (kind === "flower") {
+    stroke([[x, y], [x, y - 28]], { w: 1.4, c: "#6f8f72", seed: 3, a: 0.3, alpha });
+    for (let i = 0; i < 5; i += 1) {
+      const th = -Math.PI / 2 + (i / 5) * Math.PI * 2;
+      circ(x + Math.cos(th) * 8, y - 28 + Math.sin(th) * 8, 4, { c: INK, fill: "#d7c6b0", w: 1, seed: 4 + i, a: 0.2, alpha });
+    }
+    circ(x, y - 28, 3, { c: GOLD, fill: GOLD, w: 1, seed: 9, a: 0.2, alpha });
+  } else if (kind === "bag") {
+    drawBag(x, y - 6, 28, { alpha, seed: 11 });
+  } else if (kind === "pebble") {
+    stroke([[x - 7, y], [x - 2, y - 4], [x + 6, y - 1], [x + 2, y + 3], [x - 7, y]], {
+      close: true, w: 1.3, c: FAINT, seed: 12, a: 0.4, alpha, fill: "rgba(93,90,84,.35)",
+    });
+  } else if (kind === "medal") {
+    stroke([[x - 6, y - 22], [x - 2, y - 8], [x + 2, y - 8], [x + 6, y - 22]], {
+      close: true, w: 1.2, c: GOLD, seed: 13, a: 0.3, alpha, fill: "rgba(212,171,82,.45)",
+    });
+    circ(x, y - 2, 8, { c: GOLD, fill: "#1a1814", w: 1.6, seed: 14, a: 0.3, alpha });
+  }
+}
+
 function drawEstimate(t, row, alpha) {
   const a = alpha * eout(sstep(0.3, 1.1, t));
   if (a < 0.02) return;
@@ -94,8 +116,8 @@ function drawEstimate(t, row, alpha) {
   stroke([...verts, verts[0]], { w: 2.6, c: INK, a: 0.7, seed: 8, alpha: a, f: eout(sstep(0.4, 1.4, t)) });
   const names = [
     [verts[0], "Health", 0, -28],
-    [verts[1], "Profession", 0, 52],
-    [verts[2], "Annuity", -14, 36],
+    [verts[1], row.rule?.pillar ? "Prestige" : "Profession", 0, 52],
+    [verts[2], row.rule?.pillar ? "Frugality" : "Annuity", -14, 36],
   ];
   names.forEach(([p, name, dx, dy], i) => {
     text(name, p[0] + dx, p[1] + dy, {
@@ -107,12 +129,18 @@ function drawEstimate(t, row, alpha) {
   const dot = mini([h * HX[0] + w * WX[0] + f * FX[0], h * HX[1] + w * WX[1] + f * FX[1]]);
   circ(dot[0], dot[1], 12, { c: GOLD, fill: GOLD, w: 1.6, a: 0.4, seed: 14, alpha: a });
   const read = row.readout;
-  const lines = [
-    ["To 68", pct(read.survival)],
-    ["Savings rate", pct(read.savingsRate)],
-    ["Median", times(read.median)],
-    ["Spread", `${times(read.low)}–${times(read.high)}`],
-  ];
+  const lines = row.rule?.pillar
+    ? [
+      ["To 68", pct(read.survival)],
+      ["Savings rate", pct(read.savingsRate)],
+      ["Income", `$${Math.round(read.income).toLocaleString("en-US")}`],
+    ]
+    : [
+      ["To 68", pct(read.survival)],
+      ["Savings rate", pct(read.savingsRate)],
+      ["Median", times(read.median)],
+      ["Spread", `${times(read.low)}–${times(read.high)}`],
+    ];
   lines.forEach((line, i) => {
     const y = 250 + i * 128;
     text(line[0], 1080, y, {
@@ -189,11 +217,14 @@ export function drawRun(t, row) {
   const est = 1 - sstep(4.4, 5.6, t);
   if (est > 0.02 && row.readout) drawEstimate(t, row, est);
 
-  const goldPack = packSlots(lives.filter((life) => !life.dead && life.clear).length, GOLD_BOX, 54);
-  const whitePack = packSlots(lives.filter((life) => !life.dead && !life.clear).length, WHITE_BOX, 36);
+  const pillar = row.rule?.pillar || null;
+  const yay = (life) => (pillar === "health" ? !life.dead : life.clear);
+  const goldPack = packSlots(lives.filter((life) => !life.dead && yay(life)).length, GOLD_BOX, 54);
+  const whitePack = packSlots(lives.filter((life) => !life.dead && !yay(life)).length, WHITE_BOX, 36);
   let lead = null;
   let leadFrac = 0;
   let clear = 0;
+  let goldCount = 0;
   let whiteCount = 0;
   let fallen = 0;
   const walking = [];
@@ -225,27 +256,34 @@ export function drawRun(t, row) {
         lean: stumble ? Math.sin(t * 14 + i) * 0.12 : 0.04,
         flail: stumble,
         age: life.age,
+        prop: !pillar ? null : pillar === "health" ? "flower" : pillar === "frugality" ? (life.clear ? "bag" : "pebble") : (life.clear ? "medal" : null),
+        showProp: sunk > 0.72,
         tick: sunk > 0.45,
         pathX: spot.px,
         pathY: spot.py,
       });
       if (sunk > 0.55) fallen += 1;
+      if (life.clear && sunk > 0.55) clear += 1;
       return;
     }
     if (!life.dead && since >= DUR) {
-      const slot = life.clear ? goldPack.slots[clear] : whitePack.slots[whiteCount];
+      const prize = yay(life);
+      const slot = prize ? goldPack.slots[goldCount] : whitePack.slots[whiteCount];
       if (life.clear) clear += 1;
+      if (prize) goldCount += 1;
       else whiteCount += 1;
       const from = bandAt(0.995, lane);
       const settle = ease(clamp((since - DUR) / 0.7));
       const pop = settle > 0.05 && settle < 0.95 ? 1 + 0.1 * Math.sin(settle * Math.PI) : 1;
+      const jump = pillar === "health" && prize ? Math.abs(Math.sin(t * 7 + i)) * 16 : 0;
       standing.push({
         x: from.x + (slot.x - from.x) * settle,
-        y: from.y + (slot.y - from.y) * settle,
-        s: slot.s * (life.clear ? pop : 1),
+        y: from.y + (slot.y - from.y) * settle - jump,
+        s: slot.s * (prize ? pop : 1),
         seed: 20 + i,
-        gold: life.clear,
+        gold: prize,
         alpha: appear,
+        prop: pillar === "frugality" ? (life.clear ? "bag" : "pebble") : pillar === "prestige" && life.clear ? "medal" : null,
       });
       return;
     }
@@ -257,6 +295,7 @@ export function drawRun(t, row) {
     walking.push({
       x: spot.x, y: spot.y, s: 64, seed: 20 + i,
       u: frac * 9, st: 0.12, alpha: appear, rot: 0,
+      bills: pillar === "prestige",
     });
   });
 
@@ -329,6 +368,19 @@ export function drawRun(t, row) {
       x: coat.x, y: coat.y, s: coat.s, dir: 1, u: 0, st: 1, seed: coat.seed,
       alpha: coat.alpha * (coat.gold ? 1 : 0.6), c: coat.gold ? GOLD : INK, band: coat.gold ? GOLD : INK, fill: FILL,
     });
+    if (coat.prop) drawProp(coat.prop, coat.x + 18, coat.y - coat.s * 0.15, coat.alpha);
+  });
+  walking.forEach((coat) => {
+    if (!coat.bills) return;
+    for (let k = 1; k <= 3; k += 1) {
+      text("$", coat.x - 18 * k, coat.y - 20 - (k % 2) * 10, {
+        font: "400 16px Didot, Georgia, serif", c: GOLD, align: "center", alpha: coat.alpha * 0.85,
+      });
+    }
+  });
+  deadMarks.forEach((mark) => {
+    if (!mark.prop || !mark.showProp) return;
+    drawProp(mark.prop, mark.pathX, mark.pathY + 8, mark.alpha);
   });
   ctx.restore();
 
@@ -346,26 +398,31 @@ export function drawRun(t, row) {
 
   const sum = eout(sstep(SCORE_AT, SCORE_AT + 1.4, t));
   if (sum < 0.02) return;
-  const points = closeness(row.guess, row.run.reached);
-  const shown = Math.round(points * sum);
+  const points = row.rule?.pillar ? (row.points || 0) : closeness(row.guess, row.run.reached);
+  const shown = row.rule?.pillar ? points : Math.round(points * sum);
   const total = row.blair + shown;
-  text(`${row.run.reached} of ${n}`, 72, 610, {
+  text(`${row.run.reached} of ${n}`, 72, 590, {
     font: "400 44px Didot, Georgia, serif", c: GOLD, alpha: sum,
   });
-  text(String(shown), 72, 678, { font: "400 56px Didot, Georgia, serif", c: INK, alpha: sum });
-  text("closeness", 72, 706, {
-    font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif',
-    c: DIM, alpha: sum, track: "0.14em",
+  text(String(shown), 72, 652, { font: "400 48px Didot, Georgia, serif", c: INK, alpha: sum });
+  text(row.rule?.pillar ? "scored this round" : "closeness", 72, 678, {
+    font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif',
+    c: DIM, alpha: sum, track: "0.12em",
   });
-  const crest = drawMascot(72, 752, 28);
-  text(`Blair ${row.blair} + ${shown} = ${total}`, 80 + crest, 758, {
-    font: "400 26px Didot, Georgia, serif", c: GOLD, alpha: sum,
+  text(String(total), 72, 730, { font: "400 48px Didot, Georgia, serif", c: GOLD, alpha: sum });
+  text("total score", 72, 756, {
+    font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif',
+    c: DIM, alpha: sum, track: "0.12em",
+  });
+  const crest = drawMascot(72, 820, 48);
+  text(`Blair ${row.blair}`, 84 + crest, 812, {
+    font: "400 28px Didot, Georgia, serif", c: GOLD, alpha: sum,
   });
 }
 
 export function drawPodium(t, rows) {
   const a = sstep(0.2, 0.9, t);
-  const crest = drawMascot(96, 102, 44);
+  const crest = drawMascot(80, 128, 72);
   text("Blair  +  Life$pan+", 108 + crest, 110, { font: "400 48px Didot, Georgia, serif", c: INK, alpha: a });
   const ranked = rows.map((row, i) => ({ ...row, i })).sort((p, q) => q.total - p.total || p.team - q.team);
   const steps = [
