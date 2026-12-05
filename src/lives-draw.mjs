@@ -169,7 +169,7 @@ export function drawRun(t, row) {
   const typed = ease(sstep(1.2, 4.2, t));
   const askA = guessA * (1 - sstep(4.4, 5.3, t));
   text(`Team ${row.team}`, 72, 78, { font: "400 52px Didot, Georgia, serif", c: GOLD, alpha: guessA });
-  text("100 lives", 72, 114, {
+  text(`${n} lives`, 72, 114, {
     font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif',
     c: DIM, alpha: guessA, track: "0.16em",
   });

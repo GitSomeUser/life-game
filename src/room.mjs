@@ -6,6 +6,11 @@ import { drawBlair } from "./blair-draw.mjs";
 import { buildRound, FOCUS } from "./span.mjs";
 import { drawPodium, drawRun, WALK_AT, SCORE_AT } from "./lives-draw.mjs";
 import {
+  KEY_LABELS, PROBLEM_KEYS,
+  blankClass, blairScores, clearState, go, indexOfLives,
+  loadState, numericAnswer, resize, runForTeam, saveState, stageAt, stages, withGuess,
+} from "./class.mjs";
+import {
   W, H, INK, DIM, GOLD, BG, FILL, MONEYC,
   useContext, setClock, ambient, grain,
   stroke, circ, text, fig, walkPath, pose,
@@ -39,6 +44,8 @@ let carried = [];
 let livesOn = false;
 let livesBeat = "run";
 let round = null;
+let classOn = false;
+let classState = null;
 
 const homeSpots = [
   { h: 0.34, w: 0.33, f: 0.33 },
@@ -237,6 +244,7 @@ function drawTriangle(t) {
   text("Annuity", FX[0] - 48, FX[1] + 44, { font: "400 44px Didot, Georgia, serif", c: INK, align: "right", alpha: label });
   text("Saver", FX[0] - 48, FX[1] + 80, { font: '400 32px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "right", alpha: label });
   for (let i = 0; i < teams; i += 1) {
+    if (classOn && !classState.spots[i]) continue;
     const p = xy(spotNow(i, t));
     const on = i === (scripted ? Math.max(beat(t).who, 0) : active) && (scripted ? beat(t).who === i : true);
     const show = sstep(0.6 + i * 0.05, 1.3 + i * 0.05, t);
@@ -314,7 +322,7 @@ function drawTeams(t) {
   const b = beat(t);
   for (let i = 0; i < teams; i += 1) {
     const coat = coatAt(i, t);
-    const called = scripted && b.who === i;
+    const called = scripted ? b.who === i : classOn && i === active;
     const name = POSES[i];
     const show = sstep(0.3 + i * 0.08, 1.1 + i * 0.08, t);
     const aiming = scripted && i === 2 && t > 11.2 && t < 26;
@@ -459,48 +467,406 @@ function frame(now) {
 
 const CHAPTERS = [0, WALK_AT, SCORE_AT];
 let chapter = 0;
-window.addEventListener("keydown", (ev) => {
-  if (!livesOn || livesBeat === "board") return;
-  if (ev.key !== " " && ev.key !== "ArrowRight") return;
-  chapter = Math.min(CHAPTERS.length - 1, chapter + 1);
-  started = performance.now() - CHAPTERS[chapter] * 1000;
-});
-
-cv.addEventListener("pointerdown", (ev) => {
-  if (blairOn || livesOn) return;
-  const p = stagePoint(ev);
-  if (insideTri(p)) {
-    scripted = false;
-    dragging = true;
-    homeSpots[active] = bary(p);
-    cv.setPointerCapture(ev.pointerId);
-  }
-});
-cv.addEventListener("pointermove", (ev) => {
-  if (!dragging) return;
-  homeSpots[active] = bary(stagePoint(ev));
-});
-cv.addEventListener("pointerup", () => { dragging = false; });
+const demo = isDemoSearch(location.search);
 
 document.getElementById("key").addEventListener("click", () => {
   document.body.classList.toggle("tools");
 });
 teamButtons.forEach((btn) => btn.addEventListener("click", () => {
+  if (classOn) {
+    classState = resize(classState, btn.dataset.teams);
+    teams = classState.teams;
+    const entry = document.getElementById("class-entry");
+    if (entry) entry.dataset.deal = "";
+    saveClass();
+    markTeams();
+    return;
+  }
   teams = +btn.dataset.teams;
   if (active >= teams) active = teams - 1;
-  btn.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === btn));
+  markTeams();
 }));
-modeEach.addEventListener("change", () => { if (modeEach.checked) mode = "each"; });
-modeSplit.addEventListener("change", () => { if (modeSplit.checked) mode = "split"; });
+modeEach.addEventListener("change", () => {
+  if (modeEach.checked) mode = "each";
+  if (classOn) { classState.mode = "each"; saveClass(); }
+});
+modeSplit.addEventListener("change", () => {
+  if (modeSplit.checked) mode = "split";
+  if (classOn) { classState.mode = "split"; saveClass(); }
+});
 livesInput.addEventListener("input", () => {
   const n = parseInt(livesInput.value, 10);
-  if (n > 0) lives = n;
+  if (!(n > 0)) return;
+  lives = n;
+  if (classOn) { classState.lives = n; saveClass(); }
 });
 document.getElementById("open-card").addEventListener("click", () => {
+  if (classOn) {
+    openOneCard(stageAt(classState).team ?? active);
+    return;
+  }
   cardOpen = true;
   window.open(scoreUrl(active, (performance.now() - started) / 1000), "scorecard");
 });
+document.getElementById("print-cards").addEventListener("click", () => { if (classOn) printAll(); });
+document.getElementById("reset-class").addEventListener("click", () => {
+  if (!classOn) return;
+  if (!window.confirm("Reset this class? Answers, dots, and guesses will be cleared.")) return;
+  clearState(localStorage);
+  location.href = "room.html";
+});
 
-remember(PLACED);
-applyHash();
-requestAnimationFrame(frame);
+function markTeams() {
+  teamButtons.forEach((b) => b.classList.toggle("on", +b.dataset.teams === teams));
+}
+
+function isDemoSearch(search) {
+  return new URLSearchParams(search).get("demo") === "1";
+}
+
+function saveClass() {
+  try { saveState(localStorage, classState); } catch { /* storage off */ }
+}
+
+function restart(at = 0) {
+  started = performance.now() - at * 1000;
+}
+
+function sizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const k = Math.min(innerWidth / W, innerHeight / H);
+  const stage = document.getElementById("stage");
+  stage.style.transform = `translate(${(innerWidth - W * k) / 2}px, ${(innerHeight - H * k) / 2}px) scale(${k})`;
+  const bw = Math.round(W * k * dpr);
+  const bh = Math.round(H * k * dpr);
+  if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+  ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+}
+
+const runCache = new Map();
+function rowFor(i) {
+  const spot = classState.spots[i];
+  if (!spot) return null;
+  const count = shares()[i];
+  const key = `${i}:${count}:${spot.h.toFixed(4)}:${spot.w.toFixed(4)}:${spot.f.toFixed(4)}`;
+  let row = runCache.get(key);
+  if (!row) {
+    row = runForTeam(spec, { point: spot, lives: count, guess: 0, index: i, blair: 0 });
+    runCache.set(key, row);
+  }
+  return withGuess(row, classState.guesses[i], blairScores(classState.answers)[i]);
+}
+
+function openOneCard(i) {
+  const spot = classState.spots[i];
+  if (!spot) return;
+  const readout = remember(spot);
+  const q = new URLSearchParams({
+    team: String(i + 1),
+    surv: String(Math.round(readout.survival * 100)),
+    save: String(Math.round(readout.savingsRate * 100)),
+    med: readout.median.toFixed(1),
+    lo: readout.low.toFixed(1),
+    hi: readout.high.toFixed(1),
+  });
+  window.open(`scorecard.html?${q}`, "scorecard");
+}
+
+function printAll() {
+  const scores = blairScores(classState.answers);
+  const blocks = classState.answers.map((raw, i) => {
+    const spot = classState.spots[i];
+    const read = spot ? remember(spot) : null;
+    const run = spot ? rowFor(i) : null;
+    const line = (name, value) => `<li><span>${name}</span><b>${value}</b></li>`;
+    const readPct = (n) => `${Math.round(n * 100)}%`;
+    const readTimes = (n) => `${n.toFixed(1)}×`;
+    return `<section>
+      <p>Scorecard</p>
+      <h1>Life$pan+</h1>
+      <h2>Team ${i + 1}</h2>
+      <ul>
+        ${line("To 68", read ? readPct(read.survival) : "—")}
+        ${line("Savings rate", read ? readPct(read.savingsRate) : "—")}
+        ${line("Median", read ? readTimes(read.median) : "—")}
+        ${line("Spread", read ? `${readTimes(read.low)} – ${readTimes(read.high)}` : "—")}
+        ${line("Insurance", raw.insurance || "—")}
+        ${line("Savings, later", raw.savingsFuture || "—")}
+        ${line("Savings, today", raw.savingsPresent || "—")}
+        ${line("Annuity", raw.annuity || "—")}
+        ${line("Formula", ["insurance", "savingsFuture", "savingsPresent", "annuity"].map((key) => (raw[`${key}Yes`] ? "Y" : "N")).join(" "))}
+        ${line("Guess", classState.guesses[i] ?? "—")}
+        ${line("Cleared", run ? `${run.run.reached} of ${run.run.lives.length}` : "—")}
+        ${line("Blair", scores[i])}
+        ${line("Life$pan+", run ? run.points : "—")}
+        ${line("Total", run ? run.total : scores[i])}
+      </ul>
+    </section>`;
+  }).join("");
+  const page = window.open("", "cards");
+  if (!page) return;
+  page.document.write(`<!DOCTYPE html><html><head><title>Scorecards</title><style>
+    body { font-family: "Avenir Next", Helvetica, sans-serif; color:#111; margin:0; }
+    section { break-after: page; padding: 48px 56px; }
+    h1, h2, b { font-family: Didot, Georgia, serif; font-weight: 400; }
+    h1 { font-size: 48px; margin: 8px 0; }
+    h2 { font-size: 32px; margin: 0 0 16px; }
+    ul { list-style: none; padding: 0; }
+    li { display: flex; justify-content: space-between; border-top: 1px solid #bbb; padding: 10px 0; font-size: 18px; }
+    b { font-size: 22px; }
+  </style></head><body>${blocks}</body></html>`);
+  page.document.close();
+  page.focus();
+  page.print();
+}
+
+const entryEl = document.getElementById("class-entry");
+const guessEl = document.getElementById("guess-entry");
+const guessInput = document.getElementById("guess");
+
+function paintEntry(stage) {
+  const open = stage.kind === "problem" && classState.beat === 0;
+  entryEl.classList.toggle("open", open);
+  if (!open) return;
+  if (entryEl.dataset.deal === stage.deal && entryEl.dataset.n === String(classState.teams)) return;
+  entryEl.dataset.deal = stage.deal;
+  entryEl.dataset.n = String(classState.teams);
+  const keys = PROBLEM_KEYS[stage.deal];
+  const lines = classState.answers.map((row, i) => {
+    const fields = keys.map((key) => {
+      const yes = !!row[`${key}Yes`];
+      const value = String(row[key] ?? "").replace(/"/g, "&quot;");
+      return `<label>${KEY_LABELS[key]} <input data-team="${i}" data-key="${key}" value="${value}" inputmode="decimal" aria-label="Team ${i + 1} ${KEY_LABELS[key]}"></label>` +
+        `<button type="button" class="yn${yes ? "" : " off"}" data-team="${i}" data-yes="${key}">${yes ? "Y" : "N"}</button>`;
+    }).join("");
+    return `<div class="line"><span class="team">${i + 1}</span>${fields}</div>`;
+  }).join("");
+  entryEl.innerHTML = `<p>Type each answer. Y or N is the formula.</p>${lines}`;
+}
+
+function paintGuess(stage) {
+  const wait = stage.kind === "lives" && classState.spots[stage.team] && classState.guesses[stage.team] == null;
+  guessEl.classList.toggle("open", !!wait);
+  if (!wait) guessEl.dataset.armed = "";
+  else if (!guessEl.dataset.armed) {
+    guessEl.dataset.armed = "1";
+    guessInput.focus();
+  }
+}
+
+function classForward() {
+  const stage = stageAt(classState);
+  if (stage.kind === "problem" && classState.beat === 0) {
+    classState.beat = 1;
+    restart(0);
+    saveClass();
+    return;
+  }
+  if (stage.kind === "place" && !classState.spots[stage.team]) return;
+  if (stage.kind === "lives") {
+    if (!classState.spots[stage.team] || classState.guesses[stage.team] == null) return;
+    if (chapter < 2) {
+      chapter += 1;
+      restart(CHAPTERS[chapter]);
+      return;
+    }
+  }
+  classState = go(classState, 1);
+  chapter = 0;
+  entryEl.dataset.deal = "";
+  restart(0);
+  saveClass();
+}
+
+function classBack() {
+  const stage = stageAt(classState);
+  if (stage.kind === "problem" && classState.beat > 0) {
+    classState.beat = 0;
+    entryEl.dataset.deal = "";
+    restart(0);
+    saveClass();
+    return;
+  }
+  if (stage.kind === "lives" && chapter > 0) {
+    chapter -= 1;
+    restart(CHAPTERS[chapter]);
+    return;
+  }
+  classState = go(classState, -1);
+  chapter = 0;
+  entryEl.dataset.deal = "";
+  restart(0);
+  saveClass();
+}
+
+function onClassKey(ev) {
+  const tag = ev.target && ev.target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA") return;
+  if (ev.key === "ArrowLeft") { ev.preventDefault(); classBack(); }
+  else if (ev.key === " " || ev.key === "ArrowRight") { ev.preventDefault(); classForward(); }
+}
+
+function classFrame(now) {
+  const t = (now - started) / 1000;
+  teams = classState.teams;
+  mode = classState.mode;
+  lives = classState.lives;
+  scripted = false;
+  const stage = stageAt(classState);
+  setClock(t, 1 / 60);
+  sizeCanvas();
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, W, H);
+  beamEl.style.opacity = 0;
+  dimEl.style.opacity = 0;
+  const paper = stage.kind === "title" || stage.kind === "problem" || stage.kind === "scoreboard";
+  const running = stage.kind === "lives" || stage.kind === "podium";
+  document.body.classList.toggle("blair", paper);
+  document.body.classList.toggle("lives", running);
+  active = stage.team ?? 0;
+  if (stage.kind === "title") drawBlair(t, "title");
+  else if (stage.kind === "problem") {
+    const base = stage.deal === "annuity" ? 20 : 13;
+    const shown = classState.beat === 0 ? Math.min(t, 8) : t + base;
+    drawBlair(shown, stage.deal, { teams: classState.answers.map(numericAnswer), live: true });
+  } else if (stage.kind === "scoreboard") {
+    drawBlair(t, "scoreboard", { teams: classState.answers.map(numericAnswer), live: true });
+  } else if (stage.kind === "place") {
+    for (let i = 0; i < teams; i += 1) {
+      if (classState.spots[i]) homeSpots[i] = classState.spots[i];
+    }
+    carried = blairScores(classState.answers);
+    showBlair = true;
+    drawGround(t);
+    drawTriangle(t);
+    drawTeams(t);
+    if (classState.spots[stage.team]) drawReadout(t);
+    else {
+      text(`Team ${stage.team + 1}`, 1140, 120, { font: "400 48px Didot, Georgia, serif", c: GOLD });
+      text("Click the triangle", 1140, 168, { font: "400 32px Didot, Georgia, serif", c: DIM });
+    }
+  } else if (stage.kind === "lives") {
+    const row = rowFor(stage.team);
+    if (!row) text(`Place Team ${stage.team + 1} first`, 120, 180, { font: "400 48px Didot, Georgia, serif", c: GOLD });
+    else drawRun(classState.guesses[stage.team] == null ? Math.min(t, 1) : t, row);
+  } else drawPodium(t, Array.from({ length: classState.teams }, (_, i) => {
+    const row = rowFor(i);
+    return row || { team: i + 1, total: blairScores(classState.answers)[i] || 0 };
+  }));
+  ambient();
+  grain();
+  paintEntry(stage);
+  paintGuess(stage);
+  requestAnimationFrame(classFrame);
+}
+
+function startClass(params) {
+  classOn = true;
+  document.body.classList.add("classmode");
+  classState = loadState(localStorage) || blankClass(params.get("teams") || 6);
+  if (params.get("teams")) classState = resize(classState, params.get("teams"));
+  if (params.get("lives")) classState.lives = Math.max(1, +params.get("lives") || 100);
+  if (params.get("mode") === "split") classState.mode = "split";
+  if (params.get("view") === "lives") {
+    const team = Math.min(classState.teams - 1, Math.max(0, (+params.get("team") || 1) - 1));
+    classState.stage = params.get("beat") === "board"
+      ? stages(classState.teams).length - 1
+      : indexOfLives(classState.teams, team);
+  } else if (params.get("stage") != null) {
+    classState.stage = Math.max(0, Math.min(stages(classState.teams).length - 1, +params.get("stage") || 0));
+  }
+  if (params.get("beat") != null && params.get("view") !== "lives") classState.beat = +params.get("beat") || 0;
+  teams = classState.teams;
+  mode = classState.mode;
+  lives = classState.lives;
+  livesInput.value = String(lives);
+  modeEach.checked = mode === "each";
+  modeSplit.checked = mode === "split";
+  markTeams();
+  const still = params.get("still");
+  restart(still != null ? (+still || 0) : 0);
+  window.addEventListener("keydown", onClassKey);
+  entryEl.addEventListener("input", (ev) => {
+    const el = ev.target;
+    if (!el.dataset || el.dataset.key == null) return;
+    classState.answers[+el.dataset.team][el.dataset.key] = el.value;
+    saveClass();
+  });
+  entryEl.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("button.yn");
+    if (!btn) return;
+    const row = classState.answers[+btn.dataset.team];
+    const flag = `${btn.dataset.yes}Yes`;
+    row[flag] = !row[flag];
+    btn.textContent = row[flag] ? "Y" : "N";
+    btn.classList.toggle("off", !row[flag]);
+    saveClass();
+  });
+  guessInput.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter") return;
+    ev.preventDefault();
+    const stage = stageAt(classState);
+    if (stage.kind !== "lives") return;
+    const n = Number(guessInput.value);
+    if (!Number.isFinite(n)) return;
+    classState.guesses[stage.team] = Math.max(0, Math.round(n));
+    guessInput.value = "";
+    guessInput.blur();
+    chapter = 0;
+    restart(0);
+    saveClass();
+  });
+  cv.addEventListener("pointerdown", (ev) => {
+    const stage = stageAt(classState);
+    if (stage.kind !== "place") return;
+    const p = stagePoint(ev);
+    if (!insideTri(p)) return;
+    classState.spots[stage.team] = bary(p);
+    homeSpots[stage.team] = classState.spots[stage.team];
+    dragging = true;
+    cv.setPointerCapture(ev.pointerId);
+    saveClass();
+  });
+  cv.addEventListener("pointermove", (ev) => {
+    if (!dragging) return;
+    const stage = stageAt(classState);
+    if (stage.kind !== "place") return;
+    classState.spots[stage.team] = bary(stagePoint(ev));
+    homeSpots[stage.team] = classState.spots[stage.team];
+  });
+  cv.addEventListener("pointerup", () => {
+    if (dragging) saveClass();
+    dragging = false;
+  });
+  saveClass();
+  requestAnimationFrame(classFrame);
+}
+
+if (demo) {
+  window.addEventListener("keydown", (ev) => {
+    if (!livesOn || livesBeat === "board") return;
+    if (ev.key !== " " && ev.key !== "ArrowRight") return;
+    chapter = Math.min(CHAPTERS.length - 1, chapter + 1);
+    started = performance.now() - CHAPTERS[chapter] * 1000;
+  });
+  cv.addEventListener("pointerdown", (ev) => {
+    if (blairOn || livesOn) return;
+    const p = stagePoint(ev);
+    if (insideTri(p)) {
+      scripted = false;
+      dragging = true;
+      homeSpots[active] = bary(p);
+      cv.setPointerCapture(ev.pointerId);
+    }
+  });
+  cv.addEventListener("pointermove", (ev) => {
+    if (!dragging) return;
+    homeSpots[active] = bary(stagePoint(ev));
+  });
+  cv.addEventListener("pointerup", () => { dragging = false; });
+  remember(PLACED);
+  applyHash();
+  requestAnimationFrame(frame);
+} else {
+  startClass(new URLSearchParams(location.search));
+}

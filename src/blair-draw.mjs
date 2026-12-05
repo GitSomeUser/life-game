@@ -142,7 +142,8 @@ function drawQuestion(t, problem) {
   });
 }
 
-function drawRows(t, problem, asks, full) {
+function drawRows(t, problem, asks, full, teams = TEAMS, live = false) {
+  const count = teams.length;
   const head = full ? sstep(0.2, 0.8, t) : sstep(1.1, 1.9, t);
   const cols = [full ? 72 : 96];
   const gap = full ? 250 : (asks.length > 2 ? 300 : 300);
@@ -150,25 +151,32 @@ function drawRows(t, problem, asks, full) {
   asks.forEach((_, i) => cols.push(first + i * gap));
   const formulaX = full ? 1260 : first + asks.length * gap + 80;
   const scoreX = full ? 1564 : 1520;
-  const y0 = full ? 250 : ROW_Y;
-  const pitch = full ? 72 : ROW_PITCH;
-  const num = full ? 32 : 28;
+  let y0 = full ? 250 : ROW_Y;
+  let pitch = full ? 72 : ROW_PITCH;
+  let num = full ? 32 : 28;
+  if (count > 6) {
+    pitch = full ? 52 : 28;
+    y0 = full ? 210 : Math.max(520, 860 - count * pitch);
+    num = 28;
+  }
   caps("TEAM", cols[0], y0, { alpha: head, c: FAINT });
   asks.forEach((ask, i) => caps(ask.label.toUpperCase(), cols[i + 1], y0, { alpha: head, c: FAINT }));
   caps("FORMULA", formulaX, y0, { alpha: head, c: FAINT });
   caps("SCORE", scoreX, y0, { alpha: head, align: "right", c: FAINT });
   stroke([[80, y0 + 16], [1540, y0 + 16]], { w: 1.4, c: FAINT, a: 0.35, seed: 4, alpha: head * 0.8 });
-  TEAMS.forEach((team, i) => {
+  teams.forEach((team, i) => {
     const y = y0 + 58 + i * pitch;
-    const type = full ? 1 : ease(sstep(2.6 + i * 1.55, 3.7 + i * 1.55, t));
-    const mark = full ? 1 : sstep(3.7 + i * 1.55, 4.3 + i * 1.55, t);
+    const type = live || full ? 1 : ease(sstep(2.6 + i * 1.55, 3.7 + i * 1.55, t));
+    const mark = live || full ? 1 : sstep(3.7 + i * 1.55, 4.3 + i * 1.55, t);
     text(String(i + 1), cols[0], y, { font: `400 ${num}px Didot, Georgia, serif`, c: GOLD, alpha: head });
     asks.forEach((ask, k) => {
       const state = full ? "done" : keyState(problem, ask.key);
       if (state === "wait") return;
       const a = state === "done" || full ? head : type;
       if (a < 0.02) return;
-      const shown = state === "done" || full ? team[ask.key] : team[ask.key] * a;
+      const raw = Number(team[ask.key]);
+      const value = Number.isFinite(raw) ? raw : 0;
+      const shown = live || state === "done" || full ? value : value * a;
       text(money(shown), cols[k + 1], y, {
         font: `400 ${num}px Didot, Georgia, serif`,
         c: state === "live" ? INK : DIM,
@@ -190,8 +198,8 @@ function drawRows(t, problem, asks, full) {
       });
       fx += full ? 30 : 32;
     });
-    const scoreA = full ? 1 : ease(sstep(26.4 + i * 0.85, 28.0 + i * 0.85, t));
-    const points = full ? scoreTeam(team).total : banked(team, problem) + arriving(team, problem) * scoreA;
+    const scoreA = live || full ? 1 : ease(sstep(26.4 + i * 0.85, 28.0 + i * 0.85, t));
+    const points = live || full ? scoreTeam(team).total : banked(team, problem) + arriving(team, problem) * scoreA;
     text(String(Math.round(points)), scoreX, y, {
       font: `400 ${num}px Didot, Georgia, serif`,
       c: scoreA > 0.02 ? GOLD : DIM,
@@ -304,7 +312,7 @@ function drawFormula(t, problem) {
   verdict(problem, 90, 150 + asks.length * 120, sum);
 }
 
-function drawProblem(t, problem) {
+function drawProblem(t, problem, teams = TEAMS, live = false) {
   const reveal = sstep(13.6, 14.6, t);
   drawQuestion(t, problem);
   if (problem.id === "insurance") drawInsuranceArt(t);
@@ -312,18 +320,20 @@ function drawProblem(t, problem) {
   if (problem.id === "annuity") drawAnnuityMath(t);
   else if (reveal > 0.02) drawFormula(t, problem);
   const asks = problem.asks || [{ key: problem.key, label: problem.kicker }];
-  drawRows(t, problem, asks, false);
+  if (!live || reveal > 0.02) drawRows(t, problem, asks, false, teams, live);
 }
 
-function drawBoard(t) {
+function drawBoard(t, teams = TEAMS, live = false) {
   const a = sstep(0.2, 0.9, t);
   caps("BLAIR", 96, 120, { alpha: a, c: "#e9c98a" });
   text("Scoreboard", 96, 190, { font: "400 64px Didot, Georgia, serif", c: INK, alpha: a });
-  drawRows(t, null, ASKS, true);
+  drawRows(t, null, ASKS, true, teams, live);
 }
 
-export function drawBlair(t, deal) {
+export function drawBlair(t, deal, options = {}) {
+  const teams = options.teams || TEAMS;
+  const live = !!options.live;
   if (deal === "title") drawTitle(t);
-  else if (deal === "scoreboard") drawBoard(t);
-  else drawProblem(t, PROBLEMS.find((item) => item.id === deal) || PROBLEMS[2]);
+  else if (deal === "scoreboard") drawBoard(t, teams, live);
+  else drawProblem(t, PROBLEMS.find((item) => item.id === deal) || PROBLEMS[2], teams, live);
 }
