@@ -33,11 +33,9 @@ button { margin-top:28px; background:none; color:#d4ab52; border:0; border-botto
 <main>
   <div class="k">Scorecard</div>
   <div class="school">Montgomery Blair High School</div>
-  <h1>Life$pan</h1>
+  <h1>Life$pan+</h1>
   <p class="team" id="team">Team</p>
-  <p class="lives" id="lives">— of — · —%</p>
-  <p class="note">A filled line reads 28 of 100 · 28%, or 91 of 326 · 28%. The run fills this line later.</p>
-  <p class="spot" id="spot"></p>
+  <ul class="read" id="read"></ul>
   <ul>
     <li><span>Insurance</span><b class="dash">—</b></li>
     <li><span>Savings, later</span><b class="dash">—</b></li>
@@ -50,13 +48,15 @@ button { margin-top:28px; background:none; color:#d4ab52; border:0; border-botto
 <script>
 const q = new URLSearchParams(location.search);
 const team = q.get("team") || "1";
-const lives = q.get("lives") || "100";
-const h = q.get("h") || "33";
-const w = q.get("w") || "33";
-const f = q.get("f") || "34";
+const row = (name, value) => `<li><span>${name}</span><b>${value}</b></li>`;
 document.getElementById("team").textContent = "Team " + team;
-document.getElementById("lives").textContent = "— of " + lives + "  ·  —%";
-document.getElementById("spot").textContent = "Health " + h + "  ·  Profession " + w + "  ·  Annuity " + f;
+document.getElementById("read").innerHTML = [
+  row("To 68", q.get("surv") ? q.get("surv") + "%" : "—"),
+  row("Savings rate", q.get("save") ? q.get("save") + "%" : "—"),
+  row("Median", q.get("med") ? q.get("med") + "×" : "—"),
+  row("Spread", q.get("lo") && q.get("hi") ? q.get("lo") + "× – " + q.get("hi") + "×" : "—"),
+  row("Goal", "10× pay, alive at 68"),
+].join("");
 </script>
 </body>
 </html>
