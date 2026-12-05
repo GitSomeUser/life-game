@@ -70,6 +70,7 @@ function circ(x, y, r, o = {}) {
 function text(s, x, y, o = {}) {
   ctx.save(); ctx.globalAlpha *= (o.alpha ?? 1); ctx.fillStyle = o.c || INK;
   ctx.font = o.font || '400 22px "Avenir Next"'; ctx.textAlign = o.align || "left"; ctx.textBaseline = o.base || "alphabetic";
+  if (o.track) ctx.letterSpacing = o.track;
   if (o.sc && o.sc !== 1) { ctx.translate(x, y); ctx.scale(o.sc, o.sc); ctx.fillText(s, 0, 0); } else ctx.fillText(s, x, y);
   ctx.restore();
 }
@@ -221,6 +222,73 @@ export { clamp, lerp, ease, eout, backOut, sstep, hash, plen, at, cut, stroke, c
 
 const grainC = document.createElement("canvas"); grainC.width = grainC.height = 256;
 (() => { const g = grainC.getContext("2d"), id = g.createImageData(256, 256); for (let i = 0; i < id.data.length; i += 4) { const v = Math.random() * 255; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = Math.random() < .5 ? 40 : 0; } g.putImageData(id, 0, 0); })();
+export function drawBag(x, y, sz, o = {}) {
+  if (sz < 1) return;
+  const a = o.alpha ?? 1, c = o.c || GOLD, sd = o.seed || 1, fill = o.fill ?? "rgba(212,171,82,.16)";
+  const j = (k) => jit(k, sd, Math.min(0.8, sz * 0.02));
+  ctx.save(); ctx.globalAlpha *= a; ctx.strokeStyle = c; ctx.lineWidth = Math.max(1.2, sz * 0.045); ctx.lineJoin = "round"; ctx.lineCap = "round";
+  const nL = [x - 0.17 * sz, y - 0.74 * sz], nR = [x + 0.17 * sz, y - 0.74 * sz];
+  ctx.beginPath(); ctx.moveTo(nL[0] + j(1), nL[1]);
+  ctx.bezierCurveTo(x - 0.64 * sz + j(2), y - 0.5 * sz, x - 0.6 * sz, y + j(3), x, y);
+  ctx.bezierCurveTo(x + 0.6 * sz, y + j(4), x + 0.64 * sz + j(5), y - 0.5 * sz, nR[0] + j(6), nR[1]);
+  ctx.closePath(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(nL[0], nL[1]); ctx.lineTo(x - 0.28 * sz + j(7), y - 0.99 * sz); ctx.lineTo(x + j(8), y - 0.87 * sz);
+  ctx.lineTo(x + 0.28 * sz + j(9), y - 0.99 * sz); ctx.lineTo(nR[0], nR[1]); if (fill) { ctx.fillStyle = fill; ctx.fill(); } ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - 0.21 * sz, y - 0.75 * sz); ctx.lineTo(x + 0.21 * sz, y - 0.75 * sz); ctx.lineWidth *= 1.5; ctx.stroke();
+  if (sz > 12) { ctx.fillStyle = c; ctx.font = `400 ${Math.round(sz * 0.44)}px Didot, Georgia, serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("$", x, y - 0.32 * sz); }
+  ctx.restore();
+}
+
+export function bagPile(cx, baseY, n, sz, o = {}) {
+  const per = o.per || 4, pyr = o.pyramid, N = Math.ceil(n - 1e-6);
+  let row = 0, col = 0, cap = per;
+  for (let i = 0; i < N; i++) {
+    const a = clamp(n - i);
+    const x = cx + (col - (cap - 1) / 2) * sz * 1.02 + (row % 2 && !pyr ? sz * 0.12 : 0);
+    const y = baseY - row * sz * 0.86 - (1 - a) * 22;
+    if (a > 0.01) drawBag(x, y, sz, { alpha: a * (o.alpha ?? 1), c: o.c, seed: (o.seed || 40) + i, fill: o.fill });
+    col++; if (col >= cap) { col = 0; row++; if (pyr) cap = Math.max(1, cap - 1); }
+  }
+  const rows = Math.ceil(N / per);
+  return baseY - Math.max(1, pyr ? row + 1 : rows) * sz * 0.86 - sz * 0.2;
+}
+
+const MOTES = Array.from({ length: 46 }, (_, i) => [hash(i, 9, 1), hash(i, 9, 2), hash(i, 9, 3)]);
+const LIGHT = { x: 160, y: 40 };
+export function ambient() {
+  const pools = [
+    [160 + Math.sin(TT * 0.07) * 180, 36 + Math.cos(TT * 0.05) * 24],
+    [W - 80 + Math.sin(TT * 0.06 + 1.7) * 90, H - 70 + Math.cos(TT * 0.04) * 20],
+  ];
+  LIGHT.x += (pools[0][0] - LIGHT.x) * Math.min(1, (DT || 0.016) * 1.6);
+  LIGHT.y += (pools[0][1] - LIGHT.y) * Math.min(1, (DT || 0.016) * 1.6);
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  pools.forEach(([lx, ly], i) => {
+    const br = 0.9 + 0.1 * Math.sin(TT * 0.9 + i);
+    const g = ctx.createRadialGradient(i ? lx : LIGHT.x, i ? ly : LIGHT.y, 0, i ? lx : LIGHT.x, i ? ly : LIGHT.y, 640);
+    g.addColorStop(0, `rgba(222,176,96,${0.28 * br})`);
+    g.addColorStop(0.35, "rgba(201,150,74,0.10)");
+    g.addColorStop(1, "rgba(201,150,74,0)");
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  });
+  for (const [a, b, c2] of MOTES) {
+    const origin = pools[a > 0.5 ? 1 : 0];
+    const ang = a * 6.283 + TT * 0.05 * (c2 - 0.5);
+    const r = 30 + b * 460;
+    const mx = origin[0] + (origin[0] > 800 ? -1 : 1) * Math.abs(Math.cos(ang)) * r * 0.55;
+    const my = origin[1] + (origin[1] > 450 ? -1 : 1) * Math.abs(Math.sin(ang)) * r * 0.28 + 8 * Math.sin(TT * 0.7 + c2 * 9);
+    ctx.globalAlpha = (1 - r / 680) * (0.35 + 0.35 * Math.sin(TT * 1.3 + c2 * 20));
+    ctx.fillStyle = "#f6d9a0";
+    ctx.beginPath();
+    ctx.arc(mx, my, 0.8 + c2 * 1.6, 0, 7);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 export function grain() {
   ctx.save(); ctx.globalAlpha = .07; const ox = (BF * 67) % 256, oy = (BF * 131) % 256;
   ctx.translate(-ox, -oy); ctx.fillStyle = ctx.createPattern(grainC, "repeat"); ctx.fillRect(0, 0, W + 256, H + 256); ctx.restore();

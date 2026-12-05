@@ -56,6 +56,18 @@ const FORMULA = {
   annuity: [/30,?000|\$?30\s*k/i, /50\s*%|0\.5|half/i, /1,?000,?000|\$?1\s*m/i],
 };
 
+export function withinFive(guess, anchor) {
+  const guessN = Number(guess);
+  if (!Number.isFinite(guessN) || !anchor) return false;
+  return Math.abs(guessN - anchor) / Math.abs(anchor) <= 0.05;
+}
+
+export function scoreAnswer(guess, anchor, formulaYes) {
+  const points = closeness(guess, anchor);
+  const bonus = formulaYes && withinFive(guess, anchor) ? 25 : 0;
+  return { points, bonus, total: points + bonus };
+}
+
 export function formulaBonus(problem, text, guess) {
   const rules = FORMULA[problem];
   if (!rules || !text) return 0;

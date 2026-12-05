@@ -1,9 +1,11 @@
 // Shared screen. The line work and the coats are the deck engine.
 import spec from "../spec/accumulation.json" with { type: "json" };
 import { spotReadout } from "./lives.mjs";
+import { blairTotals } from "./blair.mjs";
+import { drawBlair } from "./blair-draw.mjs";
 import {
-  W, H, INK, DIM, FAINT, GOLD, BG, FILL, MONEYC,
-  useContext, setClock, grain,
+  W, H, INK, DIM, GOLD, BG, FILL, MONEYC,
+  useContext, setClock, ambient, grain,
   stroke, circ, text, fig, walkPath, pose,
   eout, sstep, ease, clamp, lerp, add, sub, mul,
 } from "./noir.mjs";
@@ -28,6 +30,10 @@ let dragging = false;
 let cardOpen = false;
 let started = performance.now();
 let scripted = true;
+let blairOn = false;
+let blairDeal = "annuity";
+let showBlair = false;
+let carried = [];
 
 const homeSpots = [
   { h: 0.34, w: 0.33, f: 0.33 },
@@ -162,6 +168,11 @@ function applyHash() {
   if (q.get("card") === "1") cardOpen = true;
   if (q.get("chrome") === "1") document.body.classList.add("tools");
   if (q.get("play") === "0") scripted = false;
+  blairOn = q.get("view") === "blair";
+  blairDeal = q.get("deal") || "annuity";
+  showBlair = blairOn || q.get("carry") === "1";
+  carried = showBlair ? blairTotals() : [];
+  document.body.classList.toggle("blair", blairOn);
   livesInput.value = String(lives);
   modeEach.checked = mode === "each";
   modeSplit.checked = mode === "split";
@@ -174,30 +185,30 @@ function iconHealth(x, y, alpha) {
   const um = [];
   for (let i = 0; i <= 18; i += 1) {
     const th = Math.PI + (i / 18) * Math.PI;
-    um.push([x + Math.cos(th) * 34, y + Math.sin(th) * 16]);
+    um.push([x + Math.cos(th) * 51, y + Math.sin(th) * 24]);
   }
-  stroke(um, { w: 1.7, c: INK, seed: 11, a: 0.9, alpha, fill: FILL, close: true, smooth: true });
-  stroke([[x, y], [x, y + 22]], { w: 1.5, c: INK, seed: 12, a: 0.5, alpha });
-  stroke([[x + 40, y - 6], [x + 52, y - 6], [x + 58, y - 16], [x + 66, y + 6], [x + 72, y - 6], [x + 84, y - 6]], {
-    w: 1.5, c: GOLD, seed: 13, a: 0.7, alpha, smooth: true,
+  stroke(um, { w: 2.2, c: INK, seed: 11, a: 1.1, alpha, fill: FILL, close: true, smooth: true });
+  stroke([[x, y], [x, y + 33]], { w: 2, c: INK, seed: 12, a: 0.6, alpha });
+  stroke([[x + 62, y - 8], [x + 80, y - 8], [x + 90, y - 24], [x + 102, y + 10], [x + 112, y - 8], [x + 128, y - 8]], {
+    w: 2, c: GOLD, seed: 13, a: 0.9, alpha, smooth: true,
   });
 }
 
 function iconWork(x, y, alpha) {
-  stroke([[x - 36, y], [x + 36, y]], { w: 1.8, c: INK, seed: 21, a: 0.6, alpha });
-  stroke([[x - 28, y], [x - 28, y + 26]], { w: 1.5, c: INK, seed: 22, a: 0.5, alpha });
-  stroke([[x + 28, y], [x + 28, y + 26]], { w: 1.5, c: INK, seed: 23, a: 0.5, alpha });
-  stroke([[x - 10, y - 2], [x - 10, y - 28], [x + 16, y - 28], [x + 16, y - 2]], { w: 1.5, c: DIM, seed: 24, a: 0.5, alpha, fill: FILL });
-  circ(x + 30, y + 18, 5, { w: 1.3, c: GOLD, seed: 25, a: 0.4, alpha, fill: "rgba(212,171,82,.2)" });
-  circ(x + 42, y + 24, 4, { w: 1.2, c: MONEYC, seed: 26, a: 0.4, alpha });
+  stroke([[x - 54, y], [x + 54, y]], { w: 2.2, c: INK, seed: 21, a: 0.8, alpha });
+  stroke([[x - 42, y], [x - 42, y + 39]], { w: 2, c: INK, seed: 22, a: 0.6, alpha });
+  stroke([[x + 42, y], [x + 42, y + 39]], { w: 2, c: INK, seed: 23, a: 0.6, alpha });
+  stroke([[x - 15, y - 3], [x - 15, y - 42], [x + 24, y - 42], [x + 24, y - 3]], { w: 2, c: DIM, seed: 24, a: 0.6, alpha, fill: FILL });
+  circ(x + 45, y + 27, 7, { w: 1.6, c: GOLD, seed: 25, a: 0.5, alpha, fill: "rgba(212,171,82,.2)" });
+  circ(x + 63, y + 36, 6, { w: 1.5, c: MONEYC, seed: 26, a: 0.5, alpha });
 }
 
 function iconSave(x, y, alpha) {
-  stroke([[x - 16, y - 8], [x - 22, y + 16], [x, y + 26], [x + 22, y + 16], [x + 16, y - 8], [x - 16, y - 8]], {
-    w: 1.6, c: GOLD, seed: 31, a: 0.8, alpha, fill: "rgba(212,171,82,.14)", close: true,
+  stroke([[x - 24, y - 12], [x - 33, y + 24], [x, y + 39], [x + 33, y + 24], [x + 24, y - 12], [x - 24, y - 12]], {
+    w: 2.1, c: GOLD, seed: 31, a: 1, alpha, fill: "rgba(212,171,82,.14)", close: true,
   });
-  stroke([[x - 10, y - 8], [x - 8, y - 22], [x + 8, y - 22], [x + 10, y - 8]], { w: 1.4, c: GOLD, seed: 32, a: 0.6, alpha, fill: FILL });
-  text("$", x, y + 8, { font: '400 16px Didot, Georgia, serif', c: GOLD, align: "center", alpha });
+  stroke([[x - 15, y - 12], [x - 12, y - 33], [x + 12, y - 33], [x + 15, y - 12]], { w: 1.8, c: GOLD, seed: 32, a: 0.8, alpha, fill: FILL });
+  text("$", x, y + 12, { font: "400 24px Didot, Georgia, serif", c: GOLD, align: "center", alpha });
 }
 
 function drawTriangle(t) {
@@ -207,22 +218,22 @@ function drawTriangle(t) {
   const react = scripted ? beat(t).react : 0;
   if (react > 0.02) stroke(tri, { w: 2.6, c: GOLD, a: 1.3, seed: 22, alpha: react * (0.45 + 0.25 * Math.sin(t * 6)) });
   const label = sstep(0.4, 1.3, t);
-  iconHealth(HX[0], HX[1] - 118, label);
-  text("Health", HX[0], HX[1] - 58, { font: '400 26px Didot, Georgia, serif', c: INK, align: "center", alpha: label });
-  text("Insurance", HX[0], HX[1] - 36, { font: '400 15px "Avenir Next"', c: DIM, align: "center", alpha: label });
-  iconWork(WX[0] + 70, WX[1] - 90, label);
-  text("Profession", WX[0] + 28, WX[1] + 4, { font: '400 22px Didot, Georgia, serif', c: INK, align: "left", alpha: label });
-  text("Spender", WX[0] + 28, WX[1] + 26, { font: '400 15px "Avenir Next"', c: DIM, align: "left", alpha: label });
-  iconSave(FX[0] - 150, FX[1] - 70, label);
-  text("Annuity", FX[0] - 188, FX[1] + 8, { font: '400 22px Didot, Georgia, serif', c: INK, align: "left", alpha: label });
-  text("Saver", FX[0] - 188, FX[1] + 30, { font: '400 15px "Avenir Next"', c: DIM, align: "left", alpha: label });
+  iconHealth(HX[0], HX[1] - 188, label);
+  text("Health", HX[0], HX[1] - 86, { font: "400 52px Didot, Georgia, serif", c: INK, align: "center", alpha: label });
+  text("Insurance", HX[0], HX[1] - 46, { font: '400 32px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "center", alpha: label });
+  iconWork(1000, 320, label);
+  text("Profession", 1100, 458, { font: "400 44px Didot, Georgia, serif", c: INK, align: "right", alpha: label });
+  text("Spender", 1100, 498, { font: '400 32px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "right", alpha: label });
+  iconSave(FX[0] - 210, FX[1] - 130, label);
+  text("Annuity", 72, FX[1] + 36, { font: "400 44px Didot, Georgia, serif", c: INK, align: "left", alpha: label });
+  text("Saver", 72, FX[1] + 74, { font: '400 32px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "left", alpha: label });
   for (let i = 0; i < teams; i += 1) {
     const p = xy(spotNow(i, t));
     const on = i === (scripted ? Math.max(beat(t).who, 0) : active) && (scripted ? beat(t).who === i : true);
     const show = sstep(0.6 + i * 0.05, 1.3 + i * 0.05, t);
     circ(p[0], p[1], on ? 8 : 5, { c: on ? GOLD : INK, fill: on ? GOLD : FILL, w: 1.5, a: 0.55, seed: 40 + i, alpha: show });
-    text(String(i + 1), p[0] + 14, p[1] - 12, {
-      font: '400 18px Didot, Georgia, serif', c: on ? GOLD : DIM, align: "left", alpha: show,
+    text(String(i + 1), p[0] + 16, p[1] - 14, {
+      font: "400 26px Didot, Georgia, serif", c: on ? GOLD : DIM, align: "left", alpha: show,
     });
   }
 }
@@ -231,34 +242,57 @@ function drawReadout(t) {
   const b = scripted ? beat(t) : { who: active, call3: 1, call4: 0, read: [1, 1, 1, 1] };
   const who = scripted ? 2 : active;
   if (!scripted || b.call3 > 0.02) {
-    text(`Team ${who + 1}`, 1180, 168, { font: '400 48px Didot, Georgia, serif', c: GOLD, alpha: scripted ? b.call3 : 1 });
+    const shown = scripted ? b.call3 : 1;
+    text(`Team ${who + 1}`, 1140, 168, { font: "400 56px Didot, Georgia, serif", c: GOLD, alpha: shown });
+    if (showBlair && carried.length) {
+      text("BLAIR", 1560, 132, {
+        font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "right", alpha: shown, track: "0.2em",
+      });
+      text(String(carried[who] ?? ""), 1560, 176, {
+        font: "400 48px Didot, Georgia, serif", c: GOLD, align: "right", alpha: shown,
+      });
+    }
     const point = spotNow(who, t);
     const readout = remember(scripted ? PLACED : point);
     const lines = [
       ["To 68", pct(readout.survival * (scripted ? b.read[0] : 1))],
       ["Savings rate", pct(readout.savingsRate * (scripted ? b.read[1] : 1))],
       ["Median", times(readout.median * (scripted ? b.read[2] : 1))],
-      ["Spread", `${times(readout.low * (scripted ? b.read[3] : 1))} – ${times(readout.high * (scripted ? b.read[3] : 1))}`],
+      ["Spread", `${times(readout.low * (scripted ? b.read[3] : 1))}–${times(readout.high * (scripted ? b.read[3] : 1))}`],
     ];
     lines.forEach((line, i) => {
       const a = scripted ? b.read[i] : 1;
       if (a < 0.02) return;
-      text(line[0], 1180, 250 + i * 58, { font: '400 16px "Avenir Next"', c: DIM, alpha: a });
-      text(line[1], 1180, 278 + i * 58, { font: '400 32px Didot, Georgia, serif', c: INK, alpha: a });
+      const y = 278 + i * 100;
+      text(line[0], 1140, y, { font: '400 32px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a });
+      text(line[1], 1140, y + 50, { font: "400 64px Didot, Georgia, serif", c: INK, alpha: a });
     });
     const goal = scripted ? b.read[3] : 1;
-    if (goal > 0.02) text("Alive at 68, with at least 10× pay", 1180, 512, { font: '400 18px Didot, Georgia, serif', c: GOLD, alpha: goal });
+    if (goal > 0.02) {
+      text("Alive at 68,", 1140, 688, { font: "400 32px Didot, Georgia, serif", c: GOLD, alpha: goal });
+      text("with at least 10× pay", 1140, 724, { font: "400 32px Didot, Georgia, serif", c: GOLD, alpha: goal });
+    }
   }
   if (scripted && b.call4 > 0.02) {
     const coat = coatAt(3, t);
-    text("Team 4", coat.x, coat.y - coat.s * 1.38, { font: '400 28px Didot, Georgia, serif', c: GOLD, align: "center", alpha: b.call4 });
+    text("Team 4", coat.x, coat.y - coat.s * 1.42, { font: "400 40px Didot, Georgia, serif", c: GOLD, align: "center", alpha: b.call4 });
   }
-  let x = 1180;
+  const upcoming = [];
   for (let i = 0; i < teams; i += 1) {
-    if (i === who && (!scripted || b.call3 > 0.45)) continue;
-    const on = scripted && b.who === i;
-    text(String(i + 1), x, 590, { font: '400 22px Didot, Georgia, serif', c: on ? GOLD : FAINT, alpha: sstep(0.8, 1.6, t) });
-    x += 36;
+    if (i === who) continue;
+    if (scripted && i < who) continue;
+    upcoming.push(String(i + 1));
+  }
+  if (upcoming.length) {
+    const a = sstep(0.8, 1.6, t);
+    const head = upcoming.slice(0, 3).join(" · ");
+    const tail = upcoming.length > 3 ? `${head} · …` : head;
+    text("NEXT:", 1140, 216, {
+      font: '400 28px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a, track: "0.18em",
+    });
+    text(tail, 1290, 216, {
+      font: '400 28px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a, track: "0.14em",
+    });
   }
 }
 
@@ -284,8 +318,8 @@ function drawTeams(t) {
       pointAt: aiming ? xy(spotNow(2, t)) : null,
       laugh: name === "cheer" && called,
     });
-    text(String(i + 1), coat.x, coat.y - coat.s * 1.08, {
-      font: '400 22px Didot, Georgia, serif', c: called ? GOLD : DIM, align: "center", alpha: show,
+    text(String(i + 1), coat.x, coat.y - coat.s * 1.12, {
+      font: "400 28px Didot, Georgia, serif", c: called ? GOLD : DIM, align: "center", alpha: show,
     });
   }
 }
@@ -391,27 +425,27 @@ function frame(now) {
   ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
   ctx.fillStyle = BG;
   ctx.fillRect(0, 0, W, H);
-  drawGround(t);
-  drawTriangle(t);
-  drawTeams(t);
-  tieLine(t);
-  drawReadout(t);
-  if (cardOpen) drawQR(scoreUrl(active, t), 1360, 80, 3);
-  flashlight(t);
+  if (blairOn) {
+    beamEl.style.opacity = 0;
+    dimEl.style.opacity = 0;
+    drawBlair(t, blairDeal);
+  } else {
+    drawGround(t);
+    drawTriangle(t);
+    drawTeams(t);
+    tieLine(t);
+    drawReadout(t);
+    if (cardOpen) drawQR(scoreUrl(active, t), 1360, 80, 3);
+    flashlight(t);
+  }
+  ambient();
   grain();
   requestAnimationFrame(frame);
 }
 
 cv.addEventListener("pointerdown", (ev) => {
+  if (blairOn) return;
   const p = stagePoint(ev);
-  if (p[0] > 1160 && p[1] > 560 && p[1] < 640) {
-    const i = Math.floor((p[0] - 1180) / 36);
-    if (i >= 0 && i < teams) {
-      scripted = false;
-      active = i;
-    }
-    return;
-  }
   if (insideTri(p)) {
     scripted = false;
     dragging = true;
