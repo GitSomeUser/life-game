@@ -23,6 +23,8 @@ import {
   outcomeFromUnit,
   portraitStats,
   resolveChoice,
+  buyCover,
+  coverPremium,
   savingsInterest,
   setInvestRandom,
   drawInvestChance,
@@ -788,7 +790,69 @@ test("Life starts at zero and a 1 through 10 spin sets Payday", () => {
   assert.equal(study.salary, 0);
   const graduated = applyRoll(spec, study, 10);
   assert.equal(graduated.phase, "salary");
-  assert.equal(assignPay(spec, graduated, 10).salary, 170000);
+  assert.equal(assignPay(spec, graduated, 10).salary, 148000);
+  assert.equal(payForRoll(spec, "study", 1), payForRoll(spec, "work", 1));
+  assert.ok(payForRoll(spec, "study", 10) > payForRoll(spec, "work", 10));
+  assert.ok(payForRoll(spec, "study", 10) <= payForRoll(spec, "work", 10) * 1.2);
+});
+
+test("rent skips the home accident and owning is a coin flip", () => {
+  let state = assignPay(spec, choosePath(spec, createGame(spec, 4, undefined, "life"), "work"), 5);
+  let guard = 0;
+  while (currentSpace(spec, state).id !== "home" && guard++ < 80) {
+    state = state.phase === "choice" ? resolveChoice(spec, state, false) : applyRoll(spec, state, 1);
+  }
+  assert.equal(state.phase, "choice");
+  const before = state.cash;
+  const owned = resolveChoice(spec, state, true);
+  assert.equal(owned.housing, "own");
+  assert.equal(owned.cash, before - 100000);
+  const rented = resolveChoice(spec, state, false);
+  assert.equal(rented.housing, "rent");
+  assert.equal(rented.cash, before - 60000);
+  let roof = rented;
+  guard = 0;
+  while (currentSpace(spec, roof).id !== "quiet-50" && guard++ < 40) {
+    roof = roof.phase === "choice" ? resolveChoice(spec, roof, false) : applyRoll(spec, roof, 1);
+  }
+  const rentBill = spec.paths.shared.spaces.find((s) => s.id === "quiet-50").lifeRent;
+  const last = [...roof.log].reverse().find((e) => e.t === "resolve" && e.spaceId === "quiet-50");
+  assert.equal(last.cashDelta, -rentBill);
+  let hit = false;
+  let miss = false;
+  const roofCash = spec.paths.shared.spaces.find((s) => s.id === "quiet-50").lifeCash;
+  for (let n = 1; n <= 30; n += 1) {
+    let own = resolveChoice(spec, { ...state, housingState: n }, true);
+    let g = 0;
+    while (currentSpace(spec, own).id !== "quiet-50" && g++ < 40) {
+      own = own.phase === "choice" ? resolveChoice(spec, own, false) : applyRoll(spec, own, 1);
+    }
+    const delta = [...own.log].reverse().find((e) => e.spaceId === "quiet-50" && e.t === "resolve").cashDelta;
+    if (delta === 0) miss = true;
+    if (delta === roofCash) hit = true;
+  }
+  assert.equal(hit && miss, true);
+});
+
+test("a loan needs an amount and a market stake can be typed", () => {
+  let state = assignPay(spec, choosePath(spec, createGame(spec, 8, undefined, "life"), "work"), 10);
+  let guard = 0;
+  while (currentSpace(spec, state).id !== "venture" && guard++ < 80) {
+    if (state.phase === "choice") state = resolveChoice(spec, state, false);
+    else state = applyRoll(spec, state, 1);
+  }
+  assert.equal(state.phase, "choice");
+  const skipped = resolveChoice(spec, state, true);
+  assert.equal(skipped.notes.length, 0);
+  assert.equal(skipped.cash, state.cash);
+  const lent = resolveChoice(spec, state, true, { from: "savings", amount: 4000 });
+  assert.equal(lent.notes.length, 1);
+  assert.equal(lent.cash, state.cash - 4000);
+  assert.equal(coverPremium(spec, "health"), 30000);
+  assert.equal(coverPremium(spec, "property"), 25000);
+  const covered = buyCover(spec, state, "health");
+  assert.equal(covered.healthCover, true);
+  assert.equal(covered.cash, state.cash - 30000);
 });
 
 test("tone mix is recorded for a later matching phase", () => {
