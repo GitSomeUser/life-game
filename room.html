@@ -11,11 +11,12 @@ html, body { margin:0; height:100%; background:#000; overflow:hidden; }
 #c { position:absolute; left:0; top:0; width:1600px; height:900px; touch-action:none; }
 .ov { position:absolute; inset:0; pointer-events:none; color:#f3efe6;
   font-family:"Avenir Next", "Helvetica Neue", sans-serif; font-size:22px; line-height:1.45; }
-.k { position:absolute; left:110px; top:46px; font-size:15px; letter-spacing:.26em; text-transform:uppercase; color:#e9c98a; }
-.school { position:absolute; left:110px; top:72px; font-size:15px; letter-spacing:.08em; color:#a8a49a; }
-.school .mascot { height:48px; width:auto; vertical-align:-14px; margin-right:10px; }
+.k { position:absolute; left:110px; top:22px; font-size:15px; letter-spacing:.26em; text-transform:uppercase; color:#e9c98a; }
+.school { position:absolute; left:110px; top:48px; height:48px; display:flex; align-items:center; gap:14px;
+  font-size:22px; letter-spacing:.06em; color:#a8a49a; white-space:nowrap; }
+.school .mascot { height:48px; width:48px; object-fit:contain; display:block; flex:none; }
 .school i { color:var(--school-red); font-style:normal; }
-h1 { position:absolute; left:110px; top:96px; margin:0; font-family:Didot, "Bodoni 72", Georgia, serif; font-weight:400; font-size:64px; line-height:1; }
+h1 { position:absolute; left:110px; top:120px; margin:0; font-family:Didot, "Bodoni 72", Georgia, serif; font-weight:400; font-size:64px; line-height:1; }
 .pulse-life { display:inline-block; color:#d4ab52; animation:pulseGlow 1.4s ease-in-out infinite; }
 .pulse-life.lit { color:#fff4dc; text-shadow:0 0 18px rgba(255,214,140,.75), 0 0 46px rgba(255,190,100,.45); }
 @keyframes pulseGlow {

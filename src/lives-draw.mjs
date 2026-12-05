@@ -69,7 +69,7 @@ function bandAt(frac, lane) {
   const spot = along(clamp(frac, 0.002, 0.998));
   const nx = -Math.sin(spot.ang);
   const ny = Math.cos(spot.ang);
-  const off = (lane - 2) * 28;
+  const off = (lane - 2) * 40;
   return {
     x: spot.x + nx * off,
     y: spot.y + ny * off,
@@ -89,23 +89,24 @@ function mini(p) {
 
 function drawProp(kind, x, y, alpha) {
   if (kind === "flower") {
-    stroke([[x, y], [x, y - 28]], { w: 1.4, c: "#6f8f72", seed: 3, a: 0.3, alpha });
+    stroke([[x, y + 4], [x, y - 40]], { w: 2, c: "#6f8f72", seed: 3, a: 0.3, alpha });
     for (let i = 0; i < 5; i += 1) {
       const th = -Math.PI / 2 + (i / 5) * Math.PI * 2;
-      circ(x + Math.cos(th) * 8, y - 28 + Math.sin(th) * 8, 4, { c: INK, fill: "#d7c6b0", w: 1, seed: 4 + i, a: 0.2, alpha });
+      circ(x + Math.cos(th) * 12, y - 40 + Math.sin(th) * 12, 6, { c: INK, fill: "#d7c6b0", w: 1.3, seed: 4 + i, a: 0.2, alpha });
     }
-    circ(x, y - 28, 3, { c: GOLD, fill: GOLD, w: 1, seed: 9, a: 0.2, alpha });
+    circ(x, y - 40, 4, { c: GOLD, fill: GOLD, w: 1.2, seed: 9, a: 0.2, alpha });
   } else if (kind === "bag") {
-    drawBag(x, y - 6, 28, { alpha, seed: 11 });
+    drawBag(x, y - 8, 42, { alpha, seed: 11 });
   } else if (kind === "pebble") {
-    stroke([[x - 7, y], [x - 2, y - 4], [x + 6, y - 1], [x + 2, y + 3], [x - 7, y]], {
-      close: true, w: 1.3, c: FAINT, seed: 12, a: 0.4, alpha, fill: "rgba(93,90,84,.35)",
+    stroke([[x - 11, y + 2], [x - 4, y - 7], [x + 10, y - 2], [x + 4, y + 6], [x - 11, y + 2]], {
+      close: true, w: 1.6, c: DIM, seed: 12, a: 0.4, alpha, fill: "#3a3834",
     });
+    stroke([[x + 8, y + 2], [x + 12, y - 16], [x + 16, y - 4]], { w: 1.5, c: "#6f8f72", seed: 15, a: 0.35, alpha });
   } else if (kind === "medal") {
-    stroke([[x - 6, y - 22], [x - 2, y - 8], [x + 2, y - 8], [x + 6, y - 22]], {
-      close: true, w: 1.2, c: GOLD, seed: 13, a: 0.3, alpha, fill: "rgba(212,171,82,.45)",
+    stroke([[x - 8, y - 34], [x - 3, y - 12], [x + 3, y - 12], [x + 8, y - 34]], {
+      close: true, w: 1.6, c: GOLD, seed: 13, a: 0.3, alpha, fill: "rgba(212,171,82,.55)",
     });
-    circ(x, y - 2, 8, { c: GOLD, fill: "#1a1814", w: 1.6, seed: 14, a: 0.3, alpha });
+    circ(x, y - 2, 12, { c: GOLD, fill: "#1a1814", w: 2.2, seed: 14, a: 0.3, alpha });
   }
 }
 
@@ -219,8 +220,8 @@ export function drawRun(t, row) {
 
   const pillar = row.rule?.pillar || null;
   const yay = (life) => (pillar === "health" ? !life.dead : life.clear);
-  const goldPack = packSlots(lives.filter((life) => !life.dead && yay(life)).length, GOLD_BOX, 54);
-  const whitePack = packSlots(lives.filter((life) => !life.dead && !yay(life)).length, WHITE_BOX, 36);
+  const goldPack = packSlots(lives.filter((life) => !life.dead && yay(life)).length, GOLD_BOX, 62);
+  const whitePack = packSlots(lives.filter((life) => !life.dead && !yay(life)).length, WHITE_BOX, 44);
   let lead = null;
   let leadFrac = 0;
   let clear = 0;
@@ -245,10 +246,10 @@ export function drawRun(t, row) {
       const mates = lives.filter((other) => other.dead && other.age === life.age).length;
       const twin = lives.slice(0, i).filter((other) => other.dead && other.age === life.age).length;
       deadMarks.push({
-        x: spot.px + (twin - (mates - 1) / 2) * 22,
-        y: spot.py + 22 + sunk * 56,
+        x: spot.px + (twin - (mates - 1) / 2) * 32,
+        y: spot.py + 26 + sunk * 64,
         rot: stumble ? Math.sin(t * 16 + i) * 0.22 : 0,
-        s: 58,
+        s: 84,
         seed: 20 + i,
         u: fallAt * 8,
         st: stumble ? 0.15 : 1,
@@ -275,7 +276,7 @@ export function drawRun(t, row) {
       const from = bandAt(0.995, lane);
       const settle = ease(clamp((since - DUR) / 0.7));
       const pop = settle > 0.05 && settle < 0.95 ? 1 + 0.1 * Math.sin(settle * Math.PI) : 1;
-      const jump = pillar === "health" && prize ? Math.abs(Math.sin(t * 7 + i)) * 16 : 0;
+      const jump = pillar === "health" && prize ? Math.abs(Math.sin(t * 7 + i)) * Math.max(18, slot.s * 0.6) : 0;
       standing.push({
         x: from.x + (slot.x - from.x) * settle,
         y: from.y + (slot.y - from.y) * settle - jump,
@@ -293,7 +294,7 @@ export function drawRun(t, row) {
       lead = spot;
     }
     walking.push({
-      x: spot.x, y: spot.y, s: 64, seed: 20 + i,
+      x: spot.x, y: spot.y, s: 82, seed: 20 + i,
       u: frac * 9, st: 0.12, alpha: appear, rot: 0,
       bills: pillar === "prestige",
     });
@@ -373,8 +374,16 @@ export function drawRun(t, row) {
   walking.forEach((coat) => {
     if (!coat.bills) return;
     for (let k = 1; k <= 3; k += 1) {
-      text("$", coat.x - 18 * k, coat.y - 20 - (k % 2) * 10, {
-        font: "400 16px Didot, Georgia, serif", c: GOLD, align: "center", alpha: coat.alpha * 0.85,
+      const bx = coat.x - 26 * k;
+      const by = coat.y - 48 - (k % 2) * 16;
+      const bw = 16;
+      const bh = 8;
+      stroke(
+        [[bx - bw, by - bh], [bx + bw, by - bh], [bx + bw, by + bh], [bx - bw, by + bh]],
+        { close: true, w: 1.3, c: GOLD, seed: 80 + k, a: 0.3, alpha: coat.alpha * (0.95 - k * 0.18), fill: "rgba(212,171,82,.22)" },
+      );
+      text("$", bx, by + 4, {
+        font: "400 12px Didot, Georgia, serif", c: GOLD, align: "center", alpha: coat.alpha * (0.95 - k * 0.18),
       });
     }
   });
@@ -443,11 +452,12 @@ export function drawPodium(t, rows) {
     text(String(step.rank), step.x, top + 64, {
       font: "400 48px Didot, Georgia, serif", c: step.rank === 1 ? GOLD : DIM, align: "center", alpha: show,
     });
+    const figure = step.rank === 1 ? 118 : 96;
     fig({
-      x: step.x, y: top, s: step.rank === 1 ? 78 : 64, dir: 1, st: 1, seed: 30 + row.team,
+      x: step.x, y: top, s: figure, dir: 1, st: 1, seed: 30 + row.team,
       band: GOLD, alpha: show, fill: FILL,
     });
-    fitName(row.name || `Team ${row.team}`, step.x, top - (step.rank === 1 ? 108 : 92), 230, 28, {
+    fitName(row.name || `Team ${row.team}`, step.x, top - figure * 1.16, 230, 28, {
       c: INK, align: "center", alpha: show,
     });
     text(String(row.total), step.x, floor - 28, {
@@ -466,8 +476,8 @@ export function drawPodium(t, rows) {
       [[x - half, top], [x + half, top], [x + half, low], [x - half, low]],
       { close: true, fill: FILL, w: 1.8, c: FAINT, seed: 20 + i, f: show },
     );
-    fig({ x, y: top, s: 48, dir: 1, st: 1, seed: 40 + row.team, alpha: show, fill: FILL });
-    fitName(row.name || `Team ${row.team}`, x, top - 70, Math.min(200, pitch - 16), 22, {
+    fig({ x, y: top, s: 74, dir: 1, st: 1, seed: 40 + row.team, alpha: show, fill: FILL });
+    fitName(row.name || `Team ${row.team}`, x, top - 92, Math.min(200, pitch - 16), 22, {
       c: DIM, align: "center", alpha: show,
     });
     text(String(row.total), x, low - 18, {

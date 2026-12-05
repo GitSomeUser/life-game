@@ -41,6 +41,7 @@ let active = 0;
 let dragging = false;
 let cardOpen = false;
 let started = performance.now();
+let forcedT = null;
 let scripted = true;
 let blairOn = false;
 let blairDeal = "annuity";
@@ -177,7 +178,7 @@ function coatAt(i, t) {
     };
   }
   const x = slotX(i);
-  return { x, y: groundY(x), u: 0, st: 1, dir: i % 2 ? -1 : 1, s: classOn ? 54 : 68, ground: null };
+  return { x, y: groundY(x), u: 0, st: 1, dir: i % 2 ? -1 : 1, s: classOn ? 70 : 84, ground: null };
 }
 
 function pct(n) { return `${Math.round(n * 100)}%`; }
@@ -380,11 +381,11 @@ function drawTeams(t) {
       laugh: name === "cheer" && called,
     });
     if (classOn) {
-      fitLabel(teamLabel(classState, i), coat.x, coat.y - coat.s * 1.12, Math.min(170, 1240 / teams), 28, {
+      fitLabel(teamLabel(classState, i), coat.x, coat.y - coat.s * 1.32, Math.min(170, 1240 / teams), 28, {
         c: called ? GOLD : DIM, align: "center", alpha: show,
       });
     } else {
-      text(String(i + 1), coat.x, coat.y - coat.s * 1.12, {
+      text(String(i + 1), coat.x, coat.y - coat.s * 1.32, {
         font: "400 28px Didot, Georgia, serif", c: called ? GOLD : DIM, align: "center", alpha: show,
       });
     }
@@ -931,14 +932,14 @@ function miniTri(cx, cy, size, spot, alpha) {
 
 function drawChart(t) {
   const a = sstep(0.1, 0.7, t);
-  const mark = drawMascot(72, 118, 48);
-  text("Blair", 84 + mark, 112, { font: "400 48px Didot, Georgia, serif", c: INK, alpha: a });
+  const mark = drawMascot(72, 108, 48);
+  text("Blair", 84 + mark, 100, { font: "400 48px Didot, Georgia, serif", c: INK, alpha: a });
   const n = classState.teams;
-  const labelX = 64;
-  const x0 = 300;
-  const x1 = 1520;
-  const colW = n === 1 ? 0 : (x1 - x0) / (n - 1);
-  const col = (i) => (n === 1 ? (x0 + x1) / 2 : x0 + colW * i);
+  const labelX = 56;
+  const left = 220;
+  const right = 1528;
+  const colW = (right - left) / n;
+  const col = (i) => left + colW * (i + 0.5);
   const scores = blairScores(classState.answers);
   const rows = classState.answers.map((raw, i) => {
     const spot = classState.spots[i];
@@ -951,6 +952,7 @@ function drawChart(t) {
       teamLabel(classState, i),
       read ? pct(read.survival) : "—",
       read ? pct(read.savingsRate) : "—",
+      read ? pct(read.spendRate ?? 1 - read.savingsRate) : "—",
       read ? dollars(read.income) : "—",
       run ? String(run.run.reached) : "—",
       answer.insurance == null ? "—" : dollars(answer.insurance),
@@ -962,14 +964,14 @@ function drawChart(t) {
       String(practice + (point || 0)),
     ];
   });
-  const labels = ["", "To 68", "Savings", "Income", "Cleared", "Insurance", "The pile", "Today", "Annuity", "Guess", "Point", "Total"];
+  const labels = ["", "To 68", "Savings", "Spending", "Income", "Cleared", "Insurance", "The pile", "Today", "Annuity", "Guess", "Point", "Total"];
   const top = 168;
-  const pitch = Math.min(52, (820 - top) / labels.length);
+  const pitch = (748 - top) / (labels.length - 1);
   labels.forEach((label, r) => {
     const y = top + r * pitch;
     text(label, labelX, y, {
-      font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif',
-      c: r === labels.length - 1 ? GOLD : FAINT, alpha: a, track: "0.08em",
+      font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif',
+      c: r === labels.length - 1 ? GOLD : INK, alpha: a, track: "0.04em",
     });
   });
   for (let i = 0; i < n; i += 1) {
@@ -978,7 +980,7 @@ function drawChart(t) {
     rows[i].forEach((value, r) => {
       const y = top + r * pitch;
       const head = r === 0;
-      fitLabel(value, x, y, Math.max(80, colW - 16), head ? 26 : 24, {
+      fitLabel(value, x, y, Math.max(56, colW - 14), head ? 24 : 22, {
         c: head || r === labels.length - 1 ? GOLD : INK,
         align: "center",
         alpha: show,
@@ -1068,7 +1070,7 @@ function drawSetup(t) {
 }
 
 function classFrame(now) {
-  const t = (now - started) / 1000;
+  const t = forcedT == null ? (now - started) / 1000 : forcedT;
   teams = classState.teams;
   mode = classState.mode;
   lives = classState.lives;
@@ -1163,6 +1165,10 @@ function startClass(params) {
   markTeams();
   const still = params.get("still");
   restart(still != null ? (+still || 0) : 0);
+  if (params.has("clock")) {
+    forcedT = still != null ? (+still || 0) : 0;
+    window.__setT = (sec) => { forcedT = +sec || 0; };
+  }
   window.addEventListener("keydown", onClassKey);
   window.addEventListener("pointerdown", wakeAudio);
   document.getElementById("group-count").addEventListener("input", () => {
