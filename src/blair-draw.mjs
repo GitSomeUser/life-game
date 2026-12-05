@@ -69,6 +69,9 @@ function drawTitle(t) {
     if (i === 2) drawBag(640, y + 4, 56 * f, { alpha, seed: 8 });
   });
   const w = walkX(t, 1.2, 980, 1360, 48, 180);
+  stroke([[900, 640], [1500, 640]], {
+    w: 1.6, c: FAINT, a: 0.7, seed: 5, alpha: sstep(0.4, 1.2, t),
+  });
   fig({
     x: w.x, y: 640, s: 200, dir: w.dir, u: w.u, st: w.st, seed: 4,
     band: GOLD, alpha: sstep(0.6, 1.4, t), fill: FILL,

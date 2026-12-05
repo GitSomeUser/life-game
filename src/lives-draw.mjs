@@ -1,15 +1,21 @@
 import { closeness } from "./anchors.mjs";
 import { FOCUS } from "./span.mjs";
 import {
-  DIM, FAINT, FILL, GOLD, INK, MONEYC,
-  clamp, ease, eout, fig, sstep, stroke, text, walkPath,
+  DIM, FAINT, FILL, GOLD, INK,
+  clamp, ctx, ease, eout, fig, pose, sstep, stroke, text, walkPath, circ,
 } from "./noir.mjs";
 
-const PATH = [[240, 620], [520, 560], [880, 470], [1220, 390], [1500, 330]];
-const WALK0 = 5.4;
-const GAP = 0.16;
-const DUR = 14;
+const PATH = [[400, 530], [620, 470], [860, 520], [1100, 460], [1320, 500]];
+export const WALK_AT = 5.4;
+const GAP = 0.11;
+const DUR = 13;
+export const SCORE_AT = 30.8;
 const AGES = [18, 30, 40, 50, 60, 68];
+const FALL = "#8f7874";
+const HX = [640, 300];
+const WX = [980, 680];
+const FX = [340, 680];
+const LANES = 5;
 
 function pathLength(pts) {
   let d = 0;
@@ -26,105 +32,304 @@ function along(frac) {
   return held;
 }
 
+function pct(n) { return `${Math.round(n * 100)}%`; }
+function times(n) { return `${n.toFixed(1)}×`; }
+
+function bandAt(frac, lane) {
+  const spot = along(clamp(frac, 0.002, 0.998));
+  const nx = -Math.sin(spot.ang);
+  const ny = Math.cos(spot.ang);
+  const off = (lane - 2) * 28;
+  return {
+    x: spot.x + nx * off,
+    y: spot.y + ny * off,
+    ang: spot.ang,
+    nx, ny,
+    px: spot.x,
+    py: spot.y,
+  };
+}
+
+function mini(p) {
+  const cx = (HX[0] + WX[0] + FX[0]) / 3;
+  const cy = (HX[1] + WX[1] + FX[1]) / 3;
+  return [860 + (p[0] - cx) * 0.5, 230 + (p[1] - cy) * 0.5];
+}
+
+function goldSlot(k) {
+  const col = k % 12;
+  const row = Math.floor(k / 12);
+  return { x: 980 + col * 44 + (row ? 20 : 0), y: 286 - row * 70, s: 54 };
+}
+
+function whiteSlot(k) {
+  const col = k % 18;
+  const row = Math.floor(k / 18);
+  return { x: 920 + col * 34, y: 858 - row * 50, s: 40 };
+}
+
+function drawEstimate(t, row, alpha) {
+  const a = alpha * eout(sstep(0.3, 1.1, t));
+  if (a < 0.02) return;
+  const verts = [HX, WX, FX].map(mini);
+  stroke([...verts, verts[0]], { w: 1.8, c: INK, a: 0.7, seed: 8, alpha: a, f: eout(sstep(0.4, 1.4, t)) });
+  const names = [
+    [verts[0], "Health", 0, -16],
+    [verts[1], "Profession", 8, 22],
+    [verts[2], "Annuity", -8, 22],
+  ];
+  names.forEach(([p, name, dx, dy], i) => {
+    text(name, p[0] + dx, p[1] + dy, {
+      font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif',
+      c: DIM, align: i === 2 ? "right" : i === 1 ? "left" : "center", alpha: a,
+    });
+  });
+  const { h, w, f } = row.point;
+  const dot = mini([h * HX[0] + w * WX[0] + f * FX[0], h * HX[1] + w * WX[1] + f * FX[1]]);
+  circ(dot[0], dot[1], 8, { c: GOLD, fill: GOLD, w: 1.4, a: 0.4, seed: 14, alpha: a });
+  const read = row.readout;
+  const lines = [
+    ["To 68", pct(read.survival)],
+    ["Savings rate", pct(read.savingsRate)],
+    ["Median", times(read.median)],
+    ["Spread", `${times(read.low)}–${times(read.high)}`],
+  ];
+  lines.forEach((line, i) => {
+    const y = 188 + i * 92;
+    text(line[0], 1180, y, {
+      font: '400 24px "Avenir Next", "Helvetica Neue", sans-serif',
+      c: DIM, alpha: a,
+    });
+    text(line[1], 1180, y + 42, { font: "400 48px Didot, Georgia, serif", c: INK, alpha: a });
+  });
+}
+
+function drawCone(origin, aim, alpha) {
+  if (alpha < 0.02) return;
+  const du = [aim[0] - origin[0], aim[1] - origin[1]];
+  const dist = Math.hypot(du[0], du[1]) || 1;
+  const u = [du[0] / dist, du[1] / dist];
+  const n = [-u[1], u[0]];
+  const far = [aim[0] + u[0] * 20, aim[1] + u[1] * 20];
+  const w = 120;
+  const poly = [
+    [origin[0] + n[0] * 6, origin[1] + n[1] * 6],
+    [far[0] + n[0] * w, far[1] + n[1] * w],
+    [far[0] - n[0] * w, far[1] - n[1] * w],
+    [origin[0] - n[0] * 6, origin[1] - n[1] * 6],
+  ];
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  const g = ctx.createRadialGradient(aim[0], aim[1], 12, aim[0], aim[1], 170);
+  g.addColorStop(0, "rgba(255,220,140,0.72)");
+  g.addColorStop(0.4, "rgba(255,196,100,0.28)");
+  g.addColorStop(1, "rgba(255,196,100,0)");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  poly.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function applyCamera(t, lead) {
+  const z = 1.015 + 0.035 * sstep(WALK_AT, SCORE_AT, t);
+  const drift = lead ? (lead.x - 860) * 0.1 : 0;
+  const bob = 8 * Math.sin(t * 0.32);
+  ctx.translate(820, 520);
+  ctx.scale(z, z);
+  ctx.translate(-820 - drift, -520 + bob);
+}
+
 export function drawRun(t, row) {
   const n = row.run.lives.length;
+  const lives = row.run.lives;
   const guessA = eout(sstep(0.4, 1.2, t));
   const typed = ease(sstep(1.2, 4.2, t));
-  const pathA = eout(sstep(4.6, 6.2, t));
-  text(`Team ${row.team}`, 90, 86, { font: "400 56px Didot, Georgia, serif", c: GOLD, alpha: guessA });
-  text("100 lives", 90, 128, {
-    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif',
-    c: DIM, alpha: guessA, track: "0.18em",
+  const askA = guessA * (1 - sstep(4.4, 5.3, t));
+  text(`Team ${row.team}`, 72, 78, { font: "400 52px Didot, Georgia, serif", c: GOLD, alpha: guessA });
+  text("100 lives", 72, 114, {
+    font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif',
+    c: DIM, alpha: guessA, track: "0.16em",
   });
-  text("How many clear 10×?", 90, 188, {
-    font: '400 28px "Avenir Next", "Helvetica Neue", sans-serif',
-    c: "#d6d1c6", alpha: guessA * (1 - sstep(4.4, 5.2, t)),
+  text("How many clear 10×?", 72, 164, {
+    font: '400 26px "Avenir Next", "Helvetica Neue", sans-serif',
+    c: "#d6d1c6", alpha: askA,
   });
   if (typed > 0.02) {
-    text(String(Math.max(1, Math.round(row.guess * typed))), 90, 268, {
-      font: "400 84px Didot, Georgia, serif", c: INK, alpha: Math.min(1, typed * 2),
+    const shownGuess = String(Math.max(1, Math.round(row.guess * typed)));
+    text(shownGuess, 72, 248, {
+      font: "400 80px Didot, Georgia, serif", c: INK, alpha: Math.min(1, typed * 2),
+    });
+    text("guessed", 72, 286, {
+      font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif',
+      c: DIM, alpha: Math.min(1, typed * 2), track: "0.16em",
     });
   }
+  const est = 1 - sstep(4.4, 5.6, t);
+  if (est > 0.02 && row.readout) drawEstimate(t, row, est);
 
-  stroke(PATH, { w: 2.2, c: GOLD, a: 0.6, seed: 4, f: pathA, alpha: 0.85 });
+  let lead = null;
+  let leadFrac = 0;
+  let clear = 0;
+  let whiteCount = 0;
+  let fallen = 0;
+  const walking = [];
+  const standing = [];
+  const deadMarks = [];
+  lives.forEach((life, i) => {
+    const t0 = WALK_AT + i * GAP;
+    if (t < t0) return;
+    const since = t - t0;
+    const frac = clamp(since / DUR);
+    const lane = i % LANES;
+    const fallAt = life.dead ? clamp((life.age - 18) / 50, 0.06, 0.96) : 2;
+    const appear = sstep(t0, t0 + 0.25, t);
+    if (life.dead && frac >= fallAt) {
+      const sunk = ease(clamp((frac - fallAt) / 0.1));
+      const spot = bandAt(fallAt, lane);
+      const stumble = sunk < 0.35;
+      const twin = lives.slice(0, i).filter((other) => other.dead && other.age === life.age).length;
+      deadMarks.push({
+        x: spot.px + twin * 36 + (life.age % 2 ? 16 : -10),
+        y: spot.py + 36 + sunk * 100,
+        rot: sunk * 0.95 + (stumble ? Math.sin(t * 16 + i) * 0.18 : 0),
+        s: 58,
+        seed: 20 + i,
+        u: fallAt * 8,
+        st: stumble ? 0.15 : 1,
+        alpha: appear * (0.62 + (1 - sunk) * 0.35),
+        lean: stumble ? Math.sin(t * 14 + i) * 0.12 : 0.04,
+        flail: stumble,
+        age: life.age,
+        tick: sunk > 0.45,
+        pathX: spot.px,
+        pathY: spot.py,
+      });
+      if (sunk > 0.55) fallen += 1;
+      return;
+    }
+    if (!life.dead && since >= DUR) {
+      const slot = life.clear ? goldSlot(clear) : whiteSlot(whiteCount);
+      if (life.clear) clear += 1;
+      else whiteCount += 1;
+      const from = bandAt(0.995, lane);
+      const settle = ease(clamp((since - DUR) / 0.7));
+      const pop = settle > 0.05 && settle < 0.95 ? 1 + 0.1 * Math.sin(settle * Math.PI) : 1;
+      standing.push({
+        x: from.x + (slot.x - from.x) * settle,
+        y: from.y + (slot.y - from.y) * settle,
+        s: slot.s * (life.clear ? pop : 1),
+        seed: 20 + i,
+        gold: life.clear,
+        alpha: appear,
+      });
+      return;
+    }
+    const spot = bandAt(Math.min(frac, 0.995), lane);
+    if (frac >= leadFrac) {
+      leadFrac = frac;
+      lead = spot;
+    }
+    walking.push({
+      x: spot.x, y: spot.y, s: 64, seed: 20 + i,
+      u: frac * 9, st: 0.12, alpha: appear, rot: 0,
+    });
+  });
+
+  ctx.save();
+  applyCamera(t, lead);
+  const pathA = eout(sstep(4.6, 6.2, t));
+  const ledgeA = sstep(WALK_AT + DUR - 0.4, WALK_AT + DUR + 1.2, t);
+  if (ledgeA > 0.02) {
+    stroke([[960, 150], [1520, 150], [1520, 294], [960, 294]], {
+      close: true, fill: "rgba(212,171,82,0.1)", noStroke: true, seed: 12, alpha: ledgeA,
+    });
+    stroke([[948, 294], [1532, 294]], { w: 2.4, c: GOLD, a: 0.6, seed: 13, alpha: ledgeA });
+  }
+  const whiteA = sstep(20, 26, t);
+  if (whiteA > 0.02) {
+    stroke([[960, 860], [1560, 860]], { w: 1.4, c: FAINT, a: 0.6, seed: 16, alpha: whiteA * 0.8 });
+  }
+  stroke(PATH, { w: 2.6, c: GOLD, a: 0.85, seed: 4, f: pathA, alpha: 0.9 });
   AGES.forEach((age) => {
     const p = along((age - 18) / 50);
     const show = sstep(5.2, 6.4, t);
-    stroke([[p.x, p.y - 10], [p.x, p.y + 10]], { w: 1.4, c: FAINT, seed: age, a: 0.4, alpha: show });
+    stroke([[p.x, p.y - 8], [p.x, p.y + 14]], { w: 1.3, c: FAINT, seed: age, a: 0.35, alpha: show });
     text(String(age), p.x, p.y + 36, {
-      font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif',
+      font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif',
       c: DIM, align: "center", alpha: show,
     });
   });
-
-  let clear = 0;
-  let gone = 0;
-  row.run.lives.forEach((life, i) => {
-    const t0 = WALK0 + i * GAP;
-    if (t < t0) return;
-    const frac = clamp((t - t0) / DUR);
-    const fallAt = life.dead ? clamp((life.age - 18) / 50, 0.08, 0.96) : 2;
-    const falling = life.dead && frac >= fallAt;
-    const fall = falling ? ease(clamp((frac - fallAt) / 0.08)) : 0;
-    if (falling && fall > 0.85) gone += 1;
-    if (!life.dead && frac >= 1 && life.clear) clear += 1;
-    if (falling && fall > 0.98) return;
-    if (!life.dead && frac >= 1 && !life.clear) return;
-    let x;
-    let y;
-    let rot = 0;
-    let s = 26;
-    const lit = life.clear && (frac >= 1 || frac > 0.82);
-    if (!life.dead && frac >= 1 && life.clear) {
-      const k = clear - 1;
-      x = 160 + (k % 12) * 108;
-      y = 800 - Math.floor(k / 12) * 46;
-      s = 36;
-    } else {
-      const spot = along(Math.min(frac, 0.995));
-      x = spot.x;
-      y = spot.y + fall * 110;
-      rot = fall * 1.15;
-    }
-    fig({
-      x, y, s, dir: 1, u: frac >= 1 ? 0 : frac * 8, st: frac >= 1 || fall > 0.2 ? 1 : 0.15,
-      seed: 20 + i, rot,
-      alpha: (1 - Math.min(fall, 0.98)) * sstep(t0, t0 + 0.3, t),
-      band: lit ? GOLD : INK,
-      c: falling ? MONEYC : lit ? GOLD : INK,
-      fill: FILL,
+  const ticks = deadMarks.filter((mark) => mark.tick).sort((a, b) => a.pathX - b.pathX);
+  let lastTick = -999;
+  ticks.forEach((mark) => {
+    const close = mark.pathX - lastTick < 46;
+    lastTick = mark.pathX;
+    const labelY = mark.pathY - (close ? 42 : 20);
+    stroke([[mark.pathX, mark.pathY - 14], [mark.pathX, mark.pathY + 16]], {
+      w: 1.6, c: FALL, seed: 60 + mark.seed, a: 0.3, alpha: 0.9,
+    });
+    text(String(mark.age), mark.pathX, labelY, {
+      font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif',
+      c: FALL, align: "center", alpha: 0.95,
     });
   });
+  deadMarks.forEach((mark) => {
+    fig({
+      x: mark.x, y: mark.y, s: mark.s, dir: 1, u: mark.u, st: mark.st, seed: mark.seed,
+      rot: mark.rot, lean: mark.lean, alpha: mark.alpha,
+      armF: mark.flail ? pose.flailF : undefined,
+      armB: mark.flail ? pose.flailB : undefined,
+      c: FALL, band: FALL, fill: "rgba(0,0,0,0)",
+    });
+  });
+  walking.forEach((coat) => {
+    fig({
+      x: coat.x, y: coat.y, s: coat.s, dir: 1, u: coat.u, st: coat.st, seed: coat.seed,
+      alpha: coat.alpha, c: INK, band: INK, fill: FILL,
+    });
+  });
+  if (lead && pathA > 0.2) {
+    const origin = [lead.x - 8, lead.y - 150];
+    const aim = [lead.x + 18, lead.y - 24];
+    drawCone(origin, aim, sstep(WALK_AT, WALK_AT + 0.5, t) * (1 - sstep(24, 28, t)));
+  }
+  standing.forEach((coat) => {
+    fig({
+      x: coat.x, y: coat.y, s: coat.s, dir: 1, u: 0, st: 1, seed: coat.seed,
+      alpha: coat.alpha, c: coat.gold ? GOLD : INK, band: coat.gold ? GOLD : INK, fill: FILL,
+    });
+  });
+  ctx.restore();
 
-  const countA = sstep(WALK0, WALK0 + 0.6, t);
-  text(String(clear), 90, 430, { font: "400 84px Didot, Georgia, serif", c: GOLD, alpha: countA });
-  text("cleared 10×", 90, 468, {
-    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif',
+  const countA = sstep(WALK_AT, WALK_AT + 0.6, t);
+  text(String(clear), 72, 390, { font: "400 72px Didot, Georgia, serif", c: GOLD, alpha: countA });
+  text("cleared 10×", 72, 424, {
+    font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif',
     c: DIM, alpha: countA, track: "0.14em",
   });
-  text(String(gone), 90, 540, { font: "400 48px Didot, Georgia, serif", c: MONEYC, alpha: countA });
-  text("gone", 90, 572, {
-    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif',
+  text(String(fallen), 72, 492, { font: "400 44px Didot, Georgia, serif", c: FALL, alpha: countA });
+  text("fallen", 72, 522, {
+    font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif',
     c: DIM, alpha: countA, track: "0.14em",
   });
 
-  const sum = eout(sstep(36.2, 37.6, t));
+  const sum = eout(sstep(SCORE_AT, SCORE_AT + 1.4, t));
   if (sum < 0.02) return;
   const points = closeness(row.guess, row.run.reached);
   const shown = Math.round(points * sum);
-  text(`${row.run.reached} of ${n}`, 1040, 108, {
-    font: "400 56px Didot, Georgia, serif", c: GOLD, alpha: sum,
+  const total = row.blair + shown;
+  text(`${row.run.reached} of ${n}`, 72, 610, {
+    font: "400 44px Didot, Georgia, serif", c: GOLD, alpha: sum,
   });
-  text(`Guessed ${row.guess}`, 1040, 152, {
-    font: '400 28px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: sum,
+  text(String(shown), 72, 678, { font: "400 56px Didot, Georgia, serif", c: INK, alpha: sum });
+  text("closeness", 72, 706, {
+    font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif',
+    c: DIM, alpha: sum, track: "0.14em",
   });
-  text(`Blair ${row.blair}  +  ${shown}`, 1040, 196, {
-    font: "400 28px Didot, Georgia, serif", c: GOLD, alpha: sum,
-  });
-  text(String(shown), 1040, 268, { font: "400 64px Didot, Georgia, serif", c: INK, alpha: sum });
-  text("closeness", 1040, 302, {
-    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif',
-    c: DIM, alpha: sum, track: "0.16em",
+  text(`Blair ${row.blair} + ${shown} = ${total}`, 72, 758, {
+    font: "400 26px Didot, Georgia, serif", c: GOLD, alpha: sum,
   });
 }
 

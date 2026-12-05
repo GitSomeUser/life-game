@@ -4,7 +4,7 @@ import { spotReadout } from "./lives.mjs";
 import { blairTotals } from "./blair.mjs";
 import { drawBlair } from "./blair-draw.mjs";
 import { buildRound, FOCUS } from "./span.mjs";
-import { drawPodium, drawRun } from "./lives-draw.mjs";
+import { drawPodium, drawRun, WALK_AT, SCORE_AT } from "./lives-draw.mjs";
 import {
   W, H, INK, DIM, GOLD, BG, FILL, MONEYC,
   useContext, setClock, ambient, grain,
@@ -457,7 +457,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-const CHAPTERS = [0, 5.4, 36.2];
+const CHAPTERS = [0, WALK_AT, SCORE_AT];
 let chapter = 0;
 window.addEventListener("keydown", (ev) => {
   if (!livesOn || livesBeat === "board") return;
