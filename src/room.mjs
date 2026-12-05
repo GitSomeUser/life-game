@@ -3,6 +3,8 @@ import spec from "../spec/accumulation.json" with { type: "json" };
 import { spotReadout } from "./lives.mjs";
 import { blairTotals } from "./blair.mjs";
 import { drawBlair } from "./blair-draw.mjs";
+import { buildRound, FOCUS } from "./span.mjs";
+import { drawPodium, drawRun } from "./lives-draw.mjs";
 import {
   W, H, INK, DIM, GOLD, BG, FILL, MONEYC,
   useContext, setClock, ambient, grain,
@@ -34,6 +36,9 @@ let blairOn = false;
 let blairDeal = "annuity";
 let showBlair = false;
 let carried = [];
+let livesOn = false;
+let livesBeat = "run";
+let round = null;
 
 const homeSpots = [
   { h: 0.34, w: 0.33, f: 0.33 },
@@ -99,7 +104,7 @@ function insideTri(p) {
 }
 
 function groundY(x) {
-  return lerp(868, 832, clamp((x - 120) / 1360));
+  return lerp(896, 860, clamp((x - 120) / 1360));
 }
 
 function slotX(i) {
@@ -170,9 +175,13 @@ function applyHash() {
   if (q.get("play") === "0") scripted = false;
   blairOn = q.get("view") === "blair";
   blairDeal = q.get("deal") || "annuity";
-  showBlair = blairOn || q.get("carry") === "1";
+  livesOn = q.get("view") === "lives";
+  livesBeat = q.get("beat") || "run";
+  showBlair = blairOn || q.get("carry") === "1" || livesOn;
   carried = showBlair ? blairTotals() : [];
   document.body.classList.toggle("blair", blairOn);
+  document.body.classList.toggle("lives", livesOn);
+  if (livesOn) round = buildRound(spec, lives);
   livesInput.value = String(lives);
   modeEach.checked = mode === "each";
   modeSplit.checked = mode === "split";
@@ -297,7 +306,7 @@ function drawReadout(t) {
 }
 
 function drawGround(t) {
-  const path = [[90, 878], [520, 858], [980, 848], [1520, 828]];
+  const path = [[90, 900], [520, 889], [980, 877], [1520, 864]];
   stroke(path, { w: 2.2, c: GOLD, a: 0.55, seed: 90, alpha: 0.35 + 0.55 * eout(Math.min(1, t / 2.2)), f: eout(Math.min(1, t / 2.2)) });
 }
 
@@ -425,10 +434,15 @@ function frame(now) {
   ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
   ctx.fillStyle = BG;
   ctx.fillRect(0, 0, W, H);
-  if (blairOn) {
+  if (blairOn || livesOn) {
     beamEl.style.opacity = 0;
     dimEl.style.opacity = 0;
+  }
+  if (blairOn) {
     drawBlair(t, blairDeal);
+  } else if (livesOn) {
+    if (livesBeat === "board") drawPodium(t, round);
+    else drawRun(t, round[FOCUS]);
   } else {
     drawGround(t);
     drawTriangle(t);
@@ -443,8 +457,17 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+const CHAPTERS = [0, 5.4, 36.2];
+let chapter = 0;
+window.addEventListener("keydown", (ev) => {
+  if (!livesOn || livesBeat === "board") return;
+  if (ev.key !== " " && ev.key !== "ArrowRight") return;
+  chapter = Math.min(CHAPTERS.length - 1, chapter + 1);
+  started = performance.now() - CHAPTERS[chapter] * 1000;
+});
+
 cv.addEventListener("pointerdown", (ev) => {
-  if (blairOn) return;
+  if (blairOn || livesOn) return;
   const p = stagePoint(ev);
   if (insideTri(p)) {
     scripted = false;
