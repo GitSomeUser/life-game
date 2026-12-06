@@ -69,16 +69,14 @@ function heroPoints() {
 const HERO = heroPoints();
 
 function drawTitle(t) {
-  const a = sstep(0.2, 1.0, t);
-  const mark = drawMascot(96, 188, 96);
-  caps("MONTGOMERY BLAIR HIGH SCHOOL", 96 + mark + 16, 168, { alpha: a, c: "#e9c98a" });
+  drawMascot(96, 196, 132);
   const cards = [
     ["Insurance", (x, y, f) => umbrella(x, y - 10, 0.7 * f, f)],
     ["Savings", (x, y, f) => drawBag(x, y + 8, 48 * f, { alpha: f, seed: 7 })],
     ["Annuity", (x, y, f) => lockIcon(x, y - 6, f, f)],
   ];
   cards.forEach(([name, icon], i) => {
-    const y = 250 + i * 96;
+    const y = 300 + i * 88;
     const alpha = sstep(0.4 + i * 0.25, 1.1 + i * 0.25, t);
     text(name, 110, y, { font: "400 64px Didot, Georgia, serif", c: INK, alpha });
     const f = eout(sstep(0.6 + i * 0.25, 1.5 + i * 0.25, t));

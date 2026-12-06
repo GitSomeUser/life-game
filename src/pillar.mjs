@@ -1,7 +1,7 @@
 // Sector goals for the class triangle. Each life is a Life$pan+ speed run.
 import spec from "../spec/accumulation.json" with { type: "json" };
 import {
-  assignPay, buyCover, choosePath, createGame, currentSpace, finishCover, resolveChoice, setInvestRandom, spin,
+  applyRoll, assignPay, buyCover, choosePath, createGame, currentSpace, drawSpin, finishCover, resolveChoice, setInvestRandom, track,
 } from "./engine.mjs";
 import { choiceOptions, choicePlan, wants } from "./policy.mjs";
 
@@ -93,6 +93,77 @@ function lifeSeed(seed, index) {
   return (Math.imul((seed | 0) ^ 0x9e3779b9, index + 1) ^ 0x85ebca6b) >>> 0 || 1;
 }
 
+const LIVE = { health: 0.9, frugality: 0.75, prestige: 0.6 };
+
+function dotWeights(point) {
+  const h = Math.max(0, point?.h || 0);
+  const w = Math.max(0, point?.w || 0);
+  const f = Math.max(0, point?.f || 0);
+  const sum = h + w + f || 1;
+  return { h: h / sum, w: w / sum, f: f / sum };
+}
+
+export function survivalTarget(point) {
+  const { h, w, f } = dotWeights(point);
+  return LIVE.health * h + LIVE.prestige * w + LIVE.frugality * f;
+}
+
+function annuityShare(point) {
+  const { h, f } = dotWeights(point);
+  return h + 0.5 * f;
+}
+
+const hazardCache = new Map();
+
+export function hazardTable(point) {
+  const { h, w, f } = dotWeights(point);
+  const key = `${h.toFixed(6)}:${w.toFixed(6)}:${f.toFixed(6)}`;
+  const cached = hazardCache.get(key);
+  if (cached) return cached;
+  const share = annuityShare(point);
+  const target = survivalTarget(point);
+  const start = spec.meta.ageStart;
+  const life = spec.mortality.life.q;
+  const annuity = spec.mortality.annuity.q;
+  const raw = [];
+  let logS = 0;
+  for (let age = start; age < spec.meta.ageEnd; age += 1) {
+    const i = age - start;
+    const q = (1 - share) * life[i] + share * annuity[i];
+    raw.push(Math.min(0.999, Math.max(0, q)));
+    logS += Math.log(1 - raw[raw.length - 1]);
+  }
+  const k = logS === 0 ? 1 : Math.log(target) / logS;
+  const table = {
+    start,
+    q: raw.map((q) => 1 - (1 - q) ** k),
+  };
+  hazardCache.set(key, table);
+  return table;
+}
+
+export function yearHazard(point, age) {
+  const table = hazardTable(point);
+  const i = age - table.start;
+  if (i < 0 || i >= table.q.length) return 0;
+  return table.q[i];
+}
+
+function agesEntered(state, roll) {
+  const spaces = track(spec, state.path);
+  let steps = roll;
+  let i = state.index;
+  const ages = [];
+  while (steps > 0 && i < spaces.length - 1) {
+    i += 1;
+    ages.push(spaces[i].age);
+    const space = spaces[i];
+    if (space.kind === "stop" || i === spaces.length - 1) steps = 0;
+    else steps -= 1;
+  }
+  return ages;
+}
+
 function tally(state) {
   let pay = 0;
   for (const entry of state.log || []) pay += entry.yearPay || 0;
@@ -100,7 +171,8 @@ function tally(state) {
   const cash = state.cash || 0;
   const expenses = state.expenses || 0;
   const age = state.death ? state.death.age : 68;
-  const years = Math.max(1, age - 18);
+  const years = Math.max(0, age - 18);
+  const savingsRate = pay > 0 ? cash / pay : 0;
   return {
     dead: Boolean(state.death),
     age,
@@ -108,11 +180,34 @@ function tally(state) {
     cash,
     expenses,
     pay,
+    years,
     ratio: salary > 0 ? cash / salary : 0,
     spent: salary > 0 ? expenses / salary : 0,
-    savingsRate: salary > 0 ? cash / salary / years : 0,
-    spendRate: salary > 0 ? expenses / salary / years : 0,
+    savingsRate,
+    spendRate: pay > 0 ? 1 - savingsRate : 0,
+    income: years > 0 ? pay / years : 0,
   };
+}
+
+function advance(point, state, rng) {
+  const drawn = drawSpin(state);
+  const stepped = { ...state, spinState: drawn.state };
+  const ages = agesEntered(state, drawn.roll);
+  let cut = ages.length;
+  let deathAge = null;
+  for (let i = 0; i < ages.length; i += 1) {
+    if (ages[i] >= spec.meta.ageEnd) break;
+    if (rng() < yearHazard(point, ages[i])) {
+      cut = i;
+      deathAge = ages[i];
+      break;
+    }
+  }
+  if (deathAge == null) return applyRoll(spec, stepped, drawn.roll);
+  const q = yearHazard(point, deathAge);
+  if (cut === 0) return { ...stepped, phase: "ended", death: { age: deathAge, q } };
+  const lived = applyRoll(spec, stepped, drawn.roll, cut);
+  return { ...lived, phase: "ended", death: { age: deathAge, q } };
 }
 
 export function playLife(point, seed) {
@@ -121,6 +216,9 @@ export function playLife(point, seed) {
   setInvestRandom(() => rng());
   try {
     let state = createGame(spec, seed, point, "lifespan-plus");
+    if (rng() < yearHazard(point, spec.meta.ageStart)) {
+      return tally({ ...state, phase: "ended", death: { age: spec.meta.ageStart } });
+    }
     if (rng() < plan.healthCover) state = buyCover(spec, state, "health");
     if (rng() < plan.propertyCover) state = buyCover(spec, state, "property");
     state = finishCover(state);
@@ -133,7 +231,7 @@ export function playLife(point, seed) {
       else if (state.phase === "choice") {
         const accept = wants(plan, rng, state.pendingChoiceId);
         state = resolveChoice(spec, state, accept, choiceOptions(plan, state));
-      } else state = spin(spec, state);
+      } else state = advance(point, state, rng);
       const here = currentSpace(spec, state);
       if (!housed && here?.id === "home" && state.phase !== "choice") {
         housed = true;
@@ -159,12 +257,14 @@ export function playLife(point, seed) {
 
 function realizedOf(rows) {
   const n = rows.length || 1;
-  const mean = (key) => rows.reduce((sum, row) => sum + (row[key] || 0), 0) / n;
+  const paid = rows.filter((row) => row.pay > 0);
+  const base = paid.length ? paid : rows;
+  const mean = (key) => base.reduce((sum, row) => sum + (row[key] || 0), 0) / base.length;
   return {
     survival: rows.filter((row) => !row.dead).length / n,
     savingsRate: mean("savingsRate"),
     spendRate: mean("spendRate"),
-    income: Math.round(mean("salary")),
+    income: Math.round(mean("income")),
   };
 }
 

@@ -16,7 +16,7 @@ The corner of every screen has Start, Back, Forward, and End. End jumps to the p
 
 **3:00 Placement, one screen.** The same triangle stays up. Group 1 clicks once, and that dot locks. Space calls Group 2 on the same screen, then the rest, in order. Nobody sits in the middle: the dot joins the nearest corner. A dot in the exact center is given a corner by the class seed. The readout is survival to 68, the savings rate, and income. The corner’s goal stays off this screen.
 
-**11:00 The chart.** Columns are the teams. Rows are survival to 68, the savings rate, the spending rate, income, how many cleared, the three practice answers, the guess, the guess point, and the total. Those four rates are what the hundred lives actually did. Start the timer here. Space.
+**11:00 The chart.** Columns are the teams. Rows are survival to 68, the savings rate, the spending rate, income, how many cleared, the three practice answers, the guess, the guess point, and the total. Savings is net saved divided by lifetime pay. Spending is 1 minus that. Income is the mean annual pay. Start the timer here. Space.
 
 **14:00 Title.** Three cards: Insurance, Savings, Annuity. No good or bad yet. Space.
 
@@ -73,9 +73,11 @@ Each of the 100 lives plays a Life$pan+ game: the spinner, the events, insurance
 
 Own is $100,000 down. Rent is $60,000 now and $70,000 at the roof. An owner flips a coin on a $75,000 roof, and house-and-car insurance waives that repair.
 
-A life clears on its own salary, savings, and spending. Health: alive at 68 with cash at least 10 times that year’s pay. Frugality: cash at least 3 times pay, at death or at 68. Prestige: spending at least 20 times pay, at death or at 68. The chart’s survival, savings rate, spending rate, and income are the averages of those 100 games. The savings rate is ending cash divided by pay, divided by years lived. Spending is the same with the money spent.
+Each year of a life draws death from the game’s tables. Health uses the long-life annuity table, scaled so about 90% reach 68. Prestige uses the insurance table, scaled so about 60% reach 68. Frugality is halfway between the tables and about 75% reach 68. An interior dot blends those. Deaths fall across ages, later for Health and earlier for Prestige.
 
-Over 80 seeds of 100 lives, a health corner clears about 46% (seeds ran from 35% to 61%) while about 98% are still alive, so cleared is not the number still alive. Frugality clears about 99.7% and prestige about 99.3%. The board’s low spending at frugality, and a lifetime of living costs at prestige, put almost every life past 3× saved and 20× spent. The center, scored as health, clears about 97%, in line with how many are alive, because that dot does not spend like the health corner.
+A life clears on its own salary, savings, and spending. Health: alive at 68 with cash at least 10 times that year’s pay. Frugality: cash at least 3 times pay, at death or at 68. Prestige: spending at least 20 times pay, at death or at 68. The chart’s savings rate is ending cash divided by lifetime pay, and the spending rate is 1 minus that. Income is lifetime pay divided by the years from 18 to death or 68.
+
+Over 80 seeds of 100 lives, Health reaches 68 about 90% of the time and clears about 44% (seeds 31% to 56%). Frugality reaches 68 about 75% and clears about 99.5%. Prestige reaches 68 about 60% and clears about 92%. The center, scored as health, clears about 75%, the same as its survival, because even a short life there still holds more than 10 times pay.
 
 The same dot and the same team seed replay the same coats.
 

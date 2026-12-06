@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  assignSector, calibrate, extremity, guessPoint, pillarProfile, runPillar,
+  assignSector, calibrate, extremity, guessPoint, hazardTable, pillarProfile, playLife, runPillar, survivalTarget,
 } from "../src/pillar.mjs";
 import { choicePlan, STUDY } from "../src/policy.mjs";
 
@@ -74,6 +74,30 @@ test("a corner's choices are the stated habits, and an interior dot blends them"
   assert.ok(Math.abs(mid.study - (STUDY.health + STUDY.prestige) / 2) < 1e-9);
   assert.ok(Math.abs(mid.own - 0.5) < 1e-9);
   assert.ok(Math.abs(mid.healthCover - 0.5) < 1e-9);
+});
+
+test("sector survival follows the tables, and the chart rates add to one", () => {
+  const expect = {
+    health: 0.9,
+    frugality: 0.75,
+    prestige: 0.6,
+  };
+  for (const [name, point] of Object.entries(CORNERS)) {
+    const table = hazardTable(point);
+    const product = table.q.reduce((s, q) => s * (1 - q), 1);
+    assert.ok(Math.abs(product - expect[name]) < 1e-9, `${name} ${product}`);
+    assert.ok(Math.abs(survivalTarget(point) - expect[name]) < 1e-9);
+  }
+  const center = { h: 1 / 3, w: 1 / 3, f: 1 / 3 };
+  const centerProduct = hazardTable(center).q.reduce((s, q) => s * (1 - q), 1);
+  assert.ok(Math.abs(centerProduct - 0.75) < 1e-9, centerProduct);
+  const life = playLife(CORNERS.frugality, 42);
+  if (life.pay > 0) assert.ok(Math.abs(life.savingsRate + life.spendRate - 1) < 1e-9);
+  const run = runPillar(CORNERS.prestige, 80, 9000);
+  assert.ok(Math.abs(run.realized.savingsRate + run.realized.spendRate - 1) < 1e-9);
+  const deadAges = run.lives.filter((row) => row.dead).map((row) => row.age);
+  assert.ok(new Set(deadAges).size >= 5, `deaths should spread, saw ${deadAges.join(",")}`);
+  assert.ok(run.realized.survival < 0.8 && run.realized.survival > 0.4);
 });
 
 test("the same seed replays, and health wins are not survival", () => {

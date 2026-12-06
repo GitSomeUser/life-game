@@ -823,19 +823,33 @@ export function applyGutCheck(spec, state, unit) {
   return { result, odds, salary, salaryBase, held, weak: weakGoal(spec, state) };
 }
 
-export function applyRoll(spec, state, roll) {
-  if (state.phase !== "play") throw new Error("Cannot spin right now");
-  if (!Number.isInteger(roll) || roll < 1 || roll > 10) throw new Error("Roll must be 1-10");
-  const spaces = track(spec, state.path);
-  const from = spaces[state.index];
+function advanceIndex(spaces, index, roll, cap = Infinity) {
   let steps = roll;
-  let i = state.index;
-  while (steps > 0 && i < spaces.length - 1) {
+  let i = index;
+  let entered = 0;
+  while (steps > 0 && i < spaces.length - 1 && entered < cap) {
     i += 1;
+    entered += 1;
     const space = spaces[i];
     if (space.kind === "stop" || i === spaces.length - 1) steps = 0;
     else steps -= 1;
   }
+  return i;
+}
+
+export function drawSpin(state) {
+  const drawn = nextUnit(state.spinState);
+  return { state: drawn.state, unit: drawn.unit, roll: 1 + Math.floor(drawn.unit * 10) };
+}
+
+export function applyRoll(spec, state, roll, cap = Infinity) {
+  if (state.phase !== "play") throw new Error("Cannot spin right now");
+  if (!Number.isInteger(roll) || roll < 1 || roll > 10) throw new Error("Roll must be 1-10");
+  const spaces = track(spec, state.path);
+  const from = spaces[state.index];
+  const natural = advanceIndex(spaces, state.index, roll);
+  const i = advanceIndex(spaces, state.index, roll, cap);
+  const truncated = i < natural;
   const moved = i - state.index;
   const discarded = roll - moved;
   let cash = state.cash;
@@ -872,7 +886,7 @@ export function applyRoll(spec, state, roll) {
 
   for (let n = 1; n <= moved; n += 1) {
     const space = spaces[state.index + n];
-    const landing = n === moved;
+    const landing = n === moved && !truncated;
     if (space.kind === "payday") {
       paydayAges.push(space.age);
       if (!isYearMode(state)) {
@@ -983,17 +997,17 @@ export function applyRoll(spec, state, roll) {
   );
   next.log = state.log.concat(spinEntry);
 
-  if (state.mode === "life" && landed.choice?.housing) {
+  if (!truncated && state.mode === "life" && landed.choice?.housing) {
     return { ...next, phase: "choice", pendingChoiceId: landed.id, investOffer: null };
   }
-  if (landed.kind === "choice") {
+  if (!truncated && landed.kind === "choice") {
     const stake = landed.choice?.invest;
     const offer = Number.isFinite(stake)
       ? { spaceId: landed.id, stake, p: drawInvestChance() }
       : null;
     return { ...next, phase: "choice", pendingChoiceId: landed.id, investOffer: offer };
   }
-  if (landed.kind !== "payday") {
+  if (!truncated && landed.kind !== "payday") {
     next.log = next.log.concat(
       baseEntry(next, landed, {
         t: "resolve",
@@ -1003,7 +1017,7 @@ export function applyRoll(spec, state, roll) {
       }),
     );
   }
-  if (landed.terminal || landed.age === spec.meta.ageEnd) {
+  if (!truncated && (landed.terminal || landed.age === spec.meta.ageEnd)) {
     next = settleNotes(next);
     next = {
       ...next,
