@@ -51,6 +51,16 @@ export function teamSeed(index) {
   return 9000 + index * 131;
 }
 
+// Competition places: 10, 10, 8 become 1, 1, 3. Order inside a tie is team number.
+export function podiumPlaces(rows) {
+  const ranked = rows.map((row, i) => ({ ...row, order: i }))
+    .sort((a, b) => (b.total - a.total) || ((a.team || 0) - (b.team || 0)) || (a.order - b.order));
+  ranked.forEach((row, i) => {
+    row.place = i > 0 && row.total === ranked[i - 1].total ? ranked[i - 1].place : i + 1;
+  });
+  return ranked;
+}
+
 export function blankAnswer() {
   return {
     insurance: "",

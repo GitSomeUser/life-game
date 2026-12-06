@@ -5,7 +5,7 @@ import { DEMO_TEAMS } from "../src/blair.mjs";
 import {
   STORAGE_KEY,
   blankClass, clampCount, cleanName, clearState, clockText, go, indexOfKind, indexOfLives, isDemo,
-  loadState, parseState, pauseTimer, resize, runForTeam, saveState, stageAt, stages, startTimer,
+  loadState, parseState, pauseTimer, podiumPlaces, resize, runForTeam, saveState, stageAt, stages, startTimer,
   teamLabel, teamSeed, timerCue, timerLeft, timerStarted, withGuess,
 } from "../src/class.mjs";
 import { DEMO_SPOTS } from "../src/span.mjs";
@@ -192,4 +192,25 @@ test("a refresh restores the class, and a bad save does not", () => {
   assert.equal(older.names.length, 7);
   clearState(storage);
   assert.equal(loadState(storage), null);
+});
+
+test("a tie shares the rank and the next place skips", () => {
+  const rows = [
+    { team: 1, total: 5 },
+    { team: 2, total: 5 },
+    { team: 3, total: 4 },
+    { team: 4, total: 2 },
+    { team: 5, total: 1 },
+    { team: 6, total: 0 },
+  ];
+  const placed = podiumPlaces(rows);
+  assert.deepEqual(placed.map((row) => row.place), [1, 1, 3, 4, 5, 6]);
+  assert.deepEqual(placed.map((row) => row.team), [1, 2, 3, 4, 5, 6]);
+  const second = podiumPlaces([
+    { team: 4, total: 4 },
+    { team: 1, total: 9 },
+    { team: 2, total: 4 },
+    { team: 3, total: 1 },
+  ]);
+  assert.deepEqual(second.map((row) => [row.team, row.place]), [[1, 1], [2, 2], [4, 2], [3, 4]]);
 });

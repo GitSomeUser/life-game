@@ -4,7 +4,7 @@ import {
 import { drawMascot } from "./mascot.mjs";
 import {
   DIM, FAINT, FILL, GOLD, INK, MONEYC,
-  clamp, ctx, drawBag, eout, fig, sstep, stroke, text, walkPath,
+  clamp, circ, ctx, drawBag, eout, fig, sstep, stroke, text, walkPath,
 } from "./noir.mjs";
 
 const GOOD = "#6fc276";
@@ -37,20 +37,20 @@ function umbrella(x, y, scale, alpha) {
 }
 
 function lockIcon(x, y, scale, alpha) {
-  const s = 56 * scale;
+  const s = 64 * scale;
   const arc = [];
-  for (let i = 0; i <= 12; i += 1) {
-    const th = Math.PI + (i / 12) * Math.PI;
-    arc.push([x + Math.cos(th) * s * 0.28, y - s * 0.05 + Math.sin(th) * s * 0.28]);
+  for (let i = 0; i <= 14; i += 1) {
+    const th = Math.PI + (i / 14) * Math.PI;
+    arc.push([x + Math.cos(th) * s * 0.32, y - s * 0.22 + Math.sin(th) * s * 0.32]);
   }
-  stroke(arc, { w: 2.2, c: INK, seed: 31, a: 0.6, alpha });
+  stroke(arc, { w: 2.6, c: INK, seed: 31, a: 1.1, alpha });
   stroke([
-    [x - s * 0.4, y],
-    [x + s * 0.4, y],
-    [x + s * 0.4, y + s * 0.55],
-    [x - s * 0.4, y + s * 0.55],
-    [x - s * 0.4, y],
-  ], { w: 2, c: GOLD, seed: 32, a: 0.55, alpha, fill: "rgba(212,171,82,.14)" });
+    [x - s * 0.46, y - s * 0.08],
+    [x + s * 0.46, y - s * 0.08],
+    [x + s * 0.46, y + s * 0.5],
+    [x - s * 0.46, y + s * 0.5],
+  ], { close: true, w: 2.6, c: INK, seed: 32, a: 1.1, alpha, fill: "rgba(212,171,82,.82)" });
+  circ(x, y + s * 0.16, s * 0.07, { c: GOLD, fill: GOLD, w: 1.4, seed: 33, a: 0.6, alpha });
 }
 
 function heroPoints() {

@@ -8,7 +8,7 @@ The first screen asks how many groups, in the lower left. Type a number from 1 t
 
 Names show everywhere a number used to: the dots on the triangle, the readout, the Blair tables, the lives, the podium, and the scorecards. Click away from the boxes, then Space to begin. The order, Triangle first or Blair first, is in the corner settings. Triangle first is the default.
 
-The corner of every screen has Start, Back, Forward, and End. End jumps to the podium. Play Again is on that last screen, and it asks before it clears the class.
+The corner of every screen has Start, Back, Forward, and End. End jumps to the podium. A tie shares the rank and the step, and every team tied for first pulses. Play Again is on that last screen, and it asks before it clears the class.
 
 ## Run of show, triangle first
 
@@ -28,7 +28,7 @@ The corner of every screen has Start, Back, Forward, and End. End jumps to the p
 
 **41:00 Blair scoreboard.** The table sits in the middle of the screen. Read each team’s insurance price, the two savings numbers, and good or bad. The practice-round column is that practice total. The total column matches it until the lives add a point. The annuity column is the word, not a dollar. Space.
 
-**43:00 The hundred, team by team.** The goal is on screen now. Type how many of the 100 meet it, then Enter. A guess within 5 scores 1. Anything else scores 0. The coats walk. Health: the ones who clear jump in the gold box. The ones who reach 68 short of the bar stand in white, and a flower grows where someone falls. Frugality: the path runs on faintly past 68, and a money bag marks a life that saved enough, at the age they actually die. A life that did not gets a pebble, a rock, or a blade of grass. Prestige: they throw bills as they walk, and a medal appears at death only if they spent enough. A life that did not just falls. The flashlight follows the coat in front. The words on the screen are “10× pay at 68,” “3× pay at death,” and “a $135,000-a-year life.” Space jumps to the walk, Space again to the score, Space to the next team. Say how many cleared, the point for this round, and the total.
+**43:00 The hundred, team by team.** The goal is on screen now. Type how many of the 100 meet it, then Enter. A guess within 5 scores 1. Anything else scores 0. The coats walk. Health: the ones who clear jump in the gold box. The ones who reach 68 short of the bar stand in white, and a flower grows where someone falls. Frugality: the path runs on faintly past 68, out to the latest death. A money bag marks a life that saved enough, in a short column at the age they actually die. A life that did not gets a pebble, a rock, or a blade of grass in that same column. Prestige: they throw bills as they walk, and a medal appears at death only if they spent enough, again at that age. A life that did not just falls. The flashlight follows the coat in front. The words on the screen are “10× pay at 68,” “3× pay at death,” and “a $135,000-a-year life.” Space jumps to the walk, Space again to the score, Space to the next team. Say how many cleared, the point for this round, and the total.
 
 **53:00 Podium.** First in the middle, second and third lower on the sides, the rest on the low step.
 
