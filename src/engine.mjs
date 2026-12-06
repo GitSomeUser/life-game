@@ -615,7 +615,7 @@ function settleLanding(spec, state, space) {
   let applied = space.flavor
     ? { cash: state.cash, salary: state.salary, salaryBase: state.salaryBase || 0, cashDelta: 0, salaryDelta: 0, salarySet: null }
     : applyEffects(state.cash, state.salary, space, ratesFor(spec, state), state.salaryBase || 0, state.mode, spec);
-  if (state.mode === "life" && covered(state, space.cover)) applied = waiveHit(applied);
+  if ((state.mode === "life" || state.mode === "lifespan-plus") && covered(state, space.cover)) applied = waiveHit(applied);
   if (state.mode === "life" && space.id === "quiet-50") {
     if (state.housing === "rent") {
       const rent = space.lifeRent || 0;

@@ -170,7 +170,7 @@ export function runForTeam(_spec, { point, lives = 100, guess = 0, index = 0, bl
   return {
     point,
     rule,
-    readout: pillarProfile(point),
+    readout: { ...pillarProfile(point), ...(run.realized || {}) },
     guess: g,
     run,
     blair,

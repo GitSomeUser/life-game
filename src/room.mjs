@@ -627,7 +627,7 @@ function escapeHtml(s) {
 function openOneCard(i) {
   const spot = classState.spots[i];
   if (!spot) return;
-  const readout = remember(spot);
+  const readout = rowFor(i)?.readout || remember(spot);
   const q = new URLSearchParams({
     team: String(i + 1),
     name: teamLabel(classState, i),
@@ -643,8 +643,8 @@ function printAll() {
   const scores = blairScores(classState.answers);
   const blocks = classState.answers.map((raw, i) => {
     const spot = classState.spots[i];
-    const read = spot ? remember(spot) : null;
     const run = spot ? rowFor(i) : null;
+    const read = run?.readout || (spot ? remember(spot) : null);
     const line = (name, value) => `<li><span>${name}</span><b>${value}</b></li>`;
     const readPct = (n) => `${Math.round(n * 100)}%`;
     const readTimes = (n) => `${n.toFixed(1)}×`;
@@ -663,7 +663,7 @@ function printAll() {
         ${line("Annuity", escapeHtml(raw.annuity || "—"))}
         ${line("Guess", classState.guesses[i] ?? "—")}
         ${line("Cleared", run ? `${run.run.reached} of ${run.run.lives.length}` : "—")}
-        ${line(`<img src="${mascotHref()}" alt="" width="48" height="48"> Blair`, scores[i])}
+        ${line(`<img src="${mascotHref()}" alt="" style="height:32px;width:auto"> Blair`, scores[i])}
         ${line("This round", run && classState.guesses[i] != null ? run.points : "—")}
         ${line("Total", run ? run.total : scores[i])}
       </ul>
@@ -943,8 +943,8 @@ function drawChart(t) {
   const scores = blairScores(classState.answers);
   const rows = classState.answers.map((raw, i) => {
     const spot = classState.spots[i];
-    const read = spot ? remember(spot) : null;
     const run = spot ? rowFor(i) : null;
+    const read = run?.readout || (spot ? remember(spot) : null);
     const answer = numericAnswer(raw);
     const practice = scores[i] || 0;
     const point = run && classState.guesses[i] != null ? run.points : null;

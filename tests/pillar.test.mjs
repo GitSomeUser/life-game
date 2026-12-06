@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   assignSector, calibrate, extremity, guessPoint, pillarProfile, runPillar,
 } from "../src/pillar.mjs";
+import { choicePlan, STUDY } from "../src/policy.mjs";
 
 const CORNERS = {
   health: { h: 1, w: 0, f: 0 },
@@ -51,21 +52,44 @@ test("a guess within five scores 1", () => {
   assert.equal(guessPoint(null, 23), 0);
 });
 
-test("many seeds land on the pillar targets, and the themes separate", () => {
-  const report = calibrate(40, 100);
-  for (const name of ["health", "frugality", "prestige"]) {
-    const row = report[name];
-    assert.ok(Math.abs(row.meanSurvival - row.survival) < 0.02, `${name} survival ${row.meanSurvival}`);
-    assert.ok(row.meanWins > 0.5 && row.meanWins < 1, `${name} wins ${row.meanWins}`);
-  }
-  assert.ok(report.health.survival - report.frugality.survival > 0.1);
-  assert.ok(report.frugality.survival - report.prestige.survival > 0.1);
-  assert.ok(report.frugality.savings - report.health.savings > 0.05);
-  assert.ok(report.health.savings - report.prestige.savings > 0.05);
-  assert.ok(Math.abs(report.health.meanWins - report.prestige.meanWins) > 0.05);
-  assert.ok(Math.abs(report.frugality.meanWins - report.prestige.meanWins) > 0.05);
-  const again = runPillar(CORNERS.health, 100, 9000);
-  const once = runPillar(CORNERS.health, 100, 9000);
+test("a corner's choices are the stated habits, and an interior dot blends them", () => {
+  const health = choicePlan(CORNERS.health);
+  const frugal = choicePlan(CORNERS.frugality);
+  const prestige = choicePlan(CORNERS.prestige);
+  assert.equal(health.study, STUDY.health);
+  assert.equal(prestige.study, STUDY.prestige);
+  assert.equal(frugal.study, STUDY.frugality);
+  assert.equal(health.healthCover, 1);
+  assert.equal(health.propertyCover, 1);
+  assert.equal(frugal.healthCover, 0);
+  assert.equal(prestige.propertyCover, 0);
+  assert.equal(health.own, 0);
+  assert.equal(frugal.own, 0);
+  assert.equal(prestige.own, 1);
+  assert.equal(frugal.course, 1);
+  assert.equal(prestige.course, 0);
+  assert.ok(prestige.stock > frugal.stock);
+  assert.ok(prestige.stockShare > frugal.stockShare);
+  const mid = choicePlan({ h: 0.5, w: 0.5, f: 0 });
+  assert.ok(Math.abs(mid.study - (STUDY.health + STUDY.prestige) / 2) < 1e-9);
+  assert.ok(Math.abs(mid.own - 0.5) < 1e-9);
+  assert.ok(Math.abs(mid.healthCover - 0.5) < 1e-9);
+});
+
+test("the same seed replays, and health wins are not survival", () => {
+  const once = runPillar(CORNERS.health, 40, 9000);
+  const again = runPillar(CORNERS.health, 40, 9000);
   assert.equal(again.reached, once.reached);
   assert.equal(again.lives[4].age, once.lives[4].age);
+  assert.equal(again.lives[4].cash, once.lives[4].cash);
+  assert.equal(again.lives[4].salary > 0, true);
+  const alive = once.lives.filter((life) => !life.dead).length;
+  assert.notEqual(once.reached, alive);
+  assert.ok(once.realized.survival > once.reached / 40);
+  const other = runPillar(CORNERS.health, 40, 9131);
+  assert.notEqual(other.lives[4].cash, once.lives[4].cash);
+  const report = calibrate(4, 20);
+  assert.equal(report.health.wins.length, 4);
+  assert.ok(report.health.maxWins - report.health.minWins > 0, "health seeds should spread");
+  assert.ok(report.health.meanWins < report.health.meanSurvival);
 });

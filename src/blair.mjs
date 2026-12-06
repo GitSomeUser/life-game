@@ -1,4 +1,4 @@
-import { ANCHORS, scoreAnswer, withinFive } from "./anchors.mjs";
+import { ANCHORS, scoreAnswer } from "./anchors.mjs";
 
 export const PROBLEMS = [
   {
@@ -182,10 +182,16 @@ export function cleanDeal(value) {
   return v === "good" || v === "bad" ? v : "";
 }
 
+function exactDollar(guess, anchor) {
+  const g = Number(guess);
+  if (!Number.isFinite(g) || !Number.isFinite(anchor)) return false;
+  return Math.abs(g - anchor) <= 1;
+}
+
 export function practiceScore(team = {}) {
-  const insurance = withinFive(team.insurance, PRACTICE.insurance) ? 1 : 0;
-  const later = withinFive(team.savingsFuture, PRACTICE.savingsFuture) ? 1 : 0;
-  const today = withinFive(team.savingsPresent, PRACTICE.savingsPresent) ? 1 : 0;
+  const insurance = exactDollar(team.insurance, PRACTICE.insurance) ? 1 : 0;
+  const later = exactDollar(team.savingsFuture, PRACTICE.savingsFuture) ? 1 : 0;
+  const today = exactDollar(team.savingsPresent, PRACTICE.savingsPresent) ? 1 : 0;
   const annuity = cleanDeal(team.annuity) === PRACTICE.annuityDeal ? 1 : 0;
   return {
     insurance,

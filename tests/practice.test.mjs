@@ -17,7 +17,7 @@ test("the practice anchors are the rounded expected values", () => {
   assert.ok(loss.atTen < 0 && loss.today < 0);
 });
 
-test("a dollar within 5 percent scores 1, and the insurance deal is not scored", () => {
+test("a dollar off scores 1, and the insurance deal is not scored", () => {
   const right = practiceScore({
     insurance: PRACTICE.insurance,
     insuranceDeal: "good",
@@ -35,8 +35,11 @@ test("a dollar within 5 percent scores 1, and the insurance deal is not scored",
   const flipped = practiceScore({ ...right, insurance: PRACTICE.insurance, insuranceDeal: "bad", annuity: "good" });
   assert.equal(flipped.insurance, 1);
   assert.equal(flipped.annuity, 0);
-  assert.equal(practiceScore({ insurance: Math.round(PRACTICE.insurance * 1.049) }).insurance, 1);
-  assert.equal(practiceScore({ insurance: Math.round(PRACTICE.insurance * 1.06) }).insurance, 0);
+  assert.equal(practiceScore({ insurance: PRACTICE.insurance + 1 }).insurance, 1);
+  assert.equal(practiceScore({ insurance: PRACTICE.insurance - 1 }).insurance, 1);
+  assert.equal(practiceScore({ insurance: PRACTICE.insurance + 2 }).insurance, 0);
+  assert.equal(practiceScore({ savingsFuture: PRACTICE.savingsFuture + 1 }).later, 1);
+  assert.equal(practiceScore({ savingsPresent: PRACTICE.savingsPresent - 1 }).today, 1);
   assert.equal(practiceScore({ annuity: "180768" }).annuity, 0);
   assert.equal(practiceScore({}).total, 0);
 });

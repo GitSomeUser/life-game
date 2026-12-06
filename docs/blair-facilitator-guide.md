@@ -16,13 +16,13 @@ The corner of every screen has Start, Back, Forward, and End. End jumps to the p
 
 **3:00 Placement, one screen.** The same triangle stays up. Group 1 clicks once, and that dot locks. Space calls Group 2 on the same screen, then the rest, in order. Nobody sits in the middle: the dot joins the nearest corner. A dot in the exact center is given a corner by the class seed. The readout is survival to 68, the savings rate, and income. The corner’s goal stays off this screen.
 
-**11:00 The chart.** Columns are the teams. Rows are survival to 68, the savings rate, the spending rate, income, how many cleared, the three practice answers, the guess, the guess point, and the total. Spending is 1 minus the savings rate. It fills in as the class goes on. Start the timer here. Space.
+**11:00 The chart.** Columns are the teams. Rows are survival to 68, the savings rate, the spending rate, income, how many cleared, the three practice answers, the guess, the guess point, and the total. Those four rates are what the hundred lives actually did. Start the timer here. Space.
 
 **14:00 Title.** Three cards: Insurance, Savings, Annuity. No good or bad yet. Space.
 
-**15:00 Insurance.** Read: 90% chance you live 30 more years, 10% chance you don’t. If you don’t, the policy pays $1,000,000 at the end of the 30 years. What is the fair price to pay today? The chart is the 90% who are still living, and the 10% who are not. Teams work on paper, on the clock. Type each fair price. Good or bad is on the screen and is not scored, because no premium is quoted. Space shows the fair price, what the team scored this round, and the total score. The fair price is $23,138. A number within ±5% scores 1. Anything else scores 0. The ±5% is not written on the screen.
+**15:00 Insurance.** Read: 90% chance you live 30 more years, 10% chance you don’t. If you don’t, the policy pays $1,000,000 at the end of the 30 years. What is the fair price to pay today? The chart is the 90% who are still living, and the 10% who are not. Teams work on paper, on the clock. Type each fair price. Good or bad is on the screen and is not scored, because no premium is quoted. Space shows the fair price, what the team scored this round, and the total score. The fair price is $23,138. The dollar scores 1 when it matches, or is off by $1. Anything else scores 0. The tolerance is not written on the screen.
 
-**23:00 Savings.** Set aside $10,000 at the end of every year for 10 years, at 5%. There is a 50% chance that in year 5 you lose $50,000. What does that pile become? What is it worth today? The screen is a 10-row table plus the year-5 loss row. Students add a column. Nothing on the screen is a formula. Type the pile and today. Each one scores 1 if it is within 5%, so this round can be 2. The pile is $93,872. Worth today is $57,628.
+**23:00 Savings.** Set aside $10,000 at the end of every year for 10 years, at 5%. There is a 50% chance that in year 5 you lose $50,000. What does that pile become? What is it worth today? The screen is a 10-row table plus the year-5 loss row. Students add a column. Nothing on the screen is a formula. Type the pile and today. Each one scores 1 on an exact dollar, or a dollar off, so this round can be 2. The pile is $93,872. Worth today is $57,628.
 
 **32:00 Annuity.** The company offers a $1,000,000 annuity. You receive $100,000 at the end of each year. A 50% chance you survive year 5, a 50% chance you survive year 10, and no one survives year 11. The chart is that step. Ask only: good deal or bad deal? Teams do not type a dollar. Space shows “Bad deal.” Bad scores 1. Good scores 0. The stream is worth about $602,561, which is not shown.
 
@@ -58,20 +58,26 @@ This class saves under its own key, so a class saved by the earlier version is l
 
 ## The practice answers
 
-These stay off the student screens. The reveal screens show the reference answer, “scored this round,” and “total score.” They do not show the tolerance. Discount at 5%. Payments at the end of the year. A dollar scores 1 when it is within ±5% of the answer below, and 0 otherwise. Good or bad scores 1 on an exact match. The most a team can score in the practice is 4. The lives guess is a different rule: 1 when the guess is within 5 of the count, not within 5%.
+These stay off the student screens. The reveal screens show the reference answer, “scored this round,” and “total score.” They do not show the tolerance. Discount at 5%. Payments at the end of the year. A dollar scores 1 when it matches the answer below, or is off by $1, and 0 otherwise. Good or bad scores 1 on an exact match. The most a team can score in the practice is 4. The lives guess is a different rule: 1 when the guess is within 5 of the count.
 
 - Insurance. `1,000,000 × 10% / (1.05)^30` = **$23,138**. The good or bad button is not scored.
 - Savings, the pile. Ten deposits of $10,000, grown to year 10, minus half of $50,000 grown from year 5 = **$93,872**. The on-screen column sums to this.
 - Savings, today. The same rows discounted to today = **$57,628**.
 - Annuity. $100,000 at the end of each year for years 1–5, and $50,000 for years 6–10 = **$602,561**. That is less than $1,000,000, so the deal is **bad**.
 
-A life saves its savings rate of that year’s pay, every year from 18 until death or 68. Spending is the rest. Income does not change. At a corner the targets are exact. Between the center and a corner, the stats move toward that corner.
+Each of the 100 lives plays a Life$pan+ game: the spinner, the events, insurance, the stock and loan stops, own or rent, study or work, and the mortality table. The board stays off this screen. The team’s dot picks the choices. An interior dot blends the corner probabilities.
 
-- Health. 90% reach 68. Savings rate 20%. Income $80,000. A life clears only when it is alive at 68 and years from 18 times the savings rate is at least 10. In this sector the savings rate stays 20%, so 50 years is exactly 10.0×. Every survivor clears, and a death never does, so cleared matches the number still alive. About 90 of 100 do.
-- Frugality. 75% reach 68. Savings rate 30%. Income $80,000. A life clears when years from 18 times the savings rate is at least 3, whether it is alive or dead. At the corner that is 10 years, age 28. About 94 of 100 do.
-- Prestige. 60% reach 68. Savings rate 10%, so they spend 90%. Income $120,000. A life clears when years from 18 times the spending rate is at least 20, at death or at 68. At the corner that is just over 22 years, age 41. About 79 of 100 do.
+- Health buys health insurance and house-and-car insurance, and rents. Study is a coin flip. The course, the cards, and the operation are likely. The stock stake is modest.
+- Frugality buys no insurance, rents, takes the course, pays the cards, and lends a small slice. Study is about 30%. The stock stake is small.
+- Prestige buys no insurance, owns, skips the course, and stakes more of whatever cash is there. Study is about 70%. The cards and the operation are usually declined.
 
-Each life draws one chance of death per year and nothing else. The age of death is the only per-life randomness. Savings, spending, and income follow from that age and the team’s dot. The same dot and the same team seed replay the same coats.
+Own is $100,000 down. Rent is $60,000 now and $70,000 at the roof. An owner flips a coin on a $75,000 roof, and house-and-car insurance waives that repair.
+
+A life clears on its own salary, savings, and spending. Health: alive at 68 with cash at least 10 times that year’s pay. Frugality: cash at least 3 times pay, at death or at 68. Prestige: spending at least 20 times pay, at death or at 68. The chart’s survival, savings rate, spending rate, and income are the averages of those 100 games. The savings rate is ending cash divided by pay, divided by years lived. Spending is the same with the money spent.
+
+Over 80 seeds of 100 lives, a health corner clears about 46% (seeds ran from 35% to 61%) while about 98% are still alive, so cleared is not the number still alive. Frugality clears about 99.7% and prestige about 99.3%. The board’s low spending at frugality, and a lifetime of living costs at prestige, put almost every life past 3× saved and 20× spent. The center, scored as health, clears about 97%, in line with how many are alive, because that dot does not spend like the health corner.
+
+The same dot and the same team seed replay the same coats.
 
 The guess scores 1 when it is within 5 of that count. The practice is at most 4, and the lives add at most 1. Each team’s run uses its own dot and its own seed, so a rerun gives the same coats.
 

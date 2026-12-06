@@ -177,44 +177,35 @@ function fig(f) {
   if (f.umbrella) hB = add(sh, [-0.2, -0.02]);
   if (f.money && !f.pointAt) hF = add(sh, [0.24, -0.08]);
   const aF = ik(sh[0], sh[1], hF[0], hF[1], SK.ua, SK.fa, -1), aB = ik(sh[0] - .01, sh[1], hB[0], hB[1], SK.ua, SK.fa, -1);
-  const lw = Math.max(2.2, s * .03), C = f.c || INK;
-  const rim = f.rim || (C === INK ? GOLD : C);
-  const coatFill = !f.fill || f.fill === FILL ? "#3a332c" : f.fill;
-  const cloth = "#3c362f";
+  const lw = Math.max(1.5, s * .013), C = f.c || INK, CB = f.cb || "#9d988e";
   ctx.lineCap = "round"; ctx.lineJoin = "round";
   const ln = (pts, c, w, k) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath();
     pts.forEach((p, i) => { const q = P(p), x = q[0] + jit(i * 3 + k, sd * 13, .45), y = q[1] + jit(i * 3 + k + 1, sd * 13, .45); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); };
-  ln([sh, aB[0], aB[1]], coatFill, Math.max(4, lw * 2.6), 1);
-  ln([sh, aB[0], aB[1]], rim, Math.max(1.4, lw * .55), 11);
+  ln([sh, aB[0], aB[1]], CB, lw, 1);
   if (f.bike) bike(P, f.bike, lw, C, sd);
-  ln([hip, legs[1][0], legs[1][1], add(legs[1][1], [.055, 0])], cloth, Math.max(2.6, s * .04), 2);
-  ln([hip, legs[0][0], legs[0][1], add(legs[0][1], [.06, 0])], cloth, Math.max(2.8, s * .045), 3);
+  ln([hip, legs[1][0], legs[1][1], add(legs[1][1], [.045, 0])], CB, lw, 2);
+  ln([hip, legs[0][0], legs[0][1], add(legs[0][1], [.05, 0])], C, lw, 3);
   const kn = mul(add(legs[0][0], legs[1][0]), .5), hemC = add(hip, mul(sub(kn, hip), .9));
   const cs = f.sway ?? (-(1 - st) * .03 + .01 * Math.sin(TT * 1.6 + sd));
-  const coat = [
-    add(sh, rot([-.16, .02], lean)), add(sh, rot([.15, .02], lean)),
-    add(hip, [.11, .03]), add(hemC, [.17 + cs * .35, 0]),
-    add(hemC, [-.18 + cs, -.012]), add(hip, [-.12, .03]),
-  ];
+  const coat = [add(sh, rot([-.055, .005], lean)), add(sh, rot([.05, .005], lean)), add(hip, [.075, .03]),
+    add(hemC, [.105 + cs * .5, 0]), add(hemC, [-.12 + cs, -.012]), add(hip, [-.085, .03])];
   ctx.beginPath(); coat.forEach((p, i) => { const q = P(p), x = q[0] + jit(i, sd * 7, .6), y = q[1] + jit(i + 9, sd * 7, .6); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-  ctx.closePath(); ctx.fillStyle = coatFill; ctx.fill(); ctx.strokeStyle = rim; ctx.lineWidth = Math.max(2.2, lw); ctx.stroke();
-  ln([add(sh, rot([-.145, -.004], lean)), add(sh, rot([.135, -.004], lean))], rim, Math.max(1.6, lw * .75), 14);
-  ln([neck, add(hip, [.03, .04])], rim, lw * .45, 4);
-  if (f.cane) { const hq = aF[1]; ln([hq, [hq[0] + .03, Math.min(feet[0][1], feet[1][1])]], rim, lw * .8, 5); }
-  ln([sh, aF[0], aF[1]], coatFill, Math.max(4, lw * 2.6), 6);
-  ln([sh, aF[0], aF[1]], rim, Math.max(1.4, lw * .55), 16);
-  const hq = P(head), hr = .062 * s;
-  ctx.beginPath(); ctx.arc(hq[0] + jit(1, sd, .4), hq[1] + jit(2, sd, .4), hr, 0, 7); ctx.fillStyle = coatFill; ctx.fill();
-  ctx.strokeStyle = rim; ctx.lineWidth = lw; ctx.stroke();
+  ctx.closePath(); ctx.fillStyle = f.fill || FILL; ctx.fill(); ctx.strokeStyle = C; ctx.lineWidth = lw; ctx.stroke();
+  ln([neck, add(hip, [.03, .04])], C, lw * .55, 4);
+  if (f.cane) { const hq = aF[1]; ln([hq, [hq[0] + .03, Math.min(feet[0][1], feet[1][1])]], C, lw * .8, 5); }
+  ln([sh, aF[0], aF[1]], C, lw, 6);
+  const hq = P(head), hr = .05 * s;
+  ctx.beginPath(); ctx.arc(hq[0] + jit(1, sd, .4), hq[1] + jit(2, sd, .4), hr, 0, 7); ctx.fillStyle = f.fill || FILL; ctx.fill();
+  ctx.strokeStyle = C; ctx.lineWidth = lw; ctx.stroke();
   const look = f.look ?? 1;
-  ln([add(head, rot([.052 * look, -.004], hang)), add(head, rot([.078 * look, -.02], hang))], rim, lw * .8, 7);
-  if (f.laugh) { const m = P(add(head, rot([.03 * look, -.03], hang))); ctx.beginPath(); ctx.ellipse(m[0], m[1], s * .012, s * .016 * (.6 + .4 * Math.abs(Math.sin(TT * 18))), 0, 0, 7); ctx.fillStyle = rim; ctx.fill(); }
+  ln([add(head, rot([.047 * look, -.004], hang)), add(head, rot([.068 * look, -.02], hang))], C, lw * .8, 7);
+  if (f.laugh) { const m = P(add(head, rot([.03 * look, -.03], hang))); ctx.beginPath(); ctx.ellipse(m[0], m[1], s * .012, s * .016 * (.6 + .4 * Math.abs(Math.sin(TT * 18))), 0, 0, 7); ctx.fillStyle = C; ctx.fill(); }
   const hb = add(head, [0, f.hatLift || 0]), ha = hang + (f.hatTilt || 0);
-  const crown = [rot([-.07, .028], ha), rot([-.062, .12], ha), rot([.064, .12], ha), rot([.072, .028], ha)].map(v => add(hb, v));
+  const crown = [rot([-.05, .03], ha), rot([-.044, .112], ha), rot([.046, .112], ha), rot([.052, .03], ha)].map(v => add(hb, v));
   ctx.beginPath(); crown.forEach((p, i) => { const q = P(p); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); ctx.closePath();
-  ctx.fillStyle = coatFill; ctx.fill(); ctx.strokeStyle = rim; ctx.lineWidth = lw; ctx.stroke();
-  ln([add(hb, rot([-.055, .05], ha)), add(hb, rot([.058, .05], ha))], f.band || rim, lw * (f.band ? 1.5 : .7), 8);
-  ln([add(hb, rot([-.15, .026], ha)), add(hb, rot([.16, .026], ha))], rim, Math.max(2.4, lw * 1.35), 9);
+  ctx.fillStyle = f.fill || FILL; ctx.fill(); ctx.strokeStyle = C; ctx.lineWidth = lw; ctx.stroke();
+  ln([add(hb, rot([-.047, .052], ha)), add(hb, rot([.049, .052], ha))], f.band || C, lw * (f.band ? 1.3 : .6), 8);
+  ln([add(hb, rot([-.088, .03], ha)), add(hb, rot([.092, .03], ha))], C, lw * 1.1, 9);
   if (f.umbrella) carryUmbrella(P(aB[1]), s);
   if (f.money) carryBill(P(aF[1]), s, sd);
   ctx.restore();
