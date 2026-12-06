@@ -351,8 +351,10 @@ function drawPayout(t) {
   caps("PAYOUT", x0, top - 16, { alpha: f, c: GOLD });
 }
 
+const READ = "#d6d1c6";
+
 function deckLine(label, value, y, alpha) {
-  text(label, 90, y, { font: "400 32px Didot, Georgia, serif", c: DIM, alpha });
+  text(label, 90, y, { font: "400 32px Didot, Georgia, serif", c: READ, alpha });
   text(value, 720, y, { font: "400 32px Didot, Georgia, serif", c: GOLD, alpha });
 }
 
@@ -381,18 +383,18 @@ function drawDeck(deal, t, step) {
   text("Bad deal. $1,000,000 is more than the stream is worth.", 120, 268, {
     font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: "#e0604f", alpha: a,
   });
-  caps("YEAR", 120, 312, { alpha: a });
-  caps("PAID TO", 280, 312, { alpha: a });
-  caps("EXPECTED PAYMENT", 520, 312, { alpha: a });
-  caps("PRESENT VALUE SO FAR", 820, 312, { alpha: a });
+  caps("YEAR", 120, 312, { alpha: a, c: READ });
+  caps("PAID TO", 280, 312, { alpha: a, c: READ });
+  caps("EXPECTED PAYMENT", 520, 312, { alpha: a, c: READ });
+  caps("PRESENT VALUE SO FAR", 820, 312, { alpha: a, c: READ });
   const rows = Math.max(0, Math.min(10, step | 0));
   for (let i = 0; i < rows; i += 1) {
     const row = ANNUITY_ROWS[i];
     const y = 348 + i * 30;
     const show = sstep(0.05 * i, 0.25 + 0.05 * i, t);
-    text(`Year ${row.year}`, 120, y, { font: "400 24px Didot, Georgia, serif", c: INK, alpha: show });
-    text(row.who, 280, y, { font: "400 24px Didot, Georgia, serif", c: DIM, alpha: show });
-    text(`$${money(row.pay)}`, 520, y, { font: "400 24px Didot, Georgia, serif", c: INK, alpha: show });
+    text(`Year ${row.year}`, 120, y, { font: "400 24px Didot, Georgia, serif", c: READ, alpha: show });
+    text(row.who, 280, y, { font: "400 24px Didot, Georgia, serif", c: READ, alpha: show });
+    text(`$${money(row.pay)}`, 520, y, { font: "400 24px Didot, Georgia, serif", c: GOLD, alpha: show });
     text(`$${money(row.total)}`, 820, y, { font: "400 24px Didot, Georgia, serif", c: GOLD, alpha: show });
   }
 }

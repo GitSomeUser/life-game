@@ -13,12 +13,13 @@ export const PILLARS = {
   prestige: { survival: 0.78, savings: 0.12, income: 114000 },
 };
 
-// Real yearly returns: the research nominal means, minus about 3 points of inflation.
-// Pay stays flat, so a multiple of pay is in today's dollars. A year cannot lose more than half.
+// Real yearly returns, a little under the research means minus about 3 points of
+// inflation. Saving starts at 25, so the multiple comes from those years. A year
+// cannot lose more than half.
 export const CORNER_RETURNS = {
-  health: { mean: 0.06, sd: 0.12 },
-  prestige: { mean: 0.08, sd: 0.18 },
-  frugality: { mean: 0.03, sd: 0.07 },
+  health: { mean: 0.036, sd: 0.1 },
+  prestige: { mean: 0.055, sd: 0.15 },
+  frugality: { mean: 0.02, sd: 0.06 },
 };
 export const RETURN_FLOOR = -0.5;
 export const PRESTIGE_MULTIPLE = 13;
@@ -27,17 +28,20 @@ export const SPEND_DISCOUNT = 0.04;
 // These three are the knobs that put about 25 of 100 prestige lives over 13×.
 export const PRESTIGE = {
   share: 0.5,
-  payout: 3,
-  betYears: 1.8,
+  payout: 2.7,
+  betYears: 1.65,
 };
-// Real career raises. Returns above are already net of inflation, so this growth is
-// raises, and the 10× bar is of final pay. Without it, a saver who sets aside more
-// than Prestige still clears 10× easily, and Prestige would not be the spender.
-export const PAY_GROWTH = { rate: 0.045 };
+// Real career raises, about what Fidelity's 10× rule assumes. The board's pay
+// figures are a class-sized paycheck after PAY_LEVEL, so a spin lands near
+// $35–50k and a life of 1.8% raises stays in today's dollars.
+export const PAY_GROWTH = { rate: 0.02 };
+export const PAY_LEVEL = 0.55;
+// Saving starts at 25, after school. Earlier pay is spent.
+export const SAVE_FROM = 25;
 
 function scalePay(pay, age) {
   const k = Math.max(0, (age ?? 18) - 18);
-  return (pay || 0) * (1 + PAY_GROWTH.rate) ** k;
+  return (pay || 0) * PAY_LEVEL * (1 + PAY_GROWTH.rate) ** k;
 }
 
 function mulberry(seed) {
@@ -198,6 +202,7 @@ function tally(state) {
   for (const entry of state.log || []) pay += entry.yearPay || 0;
   const salary = state.finalPay || state.salary || 0;
   const cash = state.cash || 0;
+  const startPay = state.startPay || 0;
   const expenses = state.expenses || 0;
   const retired = Boolean(state.death?.retired);
   const workingDeath = Boolean(state.death) && !retired;
@@ -220,6 +225,7 @@ function tally(state) {
     finalAge,
     retirementYears,
     salary,
+    startPay,
     cash,
     cashAt68,
     expenses,
@@ -398,7 +404,7 @@ function retireScale(point) {
 
 // Each retirement year spends a slice of the pile. The slice is above that corner's
 // typical return, so the average line falls. Prestige's slice is wider.
-export const RETIRE_SPEND = { health: 0.13, frugality: 0.07, prestige: 0.18 };
+export const RETIRE_SPEND = { health: 0.13, frugality: 0.063, prestige: 0.18 };
 
 function retirementDraw(point, cash) {
   const { h, w, f } = dotWeights(point);
@@ -462,6 +468,7 @@ function bank(state, cashBefore, logFrom, rate, point, rng) {
   let spendDollars = state.spendDollars || 0;
   let finalPay = state.finalPay || 0;
   let wageSum = state.wageSum || 0;
+  let startPay = state.startPay || 0;
   let careerBet = Boolean(state.careerBet);
   let betResolved = Boolean(state.betResolved);
   for (const year of years) {
@@ -469,10 +476,12 @@ function bank(state, cashBefore, logFrom, rate, point, rng) {
     cash *= 1 + drawn;
     const pay = scalePay(year.pay || 0, year.age);
     if (pay > 0) {
+      if (!startPay) startPay = pay;
       finalPay = pay;
       wageSum += pay;
     }
-    const save = pay * rate;
+    const saving = (year.age ?? 18) >= SAVE_FROM;
+    const save = saving ? pay * rate : 0;
     const spend = Math.max(0, pay - save) * countedShare(point);
     cash += save;
     contribution += save;
@@ -533,6 +542,7 @@ function bank(state, cashBefore, logFrom, rate, point, rng) {
     spendPV,
     spendDollars,
     finalPay,
+    startPay,
     wageSum,
     careerBet,
     betResolved,

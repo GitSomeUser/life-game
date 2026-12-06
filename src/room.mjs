@@ -314,15 +314,16 @@ function drawTriangle(t) {
   if (classOn && classState.spots.some((spot) => !spot)) {
     const icons = [
       (x, y, a) => iconUmbrella(x, y, a, 0.9),
-      (x, y, a) => iconHeart(x, y, a, 1.15 + 0.1 * Math.sin(t * 5)),
-      (x, y, a) => iconBank(x, y, a, (t % 1.8) / 1.8),
+      (x, y, a) => iconHeart(x, y, a, 1.15 + 0.12 * Math.sin(t * 5)),
+      (x, y, a) => iconBank(x, y, a, (t % 1.6) / 1.6),
       (x, y, a) => iconMedal(x, y - 20, a),
     ];
-    const phase = Math.floor(t * 0.9) % icons.length;
-    icons.forEach((draw, i) => {
-      const on = i === phase;
-      draw(1280, 430 + i * 78, on ? 1 : 0.28);
-    });
+    const span = 1.6;
+    const turn = (t / span) % icons.length;
+    const index = Math.floor(turn) % icons.length;
+    const frac = turn - Math.floor(turn);
+    const fade = frac < 0.12 ? frac / 0.12 : frac > 0.82 ? (1 - frac) / 0.18 : 1;
+    icons[index](1280, 460, fade);
   }
   for (let i = 0; i < teams; i += 1) {
     if (classOn && !classState.spots[i]) continue;
@@ -666,7 +667,12 @@ function saveClass() {
   try { saveState(localStorage, classState); } catch { /* storage off */ }
 }
 
+let clock = 0;
+let clockAt = performance.now();
+
 function restart(at = 0) {
+  clock = at;
+  clockAt = performance.now();
   started = performance.now() - at * 1000;
 }
 
@@ -879,9 +885,12 @@ function paintSetup(stage) {
 }
 
 function paintGuess(stage) {
-  const wait = stage.kind === "lives" && classState.spots[stage.team] && classState.guesses[stage.team] == null;
+  const wait = stage.kind === "lives" && chapter < 1 && classState.spots[stage.team] && classState.guesses[stage.team] == null;
   guessEl.classList.toggle("open", !!wait);
-  if (!wait) guessEl.dataset.armed = "";
+  if (!wait) {
+    guessEl.dataset.armed = "";
+    if (document.activeElement === guessInput) guessInput.blur();
+  }
   else if (!guessEl.dataset.armed) {
     guessEl.dataset.armed = "1";
     const ask = document.getElementById("guess-ask");
@@ -926,7 +935,7 @@ function beep(count) {
 
 let lastLeft = null;
 function paintTimer(stage) {
-  const shown = stage.kind === "summary" || (stage.kind === "problem" && classState.beat === 0);
+  const shown = stage.kind === "summary" || stage.kind === "problem";
   const timer = classState.timer;
   const left = timerLeft(timer, Date.now());
   document.body.classList.toggle("timer-on", shown);
@@ -997,11 +1006,16 @@ function paintNav() {
   if (finish) finish.hidden = stage.kind !== "round";
 }
 
+let timerRewind = false;
+
 function classForward() {
+  if (timerRewind) {
+    classState = rewindTimer(classState);
+    timerRewind = false;
+  }
   const stage = stageAt(classState);
   if (stage.kind === "problem" && (classState.beat | 0) < breakdownSteps(stage.deal)) {
     classState.beat = (classState.beat | 0) + 1;
-    classState = rewindTimer(classState);
     restart(0);
     saveClass();
     return;
@@ -1011,7 +1025,6 @@ function classForward() {
     if (!classState.spots[who]) return;
     if (who < classState.teams - 1) {
       classState.beat = who + 1;
-      classState = rewindTimer(classState);
       saveClass();
       return;
     }
@@ -1024,18 +1037,19 @@ function classForward() {
       return;
     }
   }
-  classState = rewindTimer(go(classState, 1));
+  classState = go(classState, 1);
   chapter = 0;
+  guessEl.classList.remove("open");
   entryEl.dataset.sig = "";
   restart(0);
   saveClass();
 }
 
 function classBack() {
+  timerRewind = true;
   const stage = stageAt(classState);
   if (stage.kind === "problem" && classState.beat > 0) {
     classState.beat -= 1;
-    classState = rewindTimer(classState);
     entryEl.dataset.sig = "";
     restart(0);
     saveClass();
@@ -1043,7 +1057,6 @@ function classBack() {
   }
   if (stage.kind === "place" && (classState.beat | 0) > 0) {
     classState.beat -= 1;
-    classState = rewindTimer(classState);
     saveClass();
     return;
   }
@@ -1057,7 +1070,7 @@ function classBack() {
   classState = go(classState, -1);
   if (stageAt(classState).kind === "place" && (classState.round || 1) === 1) classState.beat = classState.teams - 1;
   if (stageAt(classState).kind === "setup") classState = resetProgress(classState);
-  classState = rewindTimer(classState);
+  guessEl.classList.remove("open");
   chapter = 0;
   entryEl.dataset.sig = "";
   restart(0);
@@ -1290,7 +1303,10 @@ function paintDetail(stage) {
 }
 
 function classFrame(now) {
-  const t = forcedT == null ? (now - started) / 1000 : forcedT;
+  const step = Math.min(0.05, Math.max(0, (now - clockAt) / 1000));
+  clockAt = now;
+  if (forcedT == null) clock += step;
+  const t = forcedT == null ? clock : forcedT;
   teams = classState.teams;
   mode = classState.mode;
   lives = classState.lives;
@@ -1298,6 +1314,8 @@ function classFrame(now) {
   const stage = stageAt(classState);
   setClock(t, 1 / 60);
   sizeCanvas();
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
   ctx.fillStyle = BG;
   ctx.fillRect(0, 0, W, H);
   let chest = null;
@@ -1518,6 +1536,7 @@ function startClass(params) {
     classState.guesses[stage.team] = Math.max(0, Math.round(n));
     guessInput.value = "";
     guessInput.blur();
+    guessEl.classList.remove("open");
     chapter = 1;
     restart(0);
     saveClass();
@@ -1547,6 +1566,7 @@ function startClass(params) {
     if (!id) return;
     classState.spots[who] = cornerPoint(id);
     homeSpots[who] = classState.spots[who];
+    rowFor(who);
     saveClass();
   });
   cv.addEventListener("pointermove", (ev) => {

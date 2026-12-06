@@ -115,7 +115,7 @@ test("the same seed replays, and health wins are not survival", () => {
   assert.notEqual(once.reached, alive);
   assert.ok(once.realized.survival > once.reached / 40);
   const other = runPillar(CORNERS.health, 40, 9131);
-  assert.notEqual(other.lives[4].cash, once.lives[4].cash);
+  assert.notEqual(other.lives[4].cashAt68, once.lives[4].cashAt68);
   const report = calibrate(4, 20);
   assert.equal(report.health.wins.length, 4);
   assert.ok(report.health.maxWins - report.health.minWins > 0, "health seeds should spread");

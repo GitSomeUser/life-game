@@ -152,17 +152,17 @@ function drawProp(kind, x, y, alpha, grow = 1, size = 24) {
 }
 
 function drawGrass(x, ground, alpha, grow, seed) {
-  const g = Math.max(0.25, grow);
-  for (let i = 0; i < 3; i += 1) {
+  const g = Math.max(0.4, grow);
+  for (let i = 0; i < 5; i += 1) {
     const n = (seed * 17 + i * 13) % 11;
-    const h = (28 + n + (i === 1 ? 8 : 0)) * g;
-    const lean = ((seed * 3 + i * 5) % 9) - 4;
-    const x0 = x + (i - 1) * 5;
+    const h = (42 + n * 1.6 + (i % 2 ? 10 : 0)) * g;
+    const lean = ((seed * 3 + i * 5) % 11) - 5;
+    const x0 = x + (i - 2) * 4.5;
     stroke([
       [x0, ground + 1],
-      [x0 + lean * 0.45, ground - h * 0.62],
-      [x0 + lean * 1.15, ground - h],
-    ], { w: 1.7, c: "#6f8f72", seed: 40 + seed + i, a: 0.4, alpha, smooth: true });
+      [x0 + lean * 0.35, ground - h * 0.55],
+      [x0 + lean, ground - h],
+    ], { w: 2.6, c: i % 2 ? "#9dce86" : "#7fbf6a", seed: 40 + seed + i, a: 0.35, alpha, smooth: true });
   }
 }
 
@@ -306,7 +306,7 @@ function seatDead(marks, tail) {
 export function drawRun(t, row) {
   const n = row.run.lives.length;
   const lives = row.run.lives;
-  const guessA = eout(sstep(0.4, 1.2, t));
+  const guessA = eout(sstep(0.05, 0.45, t));
   const typed = ease(sstep(1.2, 4.2, t));
   const askA = guessA * (1 - sstep(4.4, 5.3, t));
   const short = row.rule ? row.rule.short : "10×";
@@ -725,15 +725,9 @@ export function drawEnding(t, row, phase, options = {}) {
   const line = averageCurve(lives);
   const own = shown.map((life) => life.curve || []);
   const faint = phase === "hundred" ? lives.slice(0, 10).map((life) => life.curve || []) : [];
-  let scaleOn = phase === "one" ? own : [line];
-  if (phase === "hundred") {
-    const peak = Math.max(1, ...line.map((point) => point.cash || 0));
-    const cap = (curve) => curve.map((point) => ({
-      age: point.age,
-      cash: Math.min(Math.max(0, point.cash || 0), peak * 1.5),
-    }));
-    scaleOn = [line, ...faint.map(cap)];
-  }
+  // Ten and hundred both fit the tallest of the ten, so a life cannot leave the frame.
+  let scaleOn = phase === "one" ? own : [line, ...own.slice(0, 10)];
+  if (phase === "hundred") scaleOn = [line, ...faint];
   const { xOf, yOf } = layoutOf(scaleOn);
   fitName(row.name || `Group ${row.team}`, 72, 72, 520, 44, { c: GOLD, alpha: a });
   const title = phase === "one" ? "One life" : phase === "ten" ? "Ten lives" : phase === "hundred" ? "One hundred lives" : "";
@@ -754,23 +748,44 @@ export function drawEnding(t, row, phase, options = {}) {
     });
   });
   if (phase === "hundred") {
-    const peak = Math.max(1, ...line.map((point) => point.cash || 0));
+    const drawn = eout(sstep(0.15, 2.4, t));
     faint.forEach((curve, i) => {
-      const capped = curve.map((point) => ({
-        age: point.age,
-        cash: Math.min(Math.max(0, point.cash || 0), peak * 1.45),
-      }));
-      const pts = curvePoints(capped, xOf, yOf);
-      if (pts.length > 1) stroke(pts, { w: 1.25, c: INK, a: 0.22, seed: 60 + i, alpha: a });
+      const pts = curvePoints(curve, xOf, yOf);
+      if (pts.length > 1) {
+        stroke(pts, {
+          w: 1.25, c: INK, a: 0.22, seed: 60 + i, alpha: sstep(0.05, 0.35, t), f: drawn,
+        });
+      }
+    });
+  }
+  if (phase === "ten") {
+    shown.forEach((life, i) => {
+      const pts = curvePoints(life.curve, xOf, yOf);
+      const drawn = eout(sstep(0.12 + i * 0.1, 1.15 + i * 0.1, t));
+      if (pts.length > 1) stroke(pts, { w: 1.6, c: INK, a: 0.55, seed: 20 + i, alpha: sstep(0.05, 0.3, t), f: drawn });
     });
   }
   if (phase !== "one") {
     const pts = curvePoints(line, xOf, yOf);
-    if (pts.length > 1) stroke(pts, { w: 2.4, c: GOLD, a: 0.85, seed: 4, alpha: a, smooth: true });
+    const drawn = phase === "hundred" ? eout(sstep(0.3, 2.2, t)) : eout(sstep(0.15, 1.6, t));
+    if (pts.length > 1) {
+      stroke(pts, { w: 2.4, c: GOLD, a: 0.85, seed: 4, alpha: sstep(0.05, 0.35, t), smooth: true, f: drawn });
+    }
   }
   if (phase === "hundred") {
     const cash68 = pointAt(line, 68);
-    text(dollars(cash68), xOf(68), yOf(cash68) - 22, {
+    const tallest = Math.max(cash68, ...faint.map((curve) => pointAt(curve, 68)));
+    const label = dollars(cash68);
+    const x = xOf(68);
+    const y = Math.max(150, Math.min(yOf(cash68), yOf(tallest)) - 34);
+    ctx.save();
+    ctx.font = "400 20px Didot, Georgia, serif";
+    const width = ctx.measureText(label).width;
+    ctx.globalAlpha *= a;
+    ctx.fillStyle = "rgba(8,8,10,0.92)";
+    ctx.fillRect(x - width / 2 - 12, y - 22, width + 24, 30);
+    ctx.restore();
+    text(label, x, y, {
       font: "400 20px Didot, Georgia, serif", c: GOLD, align: "center", alpha: a,
     });
   }
@@ -785,9 +800,10 @@ export function drawEnding(t, row, phase, options = {}) {
     const cash = phase === "one" ? pointAt(life.curve, at) : pointAt(line, age);
     const x = xOf(phase === "one" ? at : age);
     const y = yOf(Math.max(0, cash));
-    if (phase !== "hundred") {
+    if (phase === "one") {
       const pts = curvePoints(life.curve, xOf, yOf);
-      if (pts.length > 1) stroke(pts, { w: 1.6, c: INK, a: 0.55, seed: 20 + i, alpha: show * 0.7 });
+      const drawn = eout(sstep(0.2, 2.2, t));
+      if (pts.length > 1) stroke(pts, { w: 1.6, c: INK, a: 0.55, seed: 20 + i, alpha: show * 0.7, f: drawn });
     }
     if (walk < 0.98 && phase === "one") {
       fig({ x, y, s: 70, dir: 1, st: (t * 1.4) % 1, seed: 8, alpha: show, fill: FILL });
@@ -796,7 +812,7 @@ export function drawEnding(t, row, phase, options = {}) {
     if (life.clear) {
       drawProp("flower", x, y - 8, show, grow, phase === "hundred" ? 16 : 28);
     } else {
-      drawGrass(x, 700, show, phase === "hundred" ? 0.72 : 1.05, i + 3);
+      drawGrass(x, 700, show, phase === "hundred" ? 1.15 : 1.2, i + 3);
     }
   });
   const wins = shown.filter((life) => life.clear);

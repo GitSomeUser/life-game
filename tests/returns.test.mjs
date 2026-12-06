@@ -11,9 +11,9 @@ const CORNERS = {
 };
 
 test("corner returns are real draws, and a year cannot lose more than half", () => {
-  assert.deepEqual(CORNER_RETURNS.health, { mean: 0.06, sd: 0.12 });
-  assert.deepEqual(CORNER_RETURNS.frugality, { mean: 0.03, sd: 0.07 });
-  assert.deepEqual(CORNER_RETURNS.prestige, { mean: 0.08, sd: 0.18 });
+  assert.deepEqual(CORNER_RETURNS.health, { mean: 0.036, sd: 0.1 });
+  assert.deepEqual(CORNER_RETURNS.frugality, { mean: 0.02, sd: 0.06 });
+  assert.deepEqual(CORNER_RETURNS.prestige, { mean: 0.055, sd: 0.15 });
   assert.equal(RETURN_FLOOR, -0.5);
   const low = [1e-8, 0.5];
   let n = 0;
