@@ -16,7 +16,7 @@ The corner of every screen has Start, Back, Forward, and End. End jumps to the p
 
 **3:00 Placement, one screen.** The same triangle stays up. Group 1 clicks once, and that dot locks. Space calls Group 2 on the same screen, then the rest, in order. Nobody sits in the middle: the dot joins the nearest corner. A dot in the exact center is given a corner by the class seed. The readout is survival to 68, the savings rate, and income. The corner’s goal stays off this screen.
 
-**11:00 The chart.** Columns are the teams. Rows are survival to 68, the savings rate, the spending rate, income, how many cleared, the three practice answers, the guess, the guess point, and the total. Savings is net saved divided by lifetime pay. Spending is 1 minus that. Income is the mean annual pay. Start the timer here. Space.
+**11:00 The chart.** Columns are the teams. Rows are survival to 68, the savings rate, the spending rate, income, how many cleared, the three practice answers, the guess, the guess point, and the total. Savings is the share of pay set aside. It does not include investment growth. Spending is 1 minus that. Income is the mean annual pay. Start the timer here. Space.
 
 **14:00 Title.** Three cards: Insurance, Savings, Annuity. No good or bad yet. Space.
 
@@ -71,13 +71,15 @@ Each of the 100 lives plays a Life$pan+ game: the spinner, the events, insurance
 - Frugality buys no insurance, rents, takes the course, pays the cards, and lends a small slice. Study is about 30%. The stock stake is small.
 - Prestige buys no insurance, owns, skips the course, and stakes more of whatever cash is there. Study is about 70%. The cards and the operation are usually declined.
 
-Own is $100,000 down. Rent is $60,000 now and $70,000 at the roof. An owner flips a coin on a $75,000 roof, and house-and-car insurance waives that repair.
+The house, the course, the cards, and the operation still follow the dot. Those living costs are the spending share. They are not taken out of the retirement pile a second time. The work stake, the stock, and the loan still move the cash.
 
 Each year of a life draws death from the game’s tables. Health uses the long-life annuity table, scaled so about 90% reach 68. Prestige uses the insurance table, scaled so about 60% reach 68. Frugality is halfway between the tables and about 75% reach 68. An interior dot blends those. Deaths fall across ages, later for Health and earlier for Prestige.
 
-A life clears on its own salary, savings, and spending. Health: alive at 68 with cash at least 10 times that year’s pay. Frugality: cash at least 3 times pay, at death or at 68. Prestige: spending at least 20 times pay, at death or at 68. The chart’s savings rate is ending cash divided by lifetime pay, and the spending rate is 1 minus that. Income is lifetime pay divided by the years from 18 to death or 68.
+Each year the pile keeps a share of that year’s pay: about 20% for Health, 30% for Frugality, 10% for Prestige, blended in between. That share is the chart’s savings rate. Spending is 1 minus it. The rate is contributions only. Interest and a lucky investment are not in it. Income is lifetime pay divided by the years from 18 to death or 68. The game still adds 4% on the whole pile. The class run takes that growth back out, so a frugal life does not retire on more cash than it earned.
 
-Over 80 seeds of 100 lives, Health reaches 68 about 90% of the time and clears about 44% (seeds 31% to 56%). Frugality reaches 68 about 75% and clears about 99.5%. Prestige reaches 68 about 60% and clears about 92%. The center, scored as health, clears about 75%, the same as its survival, because even a short life there still holds more than 10 times pay.
+A life clears on its own final pay, savings, and spending. Health: alive at 68 with cash at least 10 times that year’s pay. Frugality: cash at least 3 times pay, at death or at 68. Prestige: spending at least 20 times pay, at death or at 68. Those bars are unchanged.
+
+Over 80 seeds of 100 lives, cash at 68 sits in the band. Health reaches 68 about 90% of the time (seeds 85% to 96%) and the median pile is about 11 times final pay. It clears about 72% (61% to 80%). About 11 times pay, alive at 68, would clear near half. Frugality reaches 68 about 75% (67% to 85%) and the median pile is about 18 times final pay, toward the high end. It clears about 99% (96% to 100%). About 17 times pay would clear near half. Prestige reaches 68 about 60% (48% to 67%). The median pile is about 4 times final pay, and about 5 times the average year, because final pay ran ahead of the years that were saved. It clears about 94% (88% to 99%) on the spending bar. About 43 times spending would clear near half. The center, scored as health, reaches 68 about 75% (67% to 85%) and clears about 37% (24% to 47%). The median pile is about 10 times final pay. About 9 times pay, alive at 68, would clear near half.
 
 The same dot and the same team seed replay the same coats.
 

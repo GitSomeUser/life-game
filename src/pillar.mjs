@@ -1,7 +1,7 @@
 // Sector goals for the class triangle. Each life is a Life$pan+ speed run.
 import spec from "../spec/accumulation.json" with { type: "json" };
 import {
-  applyRoll, assignPay, buyCover, choosePath, createGame, currentSpace, drawSpin, finishCover, resolveChoice, setInvestRandom, track,
+  applyRoll, assignPay, buyCover, choosePath, createGame, drawSpin, finishCover, resolveChoice, setInvestRandom, track,
 } from "./engine.mjs";
 import { choiceOptions, choicePlan, wants } from "./policy.mjs";
 
@@ -68,25 +68,6 @@ export function lifeClears(sector, life) {
   if (sector === "health") return !life.dead && life.ratio >= 10 - 1e-9;
   if (sector === "frugality") return life.ratio >= 3 - 1e-9;
   return life.spent >= 20 - 1e-9;
-}
-
-function lastDelta(state, id) {
-  for (let i = state.log.length - 1; i >= 0; i -= 1) {
-    const entry = state.log[i];
-    if (entry.spaceId === id && entry.t === "resolve") return entry.cashDelta || 0;
-  }
-  return 0;
-}
-
-function retarget(state, wanted, charged, housing) {
-  const fix = wanted - charged;
-  const next = {
-    ...state,
-    cash: state.cash + fix,
-    expenses: Math.max(0, (state.expenses || 0) - fix),
-  };
-  if (housing) next.housing = housing;
-  return next;
 }
 
 function lifeSeed(seed, index) {
@@ -172,7 +153,8 @@ function tally(state) {
   const expenses = state.expenses || 0;
   const age = state.death ? state.death.age : 68;
   const years = Math.max(0, age - 18);
-  const savingsRate = pay > 0 ? cash / pay : 0;
+  const saved = state.contributed || 0;
+  const savingsRate = pay > 0 ? Math.min(1, Math.max(0, saved / pay)) : 0;
   return {
     dead: Boolean(state.death),
     age,
@@ -181,6 +163,7 @@ function tally(state) {
     expenses,
     pay,
     years,
+    contributed: saved,
     ratio: salary > 0 ? cash / salary : 0,
     spent: salary > 0 ? expenses / salary : 0,
     savingsRate,
@@ -210,49 +193,87 @@ function advance(point, state, rng) {
   return { ...lived, phase: "ended", death: { age: deathAge, q } };
 }
 
-export function playLife(point, seed) {
+export function contributionRate(point) {
+  const { h, w, f } = dotWeights(point);
+  return 0.2 * h + 0.1 * w + 0.3 * f;
+}
+
+function bank(state, cashBefore, logFrom, rate) {
+  let contribution = 0;
+  let kept = 0;
+  const fresh = state.log.slice(logFrom);
+  const spun = fresh.filter((entry) => entry.years?.length);
+  if (spun.length) {
+    for (const entry of spun) {
+      for (const year of entry.years) contribution += (year.pay || 0) * rate;
+    }
+  } else {
+    const opened = fresh.find((entry) => entry.t === "resolve" && entry.yearPay != null);
+    if (opened) contribution += (opened.yearPay || 0) * rate;
+  }
+  for (const entry of fresh) {
+    if (entry.t === "decision" && (entry.choice === "market" || entry.choice === "venture")) {
+      kept += entry.cashDelta || 0;
+    }
+    if (entry.t === "resolve" && entry.spaceId === "work-job") kept += entry.cashDelta || 0;
+  }
+  let notesBanked = Boolean(state.notesBanked);
+  if (!notesBanked && state.notePayout?.length) {
+    kept += state.notePayout.reduce((sum, note) => sum + (note.pay || 0), 0);
+    notesBanked = true;
+  }
+  return {
+    ...state,
+    cash: Math.round(cashBefore + contribution + kept),
+    contributed: (state.contributed || 0) + contribution,
+    notesBanked,
+  };
+}
+
+export function runState(point, seed) {
   const plan = choicePlan(point);
   const rng = mulberry((seed | 0) || 1);
   setInvestRandom(() => rng());
   try {
     let state = createGame(spec, seed, point, "lifespan-plus");
     if (rng() < yearHazard(point, spec.meta.ageStart)) {
-      return tally({ ...state, phase: "ended", death: { age: spec.meta.ageStart } });
+      return { ...state, phase: "ended", death: { age: spec.meta.ageStart } };
     }
-    if (rng() < plan.healthCover) state = buyCover(spec, state, "health");
-    if (rng() < plan.propertyCover) state = buyCover(spec, state, "property");
+    const rate = contributionRate(point);
+    if (rng() < plan.healthCover) {
+      const before = state.cash;
+      state = buyCover(spec, state, "health");
+      state = { ...state, cash: before };
+    }
+    if (rng() < plan.propertyCover) {
+      const before = state.cash;
+      state = buyCover(spec, state, "property");
+      state = { ...state, cash: before };
+    }
     state = finishCover(state);
+    const openedAt = state.log.length;
+    const cashBeforePath = state.cash;
     state = choosePath(spec, state, rng() < plan.study ? "study" : "work");
-    let housed = false;
-    let roofed = false;
+    state = bank(state, cashBeforePath, openedAt, rate);
     let guard = 0;
     while (state.phase !== "ended" && guard++ < 120) {
+      const logFrom = state.log.length;
+      const cashBefore = state.cash;
       if (state.phase === "salary") state = assignPay(spec, state, 1 + Math.floor(rng() * 10));
       else if (state.phase === "choice") {
         const accept = wants(plan, rng, state.pendingChoiceId);
         state = resolveChoice(spec, state, accept, choiceOptions(plan, state));
       } else state = advance(point, state, rng);
-      const here = currentSpace(spec, state);
-      if (!housed && here?.id === "home" && state.phase !== "choice") {
-        housed = true;
-        const own = rng() < plan.own;
-        const charged = lastDelta(state, "home");
-        const cost = own ? 100000 : 60000;
-        state = retarget(state, -cost, charged, own ? "own" : "rent");
-      }
-      if (!roofed && here?.id === "quiet-50" && state.phase !== "choice") {
-        roofed = true;
-        const charged = lastDelta(state, "quiet-50");
-        let cost = 0;
-        if (state.housing === "rent") cost = 70000;
-        else if (!state.propertyCover && rng() >= 0.5) cost = 75000;
-        state = retarget(state, -cost, charged);
-      }
+      state = bank(state, cashBefore, logFrom, rate);
     }
-    return tally(state);
+    return state;
   } finally {
     setInvestRandom(null);
   }
+}
+
+export function playLife(point, seed) {
+  return tally(runState(point, seed));
 }
 
 function realizedOf(rows) {
