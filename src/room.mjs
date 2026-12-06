@@ -1122,7 +1122,7 @@ function drawChart(t) {
       String(practice + (point || 0)),
     ];
   });
-  const labels = ["", "To 68", "Savings", "Spending", "Income", "Cleared", "Insurance", "The pile", "Today", "Annuity", "Guess", "Point", "Total"];
+  const labels = ["", "To 68", "Savings", "Spending", "Income", "Cleared", "Insurance", "Accumulated", "Today", "Annuity", "Guess", "Point", "Total"];
   const top = 168;
   const pitch = (748 - top) / (labels.length - 1);
   labels.forEach((label, r) => {
@@ -1240,7 +1240,7 @@ function scorePair(i) {
 function drawClassSummary(t) {
   const a = sstep(0.1, 0.55, t);
   text("After the picks", 72, 84, { font: "400 48px Didot, Georgia, serif", c: INK, alpha: a });
-  const headers = ["Income", "Savings", "To 68", "Retirement", "Return", "Current", "Total"];
+  const headers = ["Income", "Savings", "To 68", "Retirement", "Interest", "Current", "Total"];
   const xs = [430, 640, 820, 1020, 1180, 1340, 1480];
   headers.forEach((label, i) => {
     text(label, xs[i], 150, {
@@ -1401,12 +1401,19 @@ function startClass(params) {
     classState.stage = params.get("beat") === "board"
       ? list().length - 1
       : indexOfLives(classState.teams, team, classState.order);
+    const phaseName = params.get("phase");
+    const phaseIndex = LIFE_PHASES.indexOf(phaseName);
+    if (phaseIndex >= 0) {
+      chapter = phaseIndex + 1;
+      if (classState.guesses[team] == null) classState.guesses[team] = 0;
+    }
   } else if (params.get("view") === "grid" || params.get("view") === "chart") {
     classState.stage = indexOfKind(classState.teams, "chart", classState.order);
   } else if (params.get("stage") != null) {
     classState.stage = Math.max(0, Math.min(list().length - 1, +params.get("stage") || 0));
   }
   if (params.get("beat") != null && params.get("view") !== "lives") classState.beat = +params.get("beat") || 0;
+  if (params.get("detail") === "1") detailOpen = true;
   if (params.get("timer") != null) {
     const seconds = Math.max(1, +params.get("timer") || 60);
     classState.timer = { ...classState.timer, running: true, endsAt: Date.now() + seconds * 1000, left: seconds * 1000 };

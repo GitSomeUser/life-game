@@ -21,7 +21,7 @@ export const PROBLEMS = [
     kicker: "Savings",
     lines: [
       "You set aside $10,000 at the end of every year for 30 years, at 5%.",
-      "What does that pile become? What is it worth today?",
+      "What do those accumulated savings become? What are they worth today?",
       "Good deal or bad deal?",
     ],
     asks: [

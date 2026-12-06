@@ -240,7 +240,7 @@ function drawScores(t, deal, teams, names) {
     caps("FAIR PRICE", cols.a, y0, { alpha: reveal });
     caps("DEAL", cols.b, y0, { alpha: reveal });
   } else if (deal === "savings") {
-    caps("THE PILE", cols.a, y0, { alpha: reveal });
+    caps("ACCUMULATED", cols.a, y0, { alpha: reveal });
     caps("TODAY", cols.b, y0, { alpha: reveal });
   } else if (deal === "annuity") {
     caps("DEAL", cols.a, y0, { alpha: reveal });
@@ -292,7 +292,7 @@ function verdict(deal, t) {
       font: "400 36px Didot, Georgia, serif", c: GOLD, alpha: a,
     });
   } else if (deal === "savings") {
-    text(`The pile  $${money(PRACTICE.savingsFuture)}`, 90, 220, {
+    text(`Accumulated savings  $${money(PRACTICE.savingsFuture)}`, 90, 220, {
       font: "400 40px Didot, Georgia, serif", c: GOLD, alpha: a,
     });
     text(`Worth today  $${money(PRACTICE.savingsPresent)}`, 90, 272, {

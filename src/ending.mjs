@@ -13,13 +13,26 @@ export function dollars(n) {
   return `${sign}$${Math.abs(v).toLocaleString("en-US")}`;
 }
 
+function yearlySavings(life) {
+  const years = life?.years || 0;
+  if (years <= 0) return 0;
+  return (life.contributed || 0) / years;
+}
+
+export function medianOf(rows, pick) {
+  const vals = (rows || []).map(pick).filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
+  if (!vals.length) return 0;
+  const mid = Math.floor(vals.length / 2);
+  return vals.length % 2 ? vals[mid] : (vals[mid - 1] + vals[mid]) / 2;
+}
+
 export function teamSheet(run) {
   const lives = run?.lives || [];
   const n = lives.length || 1;
   const retired = lives.filter((life) => life.reached68);
   return {
     income: mean(lives, (life) => life.income),
-    savings: mean(lives, (life) => life.cash),
+    savings: mean(lives, yearlySavings),
     survive: lives.filter((life) => life.reached68).length / n,
     years: retired.length ? mean(retired, (life) => life.retirementYears || 0) : 0,
     rate: mean(lives, (life) => life.compound || 0),
@@ -61,8 +74,8 @@ export function choiceAverages(lives) {
     `Bet in the market: ${pct("bet")}`,
     `Lent money: ${pct("lend")}`,
     `Owned a home: ${pct("own")}`,
-    "While working, the pile is pay they saved, compounded each year.",
-    "After 68, they spend the pile down. That is the fall in the line.",
+    "While working, accumulated savings are the pay they set aside, compounded each year.",
+    "After 68, they spend accumulated savings down. That is the fall in the line.",
   ];
 }
 
@@ -72,41 +85,39 @@ export function studentCalc(sector, run) {
   const reached = lives.filter((life) => life.clear).length;
   if (sector === "health") {
     const alive = lives.filter((life) => life.reached68);
-    const pile = alive.length ? mean(alive, (life) => life.cashAt68) : 0;
-    const pay = alive.length ? mean(alive, (life) => life.salary) : 0;
-    const times = pay > 0 ? pile / pay : 0;
+    const times = medianOf(alive, (life) => (life.salary > 0 ? life.cashAt68 / life.salary : 0));
+    const cash = medianOf(alive, (life) => life.cashAt68);
     return {
       title: "The count",
       lines: [
-        "A life succeeds when it is alive at 68 and savings that year are at least 10 times pay.",
-        `Among those alive at 68, the average pile was ${dollars(pile)} and pay was ${dollars(pay)}.`,
-        `That is ${times.toFixed(1)} times pay. The bar is 10.`,
+        "A life succeeds when it is alive at 68 and accumulated savings that year are at least 10 times pay.",
+        `Among those alive at 68, median accumulated savings were ${dollars(cash)}.`,
+        `The median is ${times.toFixed(1)} times pay. The bar is 10.`,
         `${reached} of ${n} cleared it.`,
       ],
     };
   }
   if (sector === "frugality") {
-    const pile = mean(lives, (life) => life.cash);
-    const pay = mean(lives, (life) => life.salary);
-    const times = pay > 0 ? pile / pay : 0;
+    const times = medianOf(lives, (life) => (life.salary > 0 ? life.cash / life.salary : 0));
+    const cash = medianOf(lives, (life) => life.cash);
     return {
       title: "The count",
       lines: [
-        "A life succeeds when savings at death are at least 3 times that year's pay.",
-        `The average pile at death was ${dollars(pile)}. Average pay was ${dollars(pay)}.`,
-        `That is ${times.toFixed(1)} times pay. The bar is 3.`,
+        "A life succeeds when accumulated savings at death are at least 3 times that year's pay.",
+        `Median accumulated savings at death were ${dollars(cash)}.`,
+        `The median is ${times.toFixed(1)} times pay. The bar is 3.`,
         `${reached} of ${n} cleared it.`,
       ],
     };
   }
-  const multiple = mean(lives, (life) => life.spendMultiple);
+  const multiple = medianOf(lives, (life) => life.spendMultiple);
   return {
     title: "The count",
     lines: [
-      "Add up spending each year. Discount it back to age 18 at 4% a year.",
-      "Divide that present value by average yearly pay.",
+      "Count half of each year's spending, and any market win that was spent.",
+      "Discount that to age 18 at 4% a year. Divide by average yearly pay.",
       "A life succeeds at 13 times or more.",
-      `The average multiple was ${multiple.toFixed(1)}. ${reached} of ${n} cleared 13.`,
+      `The median multiple was ${multiple.toFixed(1)}. ${reached} of ${n} cleared 13.`,
     ],
   };
 }
@@ -127,14 +138,18 @@ export function closingLine(sector, lives) {
   }
   if (sector === "frugality") {
     const gap = winMean("cash") - loseMean("cash");
+    const multiple = win.length
+      ? mean(win, (life) => (life.salary > 0 ? life.cash / life.salary : 0))
+      : 0;
     return {
       line: `Those who succeeded had saved ${dollars(gap)} more at death.`,
-      box: "",
+      box: `Average at death ${multiple.toFixed(1)}× pay`,
     };
   }
   const gap = winMean("spendPV") - loseMean("spendPV");
+  const multiple = winMean("spendMultiple");
   return {
     line: `Those who succeeded had spent ${dollars(gap)} more, in dollars at age 18.`,
-    box: "",
+    box: `Average spent ${multiple.toFixed(1)}× pay`,
   };
 }

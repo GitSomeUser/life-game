@@ -139,8 +139,9 @@ function drawProp(kind, x, y, alpha, grow = 1, size = 24) {
       close: true, w: 1.7, c: DIM, seed: 16, a: 0.8, alpha, fill: "#2e2c28",
     });
   } else if (kind === "blade") {
-    stroke([[0, 8], [3, -4], [8, -14]], { w: 1.8, c: "#6f8f72", seed: 17, a: 0.9, alpha, smooth: true });
-    stroke([[0, 8], [-4, -2], [-2, -12]], { w: 1.5, c: "#6f8f72", seed: 18, a: 0.8, alpha, smooth: true });
+    stroke([[-4, 2], [-6, -10], [-8, -18]], { w: 1.5, c: "#6f8f72", seed: 17, a: 0.7, alpha, smooth: true });
+    stroke([[0, 2], [1, -12], [0, -24]], { w: 1.6, c: "#6f8f72", seed: 18, a: 0.8, alpha, smooth: true });
+    stroke([[4, 2], [7, -9], [9, -16]], { w: 1.4, c: "#6f8f72", seed: 19, a: 0.7, alpha, smooth: true });
   } else if (kind === "medal") {
     stroke([[-6, -12], [-2, 0], [2, 0], [6, -12]], {
       close: true, w: 1.6, c: GOLD, seed: 13, a: 0.8, alpha, fill: "rgba(212,171,82,.7)",
@@ -148,6 +149,21 @@ function drawProp(kind, x, y, alpha, grow = 1, size = 24) {
     circ(0, 4, 9, { c: GOLD, fill: "#1a1814", w: 2.2, seed: 14, a: 0.8, alpha });
   }
   ctx.restore();
+}
+
+function drawGrass(x, ground, alpha, grow, seed) {
+  const g = Math.max(0.25, grow);
+  for (let i = 0; i < 3; i += 1) {
+    const n = (seed * 17 + i * 13) % 11;
+    const h = (28 + n + (i === 1 ? 8 : 0)) * g;
+    const lean = ((seed * 3 + i * 5) % 9) - 4;
+    const x0 = x + (i - 1) * 5;
+    stroke([
+      [x0, ground + 1],
+      [x0 + lean * 0.45, ground - h * 0.62],
+      [x0 + lean * 1.15, ground - h],
+    ], { w: 1.7, c: "#6f8f72", seed: 40 + seed + i, a: 0.4, alpha, smooth: true });
+  }
 }
 
 function missKind(seed) {
@@ -181,7 +197,7 @@ function drawEstimate(t, row, alpha) {
       ["Average savings", dollars(sheet.savings)],
       ["Survive to 68", pct(sheet.survive)],
       ["Retirement", `${Math.round(sheet.years)} years`],
-      ["Compound rate", `${(sheet.rate * 100).toFixed(1)}%`],
+      ["Interest", `${(sheet.rate * 100).toFixed(1)}%`],
       ["Current score", String(row.current ?? 0)],
       ["Total score", String(row.total ?? 0)],
     ]
@@ -708,7 +724,16 @@ export function drawEnding(t, row, phase, options = {}) {
   const shown = lives.slice(0, take);
   const line = averageCurve(lives);
   const own = shown.map((life) => life.curve || []);
-  const scaleOn = phase === "one" ? own : [line];
+  const faint = phase === "hundred" ? lives.slice(0, 10).map((life) => life.curve || []) : [];
+  let scaleOn = phase === "one" ? own : [line];
+  if (phase === "hundred") {
+    const peak = Math.max(1, ...line.map((point) => point.cash || 0));
+    const cap = (curve) => curve.map((point) => ({
+      age: point.age,
+      cash: Math.min(Math.max(0, point.cash || 0), peak * 1.5),
+    }));
+    scaleOn = [line, ...faint.map(cap)];
+  }
   const { xOf, yOf } = layoutOf(scaleOn);
   fitName(row.name || `Group ${row.team}`, 72, 72, 520, 44, { c: GOLD, alpha: a });
   const title = phase === "one" ? "One life" : phase === "ten" ? "Ten lives" : phase === "hundred" ? "One hundred lives" : "";
@@ -728,9 +753,26 @@ export function drawEnding(t, row, phase, options = {}) {
       font: "400 18px Didot, Georgia, serif", c: DIM, align: "center", alpha: a,
     });
   });
+  if (phase === "hundred") {
+    const peak = Math.max(1, ...line.map((point) => point.cash || 0));
+    faint.forEach((curve, i) => {
+      const capped = curve.map((point) => ({
+        age: point.age,
+        cash: Math.min(Math.max(0, point.cash || 0), peak * 1.45),
+      }));
+      const pts = curvePoints(capped, xOf, yOf);
+      if (pts.length > 1) stroke(pts, { w: 1.25, c: INK, a: 0.22, seed: 60 + i, alpha: a });
+    });
+  }
   if (phase !== "one") {
     const pts = curvePoints(line, xOf, yOf);
     if (pts.length > 1) stroke(pts, { w: 2.4, c: GOLD, a: 0.85, seed: 4, alpha: a, smooth: true });
+  }
+  if (phase === "hundred") {
+    const cash68 = pointAt(line, 68);
+    text(dollars(cash68), xOf(68), yOf(cash68) - 22, {
+      font: "400 20px Didot, Georgia, serif", c: GOLD, align: "center", alpha: a,
+    });
   }
   const grow = eout(sstep(0.2, 1.4, t));
   shown.forEach((life, i) => {
@@ -754,7 +796,7 @@ export function drawEnding(t, row, phase, options = {}) {
     if (life.clear) {
       drawProp("flower", x, y - 8, show, grow, phase === "hundred" ? 16 : 28);
     } else {
-      drawProp("blade", x, 748, show, grow, phase === "hundred" ? 14 : 26);
+      drawGrass(x, 700, show, phase === "hundred" ? 0.72 : 1.05, i + 3);
     }
   });
   const wins = shown.filter((life) => life.clear);
@@ -763,7 +805,7 @@ export function drawEnding(t, row, phase, options = {}) {
     font: "400 28px Didot, Georgia, serif", c: GOLD, align: "center", alpha: a,
   });
   const close = closingLine(sector, lives);
-  if (sector === "health" && close.box) {
+  if (close.box) {
     text(close.box, 1350, 230, {
       font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, align: "center", alpha: a,
     });
@@ -812,9 +854,17 @@ function drawDetail(row, others) {
     if (!other?.curve?.length) continue;
     series.push({ name: other.name, curve: other.curve, gold: false });
   }
-  const { xOf, yOf } = layoutOf(series.map((item) => item.curve));
+  const focusPeak = Math.max(1, ...(series[0]?.curve || []).map((point) => point.cash || 0));
+  const shownSeries = series.map((item) => ({
+    ...item,
+    curve: (item.curve || []).map((point) => ({
+      age: point.age,
+      cash: Math.min(Math.max(0, point.cash || 0), focusPeak * 1.35),
+    })),
+  }));
+  const { yOf } = layoutOf(shownSeries.map((item) => item.curve));
   const left = 720;
-  series.forEach((item, i) => {
+  shownSeries.forEach((item, i) => {
     const pts = curvePoints(item.curve, (age) => left + ((age - 18) / 82) * 700, (cash) => yOf(cash) * 0.7 + 80);
     if (pts.length > 1) {
       stroke(pts, { w: item.gold ? 2.4 : 1.4, c: item.gold ? GOLD : DIM, a: 0.8, seed: 30 + i });

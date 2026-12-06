@@ -8,20 +8,37 @@ import { choiceOptions, choicePlan, wants } from "./policy.mjs";
 export const MILD = { survival: 0.85, savings: 0.20, income: 94000 };
 
 export const PILLARS = {
-  health: { survival: 0.92, savings: 0.04, income: 75000 },
-  frugality: { survival: 0.85, savings: 0.016, income: 74000 },
-  prestige: { survival: 0.78, savings: 0.488, income: 114000 },
+  health: { survival: 0.92, savings: 0.19, income: 75000 },
+  frugality: { survival: 0.85, savings: 0.26, income: 74000 },
+  prestige: { survival: 0.78, savings: 0.12, income: 114000 },
 };
 
-// Yearly portfolio returns. The pile compounds at the drawn rate. A year cannot lose more than half.
+// Real yearly returns: the research nominal means, minus about 3 points of inflation.
+// Pay stays flat, so a multiple of pay is in today's dollars. A year cannot lose more than half.
 export const CORNER_RETURNS = {
-  health: { mean: 0.09, sd: 0.12 },
-  prestige: { mean: 0.11, sd: 0.18 },
-  frugality: { mean: 0.06, sd: 0.07 },
+  health: { mean: 0.06, sd: 0.12 },
+  prestige: { mean: 0.08, sd: 0.18 },
+  frugality: { mean: 0.03, sd: 0.07 },
 };
 export const RETURN_FLOOR = -0.5;
 export const PRESTIGE_MULTIPLE = 13;
 export const SPEND_DISCOUNT = 0.04;
+// Half of each year's spending counts as status spending. A market win is spent in full.
+// These three are the knobs that put about 25 of 100 prestige lives over 13×.
+export const PRESTIGE = {
+  share: 0.5,
+  payout: 3,
+  betYears: 1.8,
+};
+// Real career raises. Returns above are already net of inflation, so this growth is
+// raises, and the 10× bar is of final pay. Without it, a saver who sets aside more
+// than Prestige still clears 10× easily, and Prestige would not be the spender.
+export const PAY_GROWTH = { rate: 0.045 };
+
+function scalePay(pay, age) {
+  const k = Math.max(0, (age ?? 18) - 18);
+  return (pay || 0) * (1 + PAY_GROWTH.rate) ** k;
+}
 
 function mulberry(seed) {
   let s = seed | 0;
@@ -179,7 +196,7 @@ function agesEntered(state, roll) {
 function tally(state) {
   let pay = 0;
   for (const entry of state.log || []) pay += entry.yearPay || 0;
-  const salary = state.salary || 0;
+  const salary = state.finalPay || state.salary || 0;
   const cash = state.cash || 0;
   const expenses = state.expenses || 0;
   const retired = Boolean(state.death?.retired);
@@ -189,11 +206,12 @@ function tally(state) {
   const finalAge = state.death ? state.death.age : 68;
   const years = Math.max(0, age - 18);
   const saved = state.contributed || 0;
-  const savingsRate = pay > 0 ? Math.min(1, Math.max(0, saved / pay)) : 0;
+  const wages = state.wageSum != null ? state.wageSum : pay;
+  const savingsRate = wages > 0 ? Math.min(1, Math.max(0, saved / wages)) : 0;
   const cashAt68 = state.cashAt68 != null ? state.cashAt68 : cash;
   const spendDollars = state.spendDollars != null ? state.spendDollars : Math.max(0, pay - saved);
   const spendPV = state.spendPV || 0;
-  const income = years > 0 ? pay / years : 0;
+  const income = years > 0 ? wages / years : 0;
   const retirementYears = reached68 ? Math.max(0, finalAge - 68) : 0;
   return {
     dead: workingDeath,
@@ -223,7 +241,7 @@ function tally(state) {
     studied: state.path === "study",
     healthCover: Boolean(state.healthCover),
     propertyCover: Boolean(state.propertyCover),
-    bet: (state.log || []).some((entry) => entry.t === "decision" && entry.choice === "market" && entry.value === "yes"),
+    bet: Boolean(state.careerBet) || (state.log || []).some((entry) => entry.t === "decision" && entry.choice === "market" && entry.value === "yes"),
     lend: (state.log || []).some((entry) => entry.t === "decision" && entry.choice === "venture" && entry.value === "yes"),
     own: (state.log || []).some((entry) => entry.t === "decision" && entry.choice === "home" && entry.value === "yes"),
     bills: state.bills || 0,
@@ -252,7 +270,38 @@ function advance(point, state, rng) {
   return { ...lived, phase: "ended", death: { age: deathAge, q } };
 }
 
-const SAVE = { health: 0.04, prestige: 0.488, frugality: 0.016 };
+export const SAVE = { health: 0.19, prestige: 0.12, frugality: 0.26 };
+
+// One heavy bet, around age 42. Prestige takes it most of the time. A win is spent.
+function careerStake(point, rng, age, pay, cash) {
+  const { w } = dotWeights(point);
+  if (careerBetAge(age) == null || w <= 0 || PRESTIGE.betYears <= 0) return null;
+  const takes = rng() < (0.35 * (1 - w) + 0.9 * w);
+  if (!takes) return { win: false, stake: 0, skip: true };
+  const odds = (1 + Math.floor(rng() * 8)) / 10;
+  const win = rng() < odds;
+  const stake = Math.max(pay, cash) * PRESTIGE.betYears * w;
+  return { win, stake };
+}
+
+function careerBetAge(age) {
+  return age >= 42 && age < 50 ? age : null;
+}
+
+function countedShare(point) {
+  const { w } = dotWeights(point);
+  return 1 - w * (1 - PRESTIGE.share);
+}
+
+// A winning stake is spent, not added to accumulated savings. The payout is the
+// multiple of that stake that counts as status spending. Losses still leave savings.
+function spentMarketWin(entry, point) {
+  const delta = entry.cashDelta || 0;
+  const { w } = dotWeights(point);
+  if (entry.fate !== "success" || !(delta > 0) || w <= 0) return { kept: delta, spent: 0 };
+  // The board win's profit is spent. The heavy bet below is what we tune.
+  return { kept: delta * (1 - w), spent: w * delta };
+}
 
 export function contributionRate(point) {
   const { h, w, f } = dotWeights(point);
@@ -349,7 +398,7 @@ function retireScale(point) {
 
 // Each retirement year spends a slice of the pile. The slice is above that corner's
 // typical return, so the average line falls. Prestige's slice is wider.
-export const RETIRE_SPEND = { health: 0.13, frugality: 0.10, prestige: 0.18 };
+export const RETIRE_SPEND = { health: 0.13, frugality: 0.07, prestige: 0.18 };
 
 function retirementDraw(point, cash) {
   const { h, w, f } = dotWeights(point);
@@ -358,7 +407,7 @@ function retirementDraw(point, cash) {
 }
 
 function drawRetirement(point, state, rng) {
-  const salary = state.salary || 0;
+  const salary = state.finalPay || state.salary || 0;
   let cash = state.cash || 0;
   const curve = (state.curve || []).slice();
   const rates = (state.rates || []).slice();
@@ -384,7 +433,7 @@ function drawRetirement(point, state, rng) {
     cash = grown - draw;
     // The 13× counts a life, not a pile being emptied in one year.
     // Work spending is already in the bank. Retirement counts up to one year of pay.
-    const spend = Math.max(0, Math.min(draw, salary));
+    const spend = Math.max(0, Math.min(draw, salary)) * countedShare(point);
     spendPV += spend / (1 + SPEND_DISCOUNT) ** (age - 18);
     spendDollars += spend;
     rates.push(rate);
@@ -411,15 +460,37 @@ function bank(state, cashBefore, logFrom, rate, point, rng) {
   const rates = (state.rates || []).slice();
   let spendPV = state.spendPV || 0;
   let spendDollars = state.spendDollars || 0;
+  let finalPay = state.finalPay || 0;
+  let wageSum = state.wageSum || 0;
+  let careerBet = Boolean(state.careerBet);
+  let betResolved = Boolean(state.betResolved);
   for (const year of years) {
     const drawn = yearReturn(point, rng);
     cash *= 1 + drawn;
-    const pay = year.pay || 0;
+    const pay = scalePay(year.pay || 0, year.age);
+    if (pay > 0) {
+      finalPay = pay;
+      wageSum += pay;
+    }
     const save = pay * rate;
-    const spend = Math.max(0, pay - save);
+    const spend = Math.max(0, pay - save) * countedShare(point);
     cash += save;
     contribution += save;
     const k = Math.max(0, (year.age ?? 18) - 18);
+    if (!betResolved) {
+      const bet = careerStake(point, rng, year.age, pay, cash);
+      if (bet) {
+        betResolved = true;
+        if (!bet.skip && bet.stake > 0) {
+          careerBet = true;
+          if (bet.win) {
+            const spent = bet.stake * PRESTIGE.payout;
+            spendPV += spent / (1 + SPEND_DISCOUNT) ** k;
+            spendDollars += spent;
+          } else cash = Math.max(0, cash - bet.stake);
+        }
+      }
+    }
     spendPV += spend / (1 + SPEND_DISCOUNT) ** k;
     spendDollars += spend;
     rates.push(drawn);
@@ -431,7 +502,15 @@ function bank(state, cashBefore, logFrom, rate, point, rng) {
     billed -= state.premium;
   }
   for (const entry of fresh) {
-    if (entry.t === "decision" && (entry.choice === "market" || entry.choice === "venture" || entry.choice === "cover")) {
+    if (entry.t === "decision" && entry.choice === "market") {
+      const win = spentMarketWin(entry, point);
+      kept += win.kept;
+      if (win.spent) {
+        const k = Math.max(0, (entry.age ?? 42) - 18);
+        spendPV += win.spent / (1 + SPEND_DISCOUNT) ** k;
+        spendDollars += win.spent;
+      }
+    } else if (entry.t === "decision" && (entry.choice === "venture" || entry.choice === "cover")) {
       kept += entry.cashDelta || 0;
     }
     if (entry.t === "resolve" && entry.spaceId === "work-job") kept += entry.cashDelta || 0;
@@ -453,6 +532,10 @@ function bank(state, cashBefore, logFrom, rate, point, rng) {
     rates,
     spendPV,
     spendDollars,
+    finalPay,
+    wageSum,
+    careerBet,
+    betResolved,
     contributed: (state.contributed || 0) + contribution,
     notesBanked,
     premiumBanked: true,
