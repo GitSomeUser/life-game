@@ -1,5 +1,5 @@
 import {
-  ANNUITY_ROWS, PRACTICE, V2_PROBLEMS, money, practiceScore, roundPoints,
+  ANNUITY_ROWS, PRACTICE, SAVINGS_STEPS, V2_PROBLEMS, money, practiceScore, roundPoints,
 } from "./blair.mjs";
 import { drawMascot } from "./mascot.mjs";
 import {
@@ -307,9 +307,8 @@ function verdict(deal, t) {
 
 function drawTotalBoard(t, names, totals) {
   const a = sstep(0.15, 0.7, t);
-  const mark = drawMascot(96, 168, 96);
-  caps("BLAIR", 96 + mark + 18, 140, { alpha: a, c: "#e9c98a" });
-  text("Scoreboard", 96, 214, { font: "400 56px Didot, Georgia, serif", c: INK, alpha: a });
+  const mark = drawMascot(96, 150, 88);
+  text("Scoreboard", 120 + mark, 168, { font: "400 56px Didot, Georgia, serif", c: INK, alpha: a });
   const list = totals || [];
   const n = Math.max(1, list.length);
   const pitch = n > 8 ? 36 : 48;
@@ -362,16 +361,19 @@ function drawDeck(deal, t, step) {
   if (deal === "insurance") {
     text("The fair price", 120, 250, { font: "400 44px Didot, Georgia, serif", c: INK, alpha: a });
     deckLine("Start with", "$1,000,000", 320, a);
-    deckLine("Divide by 1.05 to the 30th", "", 380, a);
+    deckLine("Divide by 1.05 to the 30th", `$${money(PRACTICE.insuranceDiscount)}`, 380, a);
     deckLine("Then times 10%", `$${money(PRACTICE.insurance)}`, 440, a);
     drawPayout(t);
     return;
   }
   if (deal === "savings") {
     text("Accumulated savings", 120, 250, { font: "400 44px Didot, Georgia, serif", c: INK, alpha: a });
-    deckLine("Ten deposits of $10,000", `$${money(PRACTICE.savingsFull)}`, 340, a);
-    deckLine("A 30% chance of losing half", "times 85%", 410, a);
-    deckLine("Likely accumulated savings", `$${money(PRACTICE.savingsFuture)}`, 480, a);
+    deckLine("No-loss value", `$${money(SAVINGS_STEPS.full)}`, 330, a);
+    deckLine("Year-5 balance", `$${money(SAVINGS_STEPS.year5)}`, 378, a);
+    deckLine("Half of that balance", `$${money(SAVINGS_STEPS.half)}`, 426, a);
+    deckLine("Grown five more years", `$${money(SAVINGS_STEPS.grown)}`, 474, a);
+    deckLine("30% of that loss", `$${money(SAVINGS_STEPS.chance)}`, 522, a);
+    deckLine("Likely accumulated savings", `$${money(SAVINGS_STEPS.likely)}`, 580, a);
     drawBag(1360, 420, 120, { alpha: a, seed: 12 });
     return;
   }
@@ -379,10 +381,14 @@ function drawDeck(deal, t, step) {
   text("Bad deal. $1,000,000 is more than the stream is worth.", 120, 268, {
     font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: "#e0604f", alpha: a,
   });
+  caps("YEAR", 120, 312, { alpha: a });
+  caps("PAID TO", 280, 312, { alpha: a });
+  caps("EXPECTED PAYMENT", 520, 312, { alpha: a });
+  caps("PRESENT VALUE SO FAR", 820, 312, { alpha: a });
   const rows = Math.max(0, Math.min(10, step | 0));
   for (let i = 0; i < rows; i += 1) {
     const row = ANNUITY_ROWS[i];
-    const y = 320 + i * 32;
+    const y = 348 + i * 30;
     const show = sstep(0.05 * i, 0.25 + 0.05 * i, t);
     text(`Year ${row.year}`, 120, y, { font: "400 24px Didot, Georgia, serif", c: INK, alpha: show });
     text(row.who, 280, y, { font: "400 24px Didot, Georgia, serif", c: DIM, alpha: show });
@@ -414,8 +420,7 @@ export function drawBlairV2(t, deal, options = {}) {
     if (problem.id === "insurance") promptWalker(t, 1180, 640);
     if (problem.id === "savings") drawBag(1100, 520, 160, { alpha: sstep(0.2, 0.8, t), seed: 11 });
     if (problem.id === "annuity") {
-      lockIcon(1180, 480, 1.4, sstep(0.2, 0.8, t));
-      drawBag(1380, 520, 88, { alpha: sstep(0.3, 0.9, t), seed: 14 });
+      drawBag(1240, 520, 140, { alpha: sstep(0.2, 0.8, t), seed: 14 });
     }
     return;
   }

@@ -122,19 +122,26 @@ function annuityRows() {
   return rows;
 }
 
-// Ten end-of-year deposits, grown at 5%, then 85% because a 30% chance loses half.
+// The 30% loss hits only the year-5 balance. Deposits in years 6–10 are untouched.
 function savingsFutureValue() {
-  const full = 10000 * ((growth(10) - 1) / RATE);
-  return { full: dollars(full), likely: dollars(full * 0.85) };
+  const fv = (pay, years) => pay * ((growth(years) - 1) / RATE);
+  const full = dollars(fv(10000, 10));
+  const year5 = dollars(fv(10000, 5));
+  const half = dollars(year5 / 2);
+  const grown = dollars(half * growth(5));
+  const chance = dollars(grown * 0.3);
+  return { full, year5, half, grown, chance, likely: full - chance };
 }
 
 export const ANNUITY_ROWS = annuityRows();
-const SAVINGS = savingsFutureValue();
+export const SAVINGS_STEPS = savingsFutureValue();
+export const INSURANCE_DISCOUNT = dollars(1000000 / growth(30));
 
 export const PRACTICE = {
   insurance: dollars((1000000 * 0.1) / growth(30)),
-  savingsFull: SAVINGS.full,
-  savingsFuture: SAVINGS.likely,
+  insuranceDiscount: INSURANCE_DISCOUNT,
+  savingsFull: SAVINGS_STEPS.full,
+  savingsFuture: SAVINGS_STEPS.likely,
   savingsPresent: 0,
   annuityDeal: "bad",
   annuityWorth: ANNUITY_ROWS[ANNUITY_ROWS.length - 1].total,

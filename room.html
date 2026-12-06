@@ -70,8 +70,14 @@ body.lives #nav { bottom: 20px; }
 #nav button[hidden] { display:none; }
 #timer { display:none; position:absolute; top:12px; right:84px; z-index:3; pointer-events:auto; cursor:pointer;
   font:400 40px Didot, Georgia, serif; color:#f3efe6; letter-spacing:.02em; transform-origin:100% 0;
-  transition:transform .25s ease, color .25s ease; }
-body.classmode.timer-on #timer { display:block; }
+  transition:transform .25s ease, color .25s ease; align-items:baseline; gap:16px; }
+body.classmode.timer-on #timer { display:flex; }
+#timer-set { font:16px "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing:.08em; cursor:text; color:#a8a49a; }
+#timer-set input { width:2.6em; background:transparent; color:#f3efe6; border:0; border-bottom:1px solid #5d5a54;
+  font:32px Didot, Georgia, serif; text-align:center; }
+#more-detail { position:absolute; left:28px; bottom:28px; z-index:4; pointer-events:auto; background:none; border:0;
+  color:#a8a49a; cursor:pointer; font:16px "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing:.14em; text-transform:uppercase; }
+#more-detail[hidden] { display:none; }
 #timer.idle { color:#a8a49a; }
 #timer.urgent { color:#d4ab52; transform:scale(2.1); }
 #timer.urgent #timer-digits { animation:choice-vibrate 1.6s steps(4, end) infinite; }
@@ -115,7 +121,8 @@ body.classmode.timer-on #timer { display:block; }
     <div class="school"><img class="mascot" alt="">Montgomery Blair High School · <i>Crescens Scientia</i></div>
     <h1><span id="life-word" class="pulse-life">Life$pan+</span></h1>
     <button id="key" type="button" aria-label="Room settings">·</button>
-    <div id="timer" role="timer" aria-live="off" title="Start or pause (T)"><span id="timer-digits">8:00</span></div>
+    <div id="timer" role="timer" aria-live="off" title="Start or pause (T)"><label id="timer-set"><input id="timer-minutes" type="text" inputmode="decimal" autocomplete="off" aria-label="Set minutes"> min</label><span id="timer-digits">8:00</span></div>
+    <button id="more-detail" type="button" hidden>more detail</button>
     <div id="spotDim"></div>
     <div id="spotBeam"></div>
     <div class="hit">
@@ -138,7 +145,6 @@ body.classmode.timer-on #timer { display:block; }
         <input id="lives" type="number" min="1" value="100" aria-label="Lives or enrollment">
       </div>
       <div class="timer-set" style="margin-top:8px">
-        <input id="timer-minutes" type="text" inputmode="decimal" autocomplete="off" aria-label="Timer minutes"> min
         <button id="timer-toggle" type="button">Start</button>
         <button id="timer-reset" type="button">Reset</button>
       </div>

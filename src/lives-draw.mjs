@@ -1,4 +1,5 @@
 import { closeness } from "./anchors.mjs";
+import { averageCurve, choiceAverages, closingLine, studentCalc } from "./ending.mjs";
 import { podiumPlaces } from "./class.mjs";
 import { drawMascot } from "./mascot.mjs";
 import { seatMarks } from "./markers.mjs";
@@ -157,7 +158,7 @@ function drawEstimate(t, row, alpha) {
   const a = alpha * eout(sstep(0.3, 1.1, t));
   if (a < 0.02) return;
   const verts = [HX, WX, FX].map(mini);
-  stroke([...verts, verts[0]], { w: 2.6, c: INK, a: 0.7, seed: 8, alpha: a, f: eout(sstep(0.4, 1.4, t)) });
+  stroke([...verts, verts[0]], { w: 2.6, c: INK, a: 0.7, seed: 8, alpha: a });
   const names = [
     [verts[0], "Health", 0, -28],
     [verts[1], row.rule?.pillar ? "Prestige" : "Profession", 0, 52],
@@ -173,7 +174,18 @@ function drawEstimate(t, row, alpha) {
   const dot = mini([h * HX[0] + w * WX[0] + f * FX[0], h * HX[1] + w * WX[1] + f * FX[1]]);
   circ(dot[0], dot[1], 12, { c: GOLD, fill: GOLD, w: 1.6, a: 0.4, seed: 14, alpha: a });
   const read = row.readout;
-  const lines = row.rule?.pillar
+  const sheet = row.sheet;
+  const lines = sheet
+    ? [
+      ["Average income", dollars(sheet.income)],
+      ["Average savings", dollars(sheet.savings)],
+      ["Survive to 68", pct(sheet.survive)],
+      ["Retirement", `${Math.round(sheet.years)} years`],
+      ["Compound rate", `${(sheet.rate * 100).toFixed(1)}%`],
+      ["Current score", String(row.current ?? 0)],
+      ["Total score", String(row.total ?? 0)],
+    ]
+    : row.rule?.pillar
     ? [
       ["To 68", pct(read.survival)],
       ["Savings rate", pct(read.savingsRate)],
@@ -185,14 +197,24 @@ function drawEstimate(t, row, alpha) {
       ["Median", times(read.median)],
       ["Spread", `${times(read.low)}–${times(read.high)}`],
     ];
+  const pitch = sheet ? 78 : 128;
+  const valueSize = sheet ? 36 : 72;
   lines.forEach((line, i) => {
-    const y = 250 + i * 128;
+    const y = (sheet ? 150 : 250) + i * pitch;
     text(line[0], 1080, y, {
-      font: '400 36px "Avenir Next", "Helvetica Neue", sans-serif',
+      font: `400 ${sheet ? 22 : 36}px "Avenir Next", "Helvetica Neue", sans-serif`,
       c: DIM, alpha: a,
     });
-    text(line[1], 1080, y + 64, { font: "400 72px Didot, Georgia, serif", c: INK, alpha: a });
+    text(line[1], 1080, y + (sheet ? 32 : 64), {
+      font: `400 ${valueSize}px Didot, Georgia, serif`, c: INK, alpha: a,
+    });
   });
+}
+
+function dollars(n) {
+  const v = Math.round(n || 0);
+  const sign = v < 0 ? "-" : "";
+  return `${sign}$${Math.abs(v).toLocaleString("en-US")}`;
 }
 
 const LANE_DROP = 22;
@@ -278,10 +300,12 @@ export function drawRun(t, row) {
     font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif',
     c: DIM, alpha: guessA, track: "0.16em",
   });
-  text(question, 72, 164, {
-    font: '400 26px "Avenir Next", "Helvetica Neue", sans-serif',
-    c: "#d6d1c6", alpha: askA,
-  });
+  if (!row.hideAsk) {
+    text(question, 72, 164, {
+      font: '400 26px "Avenir Next", "Helvetica Neue", sans-serif',
+      c: "#d6d1c6", alpha: askA,
+    });
+  }
   if (typed > 0.02) {
     const shownGuess = String(Math.max(1, Math.round(row.guess * typed)));
     text(shownGuess, 72, 248, {
@@ -651,6 +675,154 @@ export function drawPodium(t, rows) {
   });
   if (!byPlace.get(1)?.length) return null;
   return { x: 800, y: floor - 250 - 36 };
+}
+
+function curvePoints(curve, xOf, yOf) {
+  return (curve || []).filter((point) => point.age >= 18 && point.age <= 100).map((point) => [xOf(point.age), yOf(point.cash)]);
+}
+
+function layoutOf(curves) {
+  let maxCash = 1;
+  for (const curve of curves) {
+    for (const point of curve || []) maxCash = Math.max(maxCash, point.cash || 0);
+  }
+  const xOf = (age) => 140 + ((age - 18) / 82) * 1240;
+  const yOf = (cash) => 690 - (Math.max(0, cash) / maxCash) * 430;
+  return { xOf, yOf };
+}
+
+function pointAt(curve, age) {
+  if (!curve?.length) return 0;
+  let best = curve[0];
+  for (const point of curve) {
+    if (Math.abs(point.age - age) < Math.abs(best.age - age)) best = point;
+  }
+  return best.cash || 0;
+}
+
+export function drawEnding(t, row, phase, options = {}) {
+  const a = sstep(0.05, 0.45, t);
+  const lives = row.run?.lives || [];
+  const sector = row.rule?.pillar || "health";
+  const take = phase === "one" ? 1 : phase === "ten" ? 10 : lives.length;
+  const shown = lives.slice(0, take);
+  const line = averageCurve(lives);
+  const own = shown.map((life) => life.curve || []);
+  const scaleOn = phase === "one" ? own : [line];
+  const { xOf, yOf } = layoutOf(scaleOn);
+  fitName(row.name || `Group ${row.team}`, 72, 72, 520, 44, { c: GOLD, alpha: a });
+  const title = phase === "one" ? "One life" : phase === "ten" ? "Ten lives" : phase === "hundred" ? "One hundred lives" : "";
+  if (title) {
+    text(title, 72, 112, {
+      font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a, track: "0.14em",
+    });
+  }
+  if (phase === "averages" || phase === "calc" || phase === "close") {
+    drawStory(t, row, phase, sector, lives);
+    if (options.detail) drawDetail(row, options.others || []);
+    return;
+  }
+  stroke([[120, 700], [1520, 700]], { w: 1.4, c: FAINT, a: 0.8, seed: 2, alpha: a });
+  [18, 40, 68, 100].forEach((age) => {
+    text(String(age), xOf(age), 728, {
+      font: "400 18px Didot, Georgia, serif", c: DIM, align: "center", alpha: a,
+    });
+  });
+  if (phase !== "one") {
+    const pts = curvePoints(line, xOf, yOf);
+    if (pts.length > 1) stroke(pts, { w: 2.4, c: GOLD, a: 0.85, seed: 4, alpha: a, smooth: true });
+  }
+  const grow = eout(sstep(0.2, 1.4, t));
+  shown.forEach((life, i) => {
+    const delay = phase === "hundred" ? (i % 20) * 0.04 : i * 0.12;
+    const show = eout(sstep(0.15 + delay, 0.9 + delay, t));
+    if (show < 0.02) return;
+    const age = life.finalAge || life.age || 18;
+    const walk = phase === "one" ? eout(sstep(0.2, 6.5, t)) : 1;
+    const at = 18 + (age - 18) * walk;
+    const cash = phase === "one" ? pointAt(life.curve, at) : pointAt(line, age);
+    const x = xOf(phase === "one" ? at : age);
+    const y = yOf(Math.max(0, cash));
+    if (phase !== "hundred") {
+      const pts = curvePoints(life.curve, xOf, yOf);
+      if (pts.length > 1) stroke(pts, { w: 1.6, c: INK, a: 0.55, seed: 20 + i, alpha: show * 0.7 });
+    }
+    if (walk < 0.98 && phase === "one") {
+      fig({ x, y, s: 70, dir: 1, st: (t * 1.4) % 1, seed: 8, alpha: show, fill: FILL });
+      return;
+    }
+    if (life.clear) {
+      drawProp("flower", x, y - 8, show, grow, phase === "hundred" ? 16 : 28);
+    } else {
+      drawProp("blade", x, 748, show, grow, phase === "hundred" ? 14 : 26);
+    }
+  });
+  const wins = shown.filter((life) => life.clear);
+  rigidBox(1180, 120, 1520, 280, { w: 1.6, c: GOLD, seed: 6, f: a });
+  text(`${wins.length} succeeded`, 1350, 175, {
+    font: "400 28px Didot, Georgia, serif", c: GOLD, align: "center", alpha: a,
+  });
+  const close = closingLine(sector, lives);
+  if (sector === "health" && close.box) {
+    text(close.box, 1350, 230, {
+      font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, align: "center", alpha: a,
+    });
+  }
+  if (options.detail) drawDetail(row, options.others || []);
+}
+
+function drawStory(t, row, phase, sector, lives) {
+  const a = sstep(0.1, 0.6, t);
+  if (phase === "averages") {
+    text("Across the hundred", 80, 160, { font: "400 48px Didot, Georgia, serif", c: INK, alpha: a });
+    choiceAverages(lives).forEach((line, i) => {
+      text(line, 80, 240 + i * 52, {
+        font: '400 28px "Avenir Next", "Helvetica Neue", sans-serif', c: i > 5 ? DIM : INK, alpha: a,
+      });
+    });
+    return;
+  }
+  if (phase === "calc") {
+    const calc = studentCalc(sector, row.run);
+    text(calc.title, 80, 180, { font: "400 56px Didot, Georgia, serif", c: GOLD, alpha: a });
+    calc.lines.forEach((line, i) => {
+      text(line, 80, 280 + i * 72, {
+        font: "400 28px Didot, Georgia, serif", c: INK, alpha: a,
+      });
+    });
+    return;
+  }
+  const close = closingLine(sector, lives);
+  text(close.line, 120, 420, {
+    font: "400 36px Didot, Georgia, serif", c: INK, alpha: a,
+  });
+}
+
+function drawDetail(row, others) {
+  rigidBox(80, 80, 1520, 820, { w: 1.4, c: INK, seed: 9, f: 1, fill: FILL });
+  text("More detail", 120, 140, { font: "400 36px Didot, Georgia, serif", c: GOLD });
+  const lives = row.run?.lives || [];
+  choiceAverages(lives).forEach((line, i) => {
+    text(line, 120, 200 + i * 36, {
+      font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif', c: INK,
+    });
+  });
+  const series = [{ name: row.name || "This group", curve: averageCurve(lives), gold: true }];
+  for (const other of others) {
+    if (!other?.curve?.length) continue;
+    series.push({ name: other.name, curve: other.curve, gold: false });
+  }
+  const { xOf, yOf } = layoutOf(series.map((item) => item.curve));
+  const left = 720;
+  series.forEach((item, i) => {
+    const pts = curvePoints(item.curve, (age) => left + ((age - 18) / 82) * 700, (cash) => yOf(cash) * 0.7 + 80);
+    if (pts.length > 1) {
+      stroke(pts, { w: item.gold ? 2.4 : 1.4, c: item.gold ? GOLD : DIM, a: 0.8, seed: 30 + i });
+    }
+    text(item.name || `Group ${i + 1}`, left, 760 - i * 28, {
+      font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: item.gold ? GOLD : DIM,
+    });
+  });
 }
 
 export { FOCUS };

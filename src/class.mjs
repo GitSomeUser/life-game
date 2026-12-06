@@ -99,16 +99,17 @@ export function blankClass(count = 6, order = "triangle") {
   };
 }
 
-// Round 1 is names, one corner each, the three problems, the scoreboard, then three cards.
-// A later round skips practice and opens on the triangle. The chart and the title wait for Milestone B.
+// Round 1 is names, one corner each, the summary, the three problems, the scoreboard, then three cards.
+// A later round skips practice and opens on the triangle, then the summary.
 export function stages(count, _order = "triangle", round = 1) {
   const n = clampCount(count);
   const lives = Array.from({ length: n }, (_, i) => ({ kind: "lives", team: i }));
   const tail = [...lives, { kind: "round" }, { kind: "podium" }];
-  if ((round | 0) > 1) return [{ kind: "place" }, ...tail];
+  if ((round | 0) > 1) return [{ kind: "place" }, { kind: "summary" }, ...tail];
   return [
     { kind: "setup" },
     { kind: "place" },
+    { kind: "summary" },
     { kind: "problem", deal: "insurance" },
     { kind: "problem", deal: "savings" },
     { kind: "problem", deal: "annuity" },
@@ -161,8 +162,9 @@ export function resize(state, count) {
     used: fit(state.used, () => []),
     awards: fit(state.awards, () => 0),
   };
-  next.stage = Math.min(next.stage | 0, stages(teams, next.order, next.round || 1).length - 1);
-  if ((next.beat | 0) >= teams) next.beat = Math.max(0, teams - 1);
+  const list = stages(teams, next.order, next.round || 1);
+  next.stage = Math.min(next.stage | 0, list.length - 1);
+  if (list[next.stage]?.kind === "place" && (next.beat | 0) >= teams) next.beat = Math.max(0, teams - 1);
   return next;
 }
 

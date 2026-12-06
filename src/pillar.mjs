@@ -5,13 +5,23 @@ import {
 } from "./engine.mjs";
 import { choiceOptions, choicePlan, wants } from "./policy.mjs";
 
-export const MILD = { survival: 0.8233333333333334, savings: 0.20, income: 94000 };
+export const MILD = { survival: 0.85, savings: 0.20, income: 94000 };
 
 export const PILLARS = {
-  health: { survival: 0.90, savings: 0.20, income: 75000 },
-  frugality: { survival: 0.82, savings: 0.30, income: 74000 },
-  prestige: { survival: 0.75, savings: 0.10, income: 114000 },
+  health: { survival: 0.92, savings: 0.04, income: 75000 },
+  frugality: { survival: 0.85, savings: 0.016, income: 74000 },
+  prestige: { survival: 0.78, savings: 0.488, income: 114000 },
 };
+
+// Yearly portfolio returns. The pile compounds at the drawn rate. A year cannot lose more than half.
+export const CORNER_RETURNS = {
+  health: { mean: 0.09, sd: 0.12 },
+  prestige: { mean: 0.11, sd: 0.18 },
+  frugality: { mean: 0.06, sd: 0.07 },
+};
+export const RETURN_FLOOR = -0.5;
+export const PRESTIGE_MULTIPLE = 13;
+export const SPEND_DISCOUNT = 0.04;
 
 function mulberry(seed) {
   let s = seed | 0;
@@ -72,17 +82,30 @@ export function lifeClears(sector, life) {
     return Boolean(alive) && ratio >= goals.healthMultiple - 1e-9;
   }
   if (sector === "frugality") return (life.ratio || 0) >= goals.frugalityMultiple - 1e-9;
-  const bar = goals.prestigeAnnual || goals.prestigeLifestyle;
-  const years = life.years > 0 ? life.years : 0;
-  const annual = years > 0 ? (life.spendDollars || 0) / years : 0;
-  return annual >= bar;
+  return (life.spendMultiple || 0) >= PRESTIGE_MULTIPLE - 1e-9;
+}
+
+export function yearReturn(point, rng) {
+  const { h, w, f } = dotWeights(point);
+  const mean = CORNER_RETURNS.health.mean * h + CORNER_RETURNS.prestige.mean * w + CORNER_RETURNS.frugality.mean * f;
+  const sd = CORNER_RETURNS.health.sd * h + CORNER_RETURNS.prestige.sd * w + CORNER_RETURNS.frugality.sd * f;
+  const u1 = Math.max(1e-9, rng());
+  const u2 = rng();
+  const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(Math.PI * 2 * u2);
+  return Math.max(RETURN_FLOOR, mean + sd * z);
+}
+
+export function compoundRate(rates) {
+  if (!rates?.length) return 0;
+  const growth = rates.reduce((product, rate) => product * (1 + rate), 1);
+  return growth ** (1 / rates.length) - 1;
 }
 
 function lifeSeed(seed, index) {
   return (Math.imul((seed | 0) ^ 0x9e3779b9, index + 1) ^ 0x85ebca6b) >>> 0 || 1;
 }
 
-const LIVE = { health: 0.9, frugality: 0.82, prestige: 0.75 };
+const LIVE = { health: 0.92, frugality: 0.85, prestige: 0.78 };
 
 function dotWeights(point) {
   const h = Math.max(0, point?.h || 0);
@@ -168,12 +191,16 @@ function tally(state) {
   const saved = state.contributed || 0;
   const savingsRate = pay > 0 ? Math.min(1, Math.max(0, saved / pay)) : 0;
   const cashAt68 = state.cashAt68 != null ? state.cashAt68 : cash;
-  const spendDollars = Math.max(0, pay - saved);
+  const spendDollars = state.spendDollars != null ? state.spendDollars : Math.max(0, pay - saved);
+  const spendPV = state.spendPV || 0;
+  const income = years > 0 ? pay / years : 0;
+  const retirementYears = reached68 ? Math.max(0, finalAge - 68) : 0;
   return {
     dead: workingDeath,
     reached68,
     age,
     finalAge,
+    retirementYears,
     salary,
     cash,
     cashAt68,
@@ -182,12 +209,23 @@ function tally(state) {
     years,
     contributed: saved,
     spendDollars,
+    spendPV,
+    spendMultiple: income > 0 ? spendPV / income : 0,
     ratio: salary > 0 ? cash / salary : 0,
     ratioAt68: salary > 0 ? cashAt68 / salary : 0,
     spent: salary > 0 ? expenses / salary : 0,
     savingsRate,
     spendRate: pay > 0 ? 1 - savingsRate : 0,
-    income: years > 0 ? pay / years : 0,
+    income,
+    compound: compoundRate(state.rates || []),
+    curve: state.curve || [],
+    rates: state.rates || [],
+    studied: state.path === "study",
+    healthCover: Boolean(state.healthCover),
+    propertyCover: Boolean(state.propertyCover),
+    bet: (state.log || []).some((entry) => entry.t === "decision" && entry.choice === "market" && entry.value === "yes"),
+    lend: (state.log || []).some((entry) => entry.t === "decision" && entry.choice === "venture" && entry.value === "yes"),
+    own: (state.log || []).some((entry) => entry.t === "decision" && entry.choice === "home" && entry.value === "yes"),
     bills: state.bills || 0,
     careYears: state.careYears || 0,
   };
@@ -214,7 +252,7 @@ function advance(point, state, rng) {
   return { ...lived, phase: "ended", death: { age: deathAge, q } };
 }
 
-const SAVE = { health: 0.2, prestige: 0.1, frugality: 0.3 };
+const SAVE = { health: 0.04, prestige: 0.488, frugality: 0.016 };
 
 export function contributionRate(point) {
   const { h, w, f } = dotWeights(point);
@@ -304,47 +342,88 @@ function adoptSpin(state, point, rng, logFrom) {
   };
 }
 
-function drawRetirement(state, rng) {
-  const goals = spec.meta.goals;
-  const salary = state.salary || 0;
-  const draw = salary * (goals.retirementSpendShare - goals.retirementBenefitShare);
-  let cash = state.cash || 0;
-  let age = 68;
-  while (age < 120) {
-    const q = laterHazard(age);
-    if (rng() < q) {
-      const care = careSpell(age, rng);
-      return {
-        ...state,
-        cash: Math.round(cash - care.cost),
-        careYears: care.years,
-        death: { age, q, retired: true },
-      };
-    }
-    cash -= draw;
-    age += 1;
-  }
-  const care = careSpell(120, rng);
-  return {
-    ...state,
-    cash: Math.round(cash - care.cost),
-    careYears: care.years,
-    death: { age: 120, q: 1, retired: true },
-  };
+function retireScale(point) {
+  const { h, w, f } = dotWeights(point);
+  return 0.65 * h + 1.35 * w + 1 * f;
 }
 
-function bank(state, cashBefore, logFrom, rate) {
+// Each retirement year spends a slice of the pile. The slice is above that corner's
+// typical return, so the average line falls. Prestige's slice is wider.
+export const RETIRE_SPEND = { health: 0.13, frugality: 0.10, prestige: 0.18 };
+
+function retirementDraw(point, cash) {
+  const { h, w, f } = dotWeights(point);
+  const slice = RETIRE_SPEND.health * h + RETIRE_SPEND.prestige * w + RETIRE_SPEND.frugality * f;
+  return Math.max(0, cash) * slice;
+}
+
+function drawRetirement(point, state, rng) {
+  const salary = state.salary || 0;
+  let cash = state.cash || 0;
+  const curve = (state.curve || []).slice();
+  const rates = (state.rates || []).slice();
+  let spendPV = state.spendPV || 0;
+  let spendDollars = state.spendDollars || 0;
+  let age = 68;
+  const finish = (q, care) => ({
+    ...state,
+    cash: Math.max(0, Math.round(cash - care.cost)),
+    curve: curve.concat([{ age, cash: Math.max(0, Math.round(cash - care.cost)) }]),
+    rates,
+    spendPV,
+    spendDollars,
+    careYears: care.years,
+    death: { age, q, retired: true },
+  });
+  while (age < 100) {
+    const q = Math.min(0.95, laterHazard(age) * retireScale(point));
+    if (rng() < q) return finish(q, careSpell(age, rng));
+    const rate = yearReturn(point, rng);
+    const grown = cash * (1 + rate);
+    const draw = Math.min(retirementDraw(point, grown), Math.max(0, grown));
+    cash = grown - draw;
+    // The 13× counts a life, not a pile being emptied in one year.
+    // Work spending is already in the bank. Retirement counts up to one year of pay.
+    const spend = Math.max(0, Math.min(draw, salary));
+    spendPV += spend / (1 + SPEND_DISCOUNT) ** (age - 18);
+    spendDollars += spend;
+    rates.push(rate);
+    curve.push({ age, cash });
+    age += 1;
+  }
+  return finish(1, careSpell(100, rng));
+}
+
+function bank(state, cashBefore, logFrom, rate, point, rng) {
   let contribution = 0;
   let kept = 0;
   const fresh = state.log.slice(logFrom);
   const spun = fresh.filter((entry) => entry.years?.length);
+  const years = [];
   if (spun.length) {
-    for (const entry of spun) {
-      for (const year of entry.years) contribution += (year.pay || 0) * rate;
-    }
+    for (const entry of spun) years.push(...entry.years);
   } else {
     const opened = fresh.find((entry) => entry.t === "resolve" && entry.yearPay != null);
-    if (opened) contribution += (opened.yearPay || 0) * rate;
+    if (opened) years.push({ age: opened.age, pay: opened.yearPay });
+  }
+  let cash = cashBefore;
+  const curve = (state.curve || []).slice();
+  const rates = (state.rates || []).slice();
+  let spendPV = state.spendPV || 0;
+  let spendDollars = state.spendDollars || 0;
+  for (const year of years) {
+    const drawn = yearReturn(point, rng);
+    cash *= 1 + drawn;
+    const pay = year.pay || 0;
+    const save = pay * rate;
+    const spend = Math.max(0, pay - save);
+    cash += save;
+    contribution += save;
+    const k = Math.max(0, (year.age ?? 18) - 18);
+    spendPV += spend / (1 + SPEND_DISCOUNT) ** k;
+    spendDollars += spend;
+    rates.push(drawn);
+    if (year.age != null) curve.push({ age: year.age, cash });
   }
   let billed = 0;
   if (!state.premiumBanked && state.premium) {
@@ -369,7 +448,11 @@ function bank(state, cashBefore, logFrom, rate) {
   }
   return {
     ...state,
-    cash: Math.round(cashBefore + contribution + kept),
+    cash: Math.round(cash + kept),
+    curve,
+    rates,
+    spendPV,
+    spendDollars,
     contributed: (state.contributed || 0) + contribution,
     notesBanked,
     premiumBanked: true,
@@ -405,7 +488,7 @@ export function runState(point, seed) {
     const cashBeforePath = state.cash;
     state = choosePath(spec, state, rng() < plan.study ? "study" : "work");
     state = adoptSpin(state, point, rng, openedAt);
-    state = bank(state, cashBeforePath, openedAt, rate);
+    state = bank(state, cashBeforePath, openedAt, rate, point, rng);
     let guard = 0;
     while (state.phase !== "ended" && guard++ < 120) {
       const logFrom = state.log.length;
@@ -416,11 +499,11 @@ export function runState(point, seed) {
         state = resolveChoice(spec, state, accept, choiceOptions(plan, state));
       } else state = advance(point, state, rng);
       state = adoptSpin(state, point, rng, logFrom);
-      state = bank(state, cashBefore, logFrom, rate);
+      state = bank(state, cashBefore, logFrom, rate, point, rng);
     }
     if (!state.death) {
       const cashAt68 = state.cash;
-      state = drawRetirement(state, rng);
+      state = drawRetirement(point, state, rng);
       state = { ...state, cashAt68 };
     } else {
       const care = careSpell(state.death.age, rng);

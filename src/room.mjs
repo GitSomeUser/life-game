@@ -6,7 +6,8 @@ import { drawBlair, fitLabel } from "./blair-draw.mjs";
 import { titleWalker } from "./blair-v2.mjs";
 import { drawMascot, mascotHref, mascotImage } from "./mascot.mjs";
 import { buildRound, FOCUS } from "./span.mjs";
-import { drawPodium, drawRun, frameCamera, toStage, WALK_AT, SCORE_AT } from "./lives-draw.mjs";
+import { drawEnding, drawPodium, drawRun, frameCamera, toStage, WALK_AT, SCORE_AT } from "./lives-draw.mjs";
+import { LIFE_PHASES, averageCurve, dollars as sheetDollars, teamSheet } from "./ending.mjs";
 import { pillarProfile } from "./pillar.mjs";
 import { successRule } from "./success.mjs";
 import {
@@ -55,6 +56,7 @@ let livesBeat = "run";
 let round = null;
 let classOn = false;
 let classState = null;
+let detailOpen = false;
 
 const homeSpots = [
   { h: 0.34, w: 0.33, f: 0.33 },
@@ -346,9 +348,6 @@ function drawReadout(t) {
     else text(`Team ${who + 1}`, 1140, 168, { font: "400 56px Didot, Georgia, serif", c: GOLD, alpha: shown });
     if (showBlair && carried.length) {
       drawMascot(1348, 156, 48);
-      text("BLAIR", 1560, 132, {
-        font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "right", alpha: shown, track: "0.2em",
-      });
       text(String(carried[who] ?? ""), 1560, 176, {
         font: "400 48px Didot, Georgia, serif", c: GOLD, align: "right", alpha: shown,
       });
@@ -706,8 +705,7 @@ function currentTotals() {
 
 function drawCard(t, id) {
   const a = sstep(0.15, 0.7, t);
-  const mark = drawMascot(96, 160, 88);
-  text("Blair", 96 + mark + 16, 150, { font: "400 36px Didot, Georgia, serif", c: INK, alpha: a });
+  drawMascot(96, 150, 80);
   if (id === "warm") {
     text("Now that you're warmed up,", 120, 380, { font: "400 56px Didot, Georgia, serif", c: INK, alpha: a });
     text("let's get started.", 120, 460, { font: "400 56px Didot, Georgia, serif", c: GOLD, alpha: a });
@@ -928,7 +926,7 @@ function beep(count) {
 
 let lastLeft = null;
 function paintTimer(stage) {
-  const shown = stage.kind === "problem" && classState.beat === 0;
+  const shown = stage.kind === "summary" || (stage.kind === "problem" && classState.beat === 0);
   const timer = classState.timer;
   const left = timerLeft(timer, Date.now());
   document.body.classList.toggle("timer-on", shown);
@@ -1020,11 +1018,9 @@ function classForward() {
   }
   if (stage.kind === "lives") {
     if (!classState.spots[stage.team] || classState.guesses[stage.team] == null) return;
-    const nowT = forcedT == null ? (performance.now() - started) / 1000 : forcedT;
-    while (chapter < CHAPTERS.length - 1 && nowT + 0.05 >= CHAPTERS[chapter + 1]) chapter += 1;
-    if (chapter < CHAPTERS.length - 1) {
+    if (chapter < LIFE_PHASES.length) {
       chapter += 1;
-      restart(CHAPTERS[chapter]);
+      restart(0);
       return;
     }
   }
@@ -1053,7 +1049,9 @@ function classBack() {
   }
   if (stage.kind === "lives" && chapter > 0) {
     chapter -= 1;
-    restart(CHAPTERS[chapter]);
+    if (chapter === 0) classState.guesses[stage.team] = null;
+    restart(0);
+    saveClass();
     return;
   }
   classState = go(classState, -1);
@@ -1234,6 +1232,63 @@ function drawSetup(t) {
   return drawBattle(t);
 }
 
+function scorePair(i) {
+  const total = currentTotals()[i] || 0;
+  return { current: total - (classState.awards?.[i] || 0), total };
+}
+
+function drawClassSummary(t) {
+  const a = sstep(0.1, 0.55, t);
+  text("After the picks", 72, 84, { font: "400 48px Didot, Georgia, serif", c: INK, alpha: a });
+  const headers = ["Income", "Savings", "To 68", "Retirement", "Return", "Current", "Total"];
+  const xs = [430, 640, 820, 1020, 1180, 1340, 1480];
+  headers.forEach((label, i) => {
+    text(label, xs[i], 150, {
+      font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif',
+      c: DIM, align: "right", alpha: a, track: "0.06em",
+    });
+  });
+  const n = classState.teams;
+  for (let i = 0; i < n; i += 1) {
+    const y = 210 + i * (n > 6 ? 56 : 70);
+    const row = rowFor(i);
+    const scores = scorePair(i);
+    fitLabel(teamLabel(classState, i), 64, y, 260, 32, { c: GOLD, alpha: a });
+    if (!row) continue;
+    const sheet = teamSheet(row.run);
+    const values = [
+      sheetDollars(sheet.income),
+      sheetDollars(sheet.savings),
+      `${Math.round(sheet.survive * 100)}%`,
+      `${Math.round(sheet.years)} years`,
+      `${(sheet.rate * 100).toFixed(1)}%`,
+      String(scores.current),
+      String(scores.total),
+    ];
+    values.forEach((value, k) => {
+      text(value, xs[k], y, { font: "400 24px Didot, Georgia, serif", c: INK, align: "right", alpha: a });
+    });
+  }
+  if (!detailOpen) return;
+  const focus = rowFor(0);
+  if (!focus) return;
+  const others = [];
+  for (let i = 1; i < n; i += 1) {
+    const other = rowFor(i);
+    if (other) others.push({ name: teamLabel(classState, i), curve: averageCurve(other.run.lives) });
+  }
+  drawEnding(t, focus, "averages", { detail: true, others });
+}
+
+function paintDetail(stage) {
+  const btn = document.getElementById("more-detail");
+  if (!btn) return;
+  const show = stage.kind === "summary" || (stage.kind === "lives" && classState.guesses[stage.team] != null && chapter >= 1);
+  btn.hidden = !show;
+  btn.textContent = detailOpen ? "hide detail" : "more detail";
+  if (!show) detailOpen = false;
+}
+
 function classFrame(now) {
   const t = forcedT == null ? (now - started) / 1000 : forcedT;
   teams = classState.teams;
@@ -1246,7 +1301,7 @@ function classFrame(now) {
   ctx.fillStyle = BG;
   ctx.fillRect(0, 0, W, H);
   let chest = null;
-  const paper = ["title", "problem", "scoreboard", "chart", "card", "round"].includes(stage.kind);
+  const paper = ["title", "problem", "scoreboard", "chart", "card", "round", "summary"].includes(stage.kind);
   const running = stage.kind === "lives" || stage.kind === "podium";
   document.body.classList.toggle("blair", paper);
   document.body.classList.toggle("lives", running);
@@ -1267,6 +1322,8 @@ function classFrame(now) {
     });
   } else if (stage.kind === "scoreboard") {
     drawBlair(t, "scoreboard", { live: true, names, totals: currentTotals(), v2: true });
+  } else if (stage.kind === "summary") {
+    drawClassSummary(t);
   } else if (stage.kind === "place") {
     const who = Math.min(teams - 1, classState.beat | 0);
     active = who;
@@ -1275,7 +1332,6 @@ function classFrame(now) {
     }
     carried = blairScores(classState.answers);
     showBlair = indexOfKind(classState.teams, "scoreboard", classState.order) < stage.index;
-    drawGround(t);
     drawTriangle(t);
     drawTeams(t);
     const coat = coatAt(who, t);
@@ -1292,12 +1348,22 @@ function classFrame(now) {
     const row = rowFor(stage.team);
     if (!row) text(`Place ${names[stage.team]} first`, 120, 180, { font: "400 48px Didot, Georgia, serif", c: GOLD });
     else {
-      const shown = classState.guesses[stage.team] == null ? Math.min(t, 1) : t;
       const ask = CORNER_ASK[cornerId(classState.spots[stage.team])] || "";
-      const lead = drawRun(shown, { ...row, ask, holdScore: true });
-      if (lead) {
-        const cam = frameCamera(shown, lead);
-        chest = toStage(lead.x, lead.y - lead.s * 0.42, cam);
+      const scores = scorePair(stage.team);
+      if (classState.guesses[stage.team] == null || chapter < 1) {
+        drawRun(Math.min(t, 1), {
+          ...row, ask, hideAsk: true, holdScore: true,
+          sheet: teamSheet(row.run), current: scores.current, total: scores.total,
+        });
+      } else {
+        const phase = LIFE_PHASES[Math.min(LIFE_PHASES.length - 1, chapter - 1)];
+        const others = [];
+        for (let i = 0; i < classState.teams; i += 1) {
+          if (i === stage.team) continue;
+          const other = rowFor(i);
+          if (other) others.push({ name: teamLabel(classState, i), curve: averageCurve(other.run.lives) });
+        }
+        drawEnding(t, row, phase, { detail: detailOpen, others });
       }
     }
   } else {
@@ -1316,6 +1382,7 @@ function classFrame(now) {
   paintEntry(stage);
   paintGuess(stage);
   paintTimer(stage);
+  paintDetail(stage);
   paintNav();
   requestAnimationFrame(classFrame);
 }
@@ -1444,7 +1511,7 @@ function startClass(params) {
     classState.guesses[stage.team] = Math.max(0, Math.round(n));
     guessInput.value = "";
     guessInput.blur();
-    chapter = 0;
+    chapter = 1;
     restart(0);
     saveClass();
   });
@@ -1457,7 +1524,13 @@ function startClass(params) {
     setTimerMinutes(timerMinutes.value);
     timerMinutes.blur();
   });
-  timerEl.addEventListener("click", toggleTimer);
+  timerEl.addEventListener("click", (ev) => {
+    if (ev.target.closest("input, label")) return;
+    toggleTimer();
+  });
+  document.getElementById("more-detail").addEventListener("click", () => {
+    detailOpen = !detailOpen;
+  });
   cv.addEventListener("pointerdown", (ev) => {
     const stage = stageAt(classState);
     if (stage.kind !== "place") return;

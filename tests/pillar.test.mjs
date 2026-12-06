@@ -28,20 +28,22 @@ test("corner stats are the targets, and a nearer dot is more extreme", () => {
   const health = pillarProfile(CORNERS.health);
   const frugal = pillarProfile(CORNERS.frugality);
   const prestige = pillarProfile(CORNERS.prestige);
-  assert.ok(Math.abs(health.survival - 0.9) < 1e-9);
-  assert.ok(Math.abs(health.savingsRate - 0.2) < 1e-9);
+  assert.ok(Math.abs(health.survival - 0.92) < 1e-9);
+  assert.ok(Math.abs(health.savingsRate - 0.04) < 1e-9);
   assert.equal(health.income, 75000);
-  assert.ok(Math.abs(frugal.survival - 0.82) < 1e-9);
-  assert.ok(Math.abs(frugal.savingsRate - 0.3) < 1e-9);
+  assert.ok(Math.abs(frugal.survival - 0.85) < 1e-9);
+  assert.ok(Math.abs(frugal.savingsRate - 0.016) < 1e-9);
   assert.equal(frugal.income, 74000);
-  assert.ok(Math.abs(prestige.survival - 0.75) < 1e-9);
-  assert.ok(Math.abs(prestige.savingsRate - 0.1) < 1e-9);
+  assert.ok(Math.abs(prestige.survival - 0.78) < 1e-9);
+  assert.ok(Math.abs(prestige.savingsRate - 0.488) < 1e-9);
   assert.equal(prestige.income, 114000);
   assert.ok(prestige.income > health.income);
   const mid = pillarProfile({ h: 0.6, w: 0.2, f: 0.2 });
   assert.equal(mid.sector, "health");
-  assert.ok(mid.survival > 0.75 && mid.survival < 0.9);
-  assert.ok(Math.abs(mid.savingsRate - 0.2) < 1e-9);
+  assert.ok(mid.survival > 0.78 && mid.survival < 0.92);
+  const low = Math.min(health.savingsRate, frugal.savingsRate, prestige.savingsRate);
+  const high = Math.max(health.savingsRate, frugal.savingsRate, prestige.savingsRate);
+  assert.ok(mid.savingsRate > low && mid.savingsRate < high);
 });
 
 test("a guess within five scores 1", () => {
@@ -78,9 +80,9 @@ test("a corner's choices are the stated habits, and an interior dot blends them"
 
 test("sector survival follows the tables, and the chart rates add to one", () => {
   const expect = {
-    health: 0.9,
-    frugality: 0.82,
-    prestige: 0.75,
+    health: 0.92,
+    frugality: 0.85,
+    prestige: 0.78,
   };
   for (const [name, point] of Object.entries(CORNERS)) {
     const table = hazardTable(point);
@@ -90,14 +92,14 @@ test("sector survival follows the tables, and the chart rates add to one", () =>
   }
   const center = { h: 1 / 3, w: 1 / 3, f: 1 / 3 };
   const centerProduct = hazardTable(center).q.reduce((s, q) => s * (1 - q), 1);
-  assert.ok(Math.abs(centerProduct - (0.9 + 0.82 + 0.75) / 3) < 1e-9, centerProduct);
+  assert.ok(Math.abs(centerProduct - (0.92 + 0.85 + 0.78) / 3) < 1e-9, centerProduct);
   const life = playLife(CORNERS.frugality, 42);
   if (life.pay > 0) assert.ok(Math.abs(life.savingsRate + life.spendRate - 1) < 1e-9);
   const run = runPillar(CORNERS.prestige, 80, 9000);
   assert.ok(Math.abs(run.realized.savingsRate + run.realized.spendRate - 1) < 1e-9);
   const deadAges = run.lives.filter((row) => row.dead).map((row) => row.age);
   assert.ok(new Set(deadAges).size >= 5, `deaths should spread, saw ${deadAges.join(",")}`);
-  assert.ok(run.realized.survival < 0.8 && run.realized.survival > 0.4);
+  assert.ok(run.realized.survival < 0.92 && run.realized.survival > 0.5);
 });
 
 test("the same seed replays, and health wins are not survival", () => {

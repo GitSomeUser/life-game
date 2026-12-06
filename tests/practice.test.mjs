@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ANNUITY_ROWS, PRACTICE, V2_PROBLEMS, practiceScore, roundPoints } from "../src/blair.mjs";
+import { ANNUITY_ROWS, PRACTICE, SAVINGS_STEPS, V2_PROBLEMS, practiceScore, roundPoints } from "../src/blair.mjs";
 import { numericAnswer } from "../src/class.mjs";
 
 test("the practice anchors are the rounded expected values", () => {
   assert.equal(PRACTICE.insurance, 23138);
-  assert.equal(PRACTICE.savingsFuture, 106912);
+  assert.equal(PRACTICE.insuranceDiscount, 231377);
+  assert.equal(PRACTICE.savingsFuture, 115201);
+  assert.equal(SAVINGS_STEPS.full, 125779);
+  assert.equal(SAVINGS_STEPS.year5, 55256);
+  assert.equal(SAVINGS_STEPS.half, 27628);
+  assert.equal(SAVINGS_STEPS.grown, 35261);
+  assert.equal(SAVINGS_STEPS.chance, 10578);
+  assert.equal(SAVINGS_STEPS.likely, 115201);
   assert.ok(PRACTICE.savingsFull > PRACTICE.savingsFuture);
   assert.equal(PRACTICE.annuityDeal, "bad");
   assert.equal(PRACTICE.annuityWorth, 602561);
