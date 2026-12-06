@@ -5,22 +5,22 @@ export const GOAL_AGE = 68;
 
 const COPY = {
   health: {
-    short: "10×",
-    lines: ["Alive at 68,", "with at least 10× pay"],
-    label: "Alive at 68, with at least 10× pay",
-    card: "10× pay, alive at 68",
+    short: "10× pay at 68",
+    lines: ["10× pay", "at 68"],
+    label: "10× pay at 68",
+    card: "10× pay at 68",
   },
   frugality: {
-    short: "3×",
-    lines: ["At the end,", "at least 3× pay saved"],
-    label: "At the end, at least 3× pay saved",
-    card: "3× pay saved at the end",
+    short: "3× pay at death",
+    lines: ["3× pay", "at death"],
+    label: "3× pay at death",
+    card: "3× pay at death",
   },
   prestige: {
-    short: "20× spent",
-    lines: ["Spent at least 20× pay", "while alive"],
-    label: "Spent at least 20× pay while alive",
-    card: "20× pay spent while alive",
+    short: "a $150,000-a-year life",
+    lines: ["A $150,000-a-year", "life"],
+    label: "A $150,000-a-year life",
+    card: "A $150,000-a-year life",
   },
 };
 
@@ -32,7 +32,7 @@ export function successRule(point) {
     age: GOAL_AGE,
     pillar: profile.sector,
     profile,
-    multiple: profile.sector === "health" ? 10 : profile.sector === "frugality" ? 3 : 20,
+    multiple: profile.sector === "health" ? 10 : profile.sector === "frugality" ? 3 : 3750000,
     short: copy.short,
     lines: copy.lines,
     label: copy.label,

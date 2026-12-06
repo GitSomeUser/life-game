@@ -285,7 +285,7 @@ export function drawRun(t, row) {
   if (est > 0.02 && row.readout) drawEstimate(t, row, est);
 
   const pillar = row.rule?.pillar || null;
-  const yay = (life) => (pillar === "health" ? !life.dead : life.clear);
+  const yay = (life) => Boolean(life.clear);
   const goldPack = packSlots(lives.filter((life) => !life.dead && yay(life)).length, GOLD_BOX, 62);
   const whitePack = packSlots(lives.filter((life) => !life.dead && !yay(life)).length, WHITE_BOX, 44);
   let lead = null;
@@ -306,7 +306,7 @@ export function drawRun(t, row) {
     const fallAt = life.dead ? clamp((life.age - 18) / 50, 0.06, 0.96) : 2;
     const appear = sstep(t0, t0 + 0.25, t);
     if (life.dead && frac >= fallAt) {
-      const sunk = ease(clamp((frac - fallAt) / 0.1));
+      const sunk = since >= DUR ? 1 : ease(clamp((frac - fallAt) / 0.1));
       const spot = bandAt(fallAt, lane);
       const stumble = sunk < 0.55;
       deadMarks.push({

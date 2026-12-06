@@ -4,6 +4,18 @@
     "version": "0.12.0",
     "ageStart": 18,
     "ageEnd": 68,
+    "goals": {
+      "healthMultiple": 10,
+      "frugalityMultiple": 3,
+      "prestigeLifestyle": 150000,
+      "prestigeYears": 25,
+      "prestigeSpend": 3750000,
+      "retirementSpendShare": 0.7,
+      "retirementBenefitShare": 0.4,
+      "payScale": 0.65,
+      "payScaleNote": "The class run keeps the 1-through-10 salary spin and the study or work path, and reads each roll at 65%. At the full spin, spending 90% of pay cleared a $3.75 million life for most of the upper half. The scale leaves the shape of the spin and puts a middle roll under that life.",
+      "retirementNote": "After 68 the class run keeps the life on the annuity table. Each year of retirement spends about 70% of final pay and receives about 40% back, a Social Security-like income, so the pile pays the 30% gap. Ages past 68 continue the published annuity qx at the same decade pace the table rose from 58 to 68. That continuation is not a second SOA table."
+    },
     "yearsPerSpace": 1,
     "spinner": [
       1,

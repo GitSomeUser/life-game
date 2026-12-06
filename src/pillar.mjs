@@ -1,16 +1,16 @@
 // Sector goals for the class triangle. Each life is a Life$pan+ speed run.
 import spec from "../spec/accumulation.json" with { type: "json" };
 import {
-  applyRoll, assignPay, buyCover, choosePath, createGame, drawSpin, finishCover, resolveChoice, setInvestRandom, track,
+  applyRoll, assignPay, buyCover, choosePath, createGame, drawSpin, finishCover, payForRoll, resolveChoice, setInvestRandom, track,
 } from "./engine.mjs";
 import { choiceOptions, choicePlan, wants } from "./policy.mjs";
 
-export const MILD = { survival: 0.75, savings: 0.20, income: 80000 };
+export const MILD = { survival: 0.8233333333333334, savings: 0.185, income: 64000 };
 
 export const PILLARS = {
-  health: { survival: 0.90, savings: 0.20, income: 80000 },
-  frugality: { survival: 0.75, savings: 0.30, income: 80000 },
-  prestige: { survival: 0.60, savings: 0.10, income: 120000 },
+  health: { survival: 0.90, savings: 0.19, income: 58000 },
+  frugality: { survival: 0.82, savings: 0.18, income: 55000 },
+  prestige: { survival: 0.75, savings: 0.10, income: 71000 },
 };
 
 function mulberry(seed) {
@@ -65,16 +65,21 @@ export function pillarProfile(point) {
 }
 
 export function lifeClears(sector, life) {
-  if (sector === "health") return !life.dead && life.ratio >= 10 - 1e-9;
-  if (sector === "frugality") return life.ratio >= 3 - 1e-9;
-  return life.spent >= 20 - 1e-9;
+  const goals = spec.meta.goals;
+  if (sector === "health") {
+    const alive = life.reached68 != null ? life.reached68 : !life.dead;
+    const ratio = life.ratioAt68 != null ? life.ratioAt68 : life.ratio;
+    return Boolean(alive) && ratio >= goals.healthMultiple - 1e-9;
+  }
+  if (sector === "frugality") return (life.ratio || 0) >= goals.frugalityMultiple - 1e-9;
+  return (life.spendDollars || 0) >= goals.prestigeSpend;
 }
 
 function lifeSeed(seed, index) {
   return (Math.imul((seed | 0) ^ 0x9e3779b9, index + 1) ^ 0x85ebca6b) >>> 0 || 1;
 }
 
-const LIVE = { health: 0.9, frugality: 0.75, prestige: 0.6 };
+const LIVE = { health: 0.9, frugality: 0.82, prestige: 0.75 };
 
 function dotWeights(point) {
   const h = Math.max(0, point?.h || 0);
@@ -151,20 +156,31 @@ function tally(state) {
   const salary = state.salary || 0;
   const cash = state.cash || 0;
   const expenses = state.expenses || 0;
-  const age = state.death ? state.death.age : 68;
+  const retired = Boolean(state.death?.retired);
+  const workingDeath = Boolean(state.death) && !retired;
+  const reached68 = !workingDeath;
+  const age = workingDeath ? state.death.age : 68;
+  const finalAge = state.death ? state.death.age : 68;
   const years = Math.max(0, age - 18);
   const saved = state.contributed || 0;
   const savingsRate = pay > 0 ? Math.min(1, Math.max(0, saved / pay)) : 0;
+  const cashAt68 = state.cashAt68 != null ? state.cashAt68 : cash;
+  const spendDollars = Math.max(0, pay - saved);
   return {
-    dead: Boolean(state.death),
+    dead: workingDeath,
+    reached68,
     age,
+    finalAge,
     salary,
     cash,
+    cashAt68,
     expenses,
     pay,
     years,
     contributed: saved,
+    spendDollars,
     ratio: salary > 0 ? cash / salary : 0,
+    ratioAt68: salary > 0 ? cashAt68 / salary : 0,
     spent: salary > 0 ? expenses / salary : 0,
     savingsRate,
     spendRate: pay > 0 ? 1 - savingsRate : 0,
@@ -194,8 +210,63 @@ function advance(point, state, rng) {
 }
 
 export function contributionRate(point) {
-  const { h, w, f } = dotWeights(point);
-  return 0.2 * h + 0.1 * w + 0.3 * f;
+  return pillarProfile(point).savingsRate;
+}
+
+function laterHazard(age) {
+  const table = spec.mortality.annuity.q;
+  const q68 = table[68 - spec.meta.ageStart];
+  const q58 = table[58 - spec.meta.ageStart];
+  if (!(q68 > 0) || !(q58 > 0)) return 1;
+  const decade = q68 / q58;
+  return Math.min(0.999, q68 * decade ** ((age - 68) / 10));
+}
+
+function scaleEntryPay(entry, scale) {
+  if (!entry || scale === 1) return entry;
+  const next = { ...entry };
+  if (next.yearPay) next.yearPay = Math.round(next.yearPay * scale);
+  if (next.years) {
+    next.years = next.years.map((year) => (
+      year.pay ? { ...year, pay: Math.round(year.pay * scale) } : year
+    ));
+  }
+  return next;
+}
+
+function adoptSpin(state, point, rng, logFrom) {
+  if (state.careerSpun || !(state.salary > 0) || !state.path) return state;
+  const roll = 1 + Math.floor(rng() * 10);
+  const base = payForRoll(spec, state.path, roll);
+  const salary = Math.round(base * (spec.meta.goals.payScale || 1));
+  const scale = state.salary > 0 ? salary / state.salary : 1;
+  const log = state.log.map((entry, index) => (index >= logFrom ? scaleEntryPay(entry, scale) : entry));
+  return {
+    ...state,
+    salary,
+    salaryBase: salary,
+    startingPay: salary,
+    careerSpun: true,
+    spinRoll: roll,
+    log,
+  };
+}
+
+function drawRetirement(state, rng) {
+  const goals = spec.meta.goals;
+  const salary = state.salary || 0;
+  const draw = salary * (goals.retirementSpendShare - goals.retirementBenefitShare);
+  let cash = state.cash || 0;
+  let age = 68;
+  while (age < 120) {
+    const q = laterHazard(age);
+    if (rng() < q) {
+      return { ...state, cash: Math.round(cash), death: { age, q, retired: true } };
+    }
+    cash -= draw;
+    age += 1;
+  }
+  return { ...state, cash: Math.round(cash), death: { age: 120, q: 1, retired: true } };
 }
 
 function bank(state, cashBefore, logFrom, rate) {
@@ -254,6 +325,7 @@ export function runState(point, seed) {
     const openedAt = state.log.length;
     const cashBeforePath = state.cash;
     state = choosePath(spec, state, rng() < plan.study ? "study" : "work");
+    state = adoptSpin(state, point, rng, openedAt);
     state = bank(state, cashBeforePath, openedAt, rate);
     let guard = 0;
     while (state.phase !== "ended" && guard++ < 120) {
@@ -264,7 +336,15 @@ export function runState(point, seed) {
         const accept = wants(plan, rng, state.pendingChoiceId);
         state = resolveChoice(spec, state, accept, choiceOptions(plan, state));
       } else state = advance(point, state, rng);
+      state = adoptSpin(state, point, rng, logFrom);
       state = bank(state, cashBefore, logFrom, rate);
+    }
+    if (!state.death) {
+      const cashAt68 = state.cash;
+      state = drawRetirement(state, rng);
+      state = { ...state, cashAt68 };
+    } else {
+      state = { ...state, cashAt68: state.cash };
     }
     return state;
   } finally {
