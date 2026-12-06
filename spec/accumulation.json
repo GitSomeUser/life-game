@@ -10,11 +10,13 @@
       "prestigeLifestyle": 150000,
       "prestigeYears": 25,
       "prestigeSpend": 3750000,
-      "retirementSpendShare": 0.7,
+      "prestigeAnnual": 135000,
+      "incomeBend": 0.65,
+      "lateCareAnnual": 100000,
+      "retirementSpendShare": 0.8,
       "retirementBenefitShare": 0.4,
-      "payScale": 0.65,
-      "payScaleNote": "The class run keeps the 1-through-10 salary spin and the study or work path, and reads each roll at 65%. At the full spin, spending 90% of pay cleared a $3.75 million life for most of the upper half. The scale leaves the shape of the spin and puts a middle roll under that life.",
-      "retirementNote": "After 68 the class run keeps the life on the annuity table. Each year of retirement spends about 70% of final pay and receives about 40% back, a Social Security-like income, so the pile pays the 30% gap. Ages past 68 continue the published annuity qx at the same decade pace the table rose from 58 to 68. That continuation is not a second SOA table."
+      "retirementNote": "After 68 the class run keeps the life on the annuity table. Each year of retirement spends about 80% of final pay and receives about 40% back, a Social Security-like income, so the pile pays the 40% gap. Ages past 68 continue the published annuity qx at the same decade pace the table rose from 58 to 68. That continuation is not a second SOA table. Late-life care is about $100,000 a year for the last 1 to 3 years, and it is more likely the older the death.",
+      "incomeBendNote": "The class salary is the 1-through-10 spin on the study or work path, times part of the triangle's income axis. The full axis, stacked on gut checks that already raise a prestige paycheck, put prestige about 1.7 times the other corners. Using 0.65 of that axis keeps prestige about 1.5 times the others."
     },
     "yearsPerSpace": 1,
     "spinner": [

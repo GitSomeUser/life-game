@@ -114,8 +114,8 @@ test("the success rule is one function of the dot", () => {
   assert.equal(frugal.pillar, "frugality");
   assert.equal(frugal.clear({ dead: true, ratio: 3, spent: 0 }), true);
   const prestige = successRule({ h: 0, w: 1, f: 0 });
-  assert.equal(prestige.clear({ dead: true, ratio: 0, spendDollars: 3750000 }), true);
-  assert.equal(prestige.clear({ dead: false, ratio: 40, spendDollars: 3749999 }), false);
+  assert.equal(prestige.clear({ dead: true, ratio: 0, spendDollars: 135000 * 20, years: 20 }), true);
+  assert.equal(prestige.clear({ dead: false, ratio: 40, spendDollars: 134999 * 20, years: 20 }), false);
 });
 
 test("the timer beeps once at 1:00, twice at 0:30, three times at 0:10", () => {

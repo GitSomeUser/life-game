@@ -29,19 +29,19 @@ test("corner stats are the targets, and a nearer dot is more extreme", () => {
   const frugal = pillarProfile(CORNERS.frugality);
   const prestige = pillarProfile(CORNERS.prestige);
   assert.ok(Math.abs(health.survival - 0.9) < 1e-9);
-  assert.ok(Math.abs(health.savingsRate - 0.19) < 1e-9);
-  assert.equal(health.income, 58000);
+  assert.ok(Math.abs(health.savingsRate - 0.2) < 1e-9);
+  assert.equal(health.income, 75000);
   assert.ok(Math.abs(frugal.survival - 0.82) < 1e-9);
-  assert.ok(Math.abs(frugal.savingsRate - 0.18) < 1e-9);
-  assert.equal(frugal.income, 55000);
+  assert.ok(Math.abs(frugal.savingsRate - 0.3) < 1e-9);
+  assert.equal(frugal.income, 74000);
   assert.ok(Math.abs(prestige.survival - 0.75) < 1e-9);
   assert.ok(Math.abs(prestige.savingsRate - 0.1) < 1e-9);
-  assert.equal(prestige.income, 71000);
+  assert.equal(prestige.income, 114000);
   assert.ok(prestige.income > health.income);
   const mid = pillarProfile({ h: 0.6, w: 0.2, f: 0.2 });
   assert.equal(mid.sector, "health");
   assert.ok(mid.survival > 0.75 && mid.survival < 0.9);
-  assert.ok(Math.abs(mid.savingsRate - 0.187) < 1e-9);
+  assert.ok(Math.abs(mid.savingsRate - 0.2) < 1e-9);
 });
 
 test("a guess within five scores 1", () => {

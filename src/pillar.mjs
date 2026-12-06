@@ -1,16 +1,16 @@
 // Sector goals for the class triangle. Each life is a Life$pan+ speed run.
 import spec from "../spec/accumulation.json" with { type: "json" };
 import {
-  applyRoll, assignPay, buyCover, choosePath, createGame, drawSpin, finishCover, payForRoll, resolveChoice, setInvestRandom, track,
+  applyRoll, assignPay, buyCover, choosePath, createGame, drawSpin, finishCover, payForRoll, resolveChoice, setInvestRandom, track, triangleRates,
 } from "./engine.mjs";
 import { choiceOptions, choicePlan, wants } from "./policy.mjs";
 
-export const MILD = { survival: 0.8233333333333334, savings: 0.185, income: 64000 };
+export const MILD = { survival: 0.8233333333333334, savings: 0.20, income: 94000 };
 
 export const PILLARS = {
-  health: { survival: 0.90, savings: 0.19, income: 58000 },
-  frugality: { survival: 0.82, savings: 0.18, income: 55000 },
-  prestige: { survival: 0.75, savings: 0.10, income: 71000 },
+  health: { survival: 0.90, savings: 0.20, income: 75000 },
+  frugality: { survival: 0.82, savings: 0.30, income: 74000 },
+  prestige: { survival: 0.75, savings: 0.10, income: 114000 },
 };
 
 function mulberry(seed) {
@@ -53,7 +53,7 @@ export function pillarProfile(point) {
   const t = extremity(point);
   const corner = PILLARS[sector];
   const mix = (mild, far) => mild + (far - mild) * t;
-  const savings = mix(MILD.savings, corner.savings);
+  const savings = contributionRate(point);
   return {
     sector,
     extremity: t,
@@ -72,7 +72,10 @@ export function lifeClears(sector, life) {
     return Boolean(alive) && ratio >= goals.healthMultiple - 1e-9;
   }
   if (sector === "frugality") return (life.ratio || 0) >= goals.frugalityMultiple - 1e-9;
-  return (life.spendDollars || 0) >= goals.prestigeSpend;
+  const bar = goals.prestigeAnnual || goals.prestigeLifestyle;
+  const years = life.years > 0 ? life.years : 0;
+  const annual = years > 0 ? (life.spendDollars || 0) / years : 0;
+  return annual >= bar;
 }
 
 function lifeSeed(seed, index) {
@@ -185,6 +188,8 @@ function tally(state) {
     savingsRate,
     spendRate: pay > 0 ? 1 - savingsRate : 0,
     income: years > 0 ? pay / years : 0,
+    bills: state.bills || 0,
+    careYears: state.careYears || 0,
   };
 }
 
@@ -209,8 +214,53 @@ function advance(point, state, rng) {
   return { ...lived, phase: "ended", death: { age: deathAge, q } };
 }
 
+const SAVE = { health: 0.2, prestige: 0.1, frugality: 0.3 };
+
 export function contributionRate(point) {
-  return pillarProfile(point).savingsRate;
+  const { h, w, f } = dotWeights(point);
+  return SAVE.health * h + SAVE.prestige * w + SAVE.frugality * f;
+}
+
+const COVERED = new Map();
+for (const name of ["study", "work"]) {
+  for (const space of track(spec, name)) {
+    if (space.cover) COVERED.set(space.id, space);
+  }
+}
+
+function lifeScaleBill(entry) {
+  const space = COVERED.get(entry.spaceId);
+  if (!space) return 0;
+  if (entry.t === "resolve") {
+    if (Number.isFinite(space.lifeCash) && space.lifeCash < 0) return space.lifeCash;
+    return entry.cashDelta < 0 ? entry.cashDelta : 0;
+  }
+  if (entry.t !== "decision") return 0;
+  let bill = 0;
+  const yes = space.choice?.yes;
+  if (entry.value === "yes" && Number.isFinite(yes?.lifeCash) && yes.lifeCash < 0) bill += yes.lifeCash;
+  const fail = space.choice?.fate?.lifeFailCash;
+  if (entry.fate === "fail" && Number.isFinite(fail) && fail < 0) bill += fail;
+  if (bill < 0) return bill;
+  return entry.cashDelta < 0 ? entry.cashDelta : 0;
+}
+
+function uncoveredBill(entry, state) {
+  const space = COVERED.get(entry.spaceId);
+  if (!space) return 0;
+  const held = space.cover === "health" ? state.healthCover : state.propertyCover;
+  if (held) return 0;
+  return lifeScaleBill(entry);
+}
+
+function careSpell(age, rng) {
+  const cost = spec.meta.goals.lateCareAnnual || 0;
+  if (!(cost > 0) || age < 65) return { years: 0, cost: 0 };
+  const chance = Math.min(0.9, (age - 65) / 35);
+  if (rng() >= chance) return { years: 0, cost: 0 };
+  const cap = age >= 85 ? 3 : age >= 75 ? 2 : 1;
+  const years = 1 + Math.floor(rng() * cap);
+  return { years, cost: years * cost };
 }
 
 function laterHazard(age) {
@@ -238,7 +288,9 @@ function adoptSpin(state, point, rng, logFrom) {
   if (state.careerSpun || !(state.salary > 0) || !state.path) return state;
   const roll = 1 + Math.floor(rng() * 10);
   const base = payForRoll(spec, state.path, roll);
-  const salary = Math.round(base * (spec.meta.goals.payScale || 1));
+  const tri = triangleRates(spec, point).income;
+  const bend = spec.meta.goals.incomeBend ?? 1;
+  const salary = Math.round(base * (1 + (tri - 1) * bend));
   const scale = state.salary > 0 ? salary / state.salary : 1;
   const log = state.log.map((entry, index) => (index >= logFrom ? scaleEntryPay(entry, scale) : entry));
   return {
@@ -261,12 +313,24 @@ function drawRetirement(state, rng) {
   while (age < 120) {
     const q = laterHazard(age);
     if (rng() < q) {
-      return { ...state, cash: Math.round(cash), death: { age, q, retired: true } };
+      const care = careSpell(age, rng);
+      return {
+        ...state,
+        cash: Math.round(cash - care.cost),
+        careYears: care.years,
+        death: { age, q, retired: true },
+      };
     }
     cash -= draw;
     age += 1;
   }
-  return { ...state, cash: Math.round(cash), death: { age: 120, q: 1, retired: true } };
+  const care = careSpell(120, rng);
+  return {
+    ...state,
+    cash: Math.round(cash - care.cost),
+    careYears: care.years,
+    death: { age: 120, q: 1, retired: true },
+  };
 }
 
 function bank(state, cashBefore, logFrom, rate) {
@@ -282,11 +346,21 @@ function bank(state, cashBefore, logFrom, rate) {
     const opened = fresh.find((entry) => entry.t === "resolve" && entry.yearPay != null);
     if (opened) contribution += (opened.yearPay || 0) * rate;
   }
+  let billed = 0;
+  if (!state.premiumBanked && state.premium) {
+    kept -= state.premium;
+    billed -= state.premium;
+  }
   for (const entry of fresh) {
-    if (entry.t === "decision" && (entry.choice === "market" || entry.choice === "venture")) {
+    if (entry.t === "decision" && (entry.choice === "market" || entry.choice === "venture" || entry.choice === "cover")) {
       kept += entry.cashDelta || 0;
     }
     if (entry.t === "resolve" && entry.spaceId === "work-job") kept += entry.cashDelta || 0;
+    const bill = uncoveredBill(entry, state);
+    if (bill) {
+      kept += bill;
+      billed += bill;
+    }
   }
   let notesBanked = Boolean(state.notesBanked);
   if (!notesBanked && state.notePayout?.length) {
@@ -298,6 +372,8 @@ function bank(state, cashBefore, logFrom, rate) {
     cash: Math.round(cashBefore + contribution + kept),
     contributed: (state.contributed || 0) + contribution,
     notesBanked,
+    premiumBanked: true,
+    bills: (state.bills || 0) + billed,
   };
 }
 
@@ -311,9 +387,11 @@ export function runState(point, seed) {
       return { ...state, phase: "ended", death: { age: spec.meta.ageStart } };
     }
     const rate = contributionRate(point);
+    let premium = 0;
     if (rng() < plan.healthCover) {
       const before = state.cash;
       state = buyCover(spec, state, "health");
+      premium += before - state.cash;
       state = { ...state, cash: before };
     }
     if (rng() < plan.propertyCover) {
@@ -321,6 +399,7 @@ export function runState(point, seed) {
       state = buyCover(spec, state, "property");
       state = { ...state, cash: before };
     }
+    state = { ...state, premium };
     state = finishCover(state);
     const openedAt = state.log.length;
     const cashBeforePath = state.cash;
@@ -344,7 +423,13 @@ export function runState(point, seed) {
       state = drawRetirement(state, rng);
       state = { ...state, cashAt68 };
     } else {
-      state = { ...state, cashAt68: state.cash };
+      const care = careSpell(state.death.age, rng);
+      state = {
+        ...state,
+        cash: Math.round((state.cash || 0) - care.cost),
+        careYears: care.years,
+        cashAt68: state.cash,
+      };
     }
     return state;
   } finally {

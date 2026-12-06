@@ -17,10 +17,10 @@ const COPY = {
     card: "3× pay at death",
   },
   prestige: {
-    short: "a $150,000-a-year life",
-    lines: ["A $150,000-a-year", "life"],
-    label: "A $150,000-a-year life",
-    card: "A $150,000-a-year life",
+    short: "a $135,000-a-year life",
+    lines: ["A $135,000-a-year", "life"],
+    label: "A $135,000-a-year life",
+    card: "A $135,000-a-year life",
   },
 };
 
@@ -32,7 +32,7 @@ export function successRule(point) {
     age: GOAL_AGE,
     pillar: profile.sector,
     profile,
-    multiple: profile.sector === "health" ? 10 : profile.sector === "frugality" ? 3 : 3750000,
+    multiple: profile.sector === "health" ? 10 : profile.sector === "frugality" ? 3 : 135000,
     short: copy.short,
     lines: copy.lines,
     label: copy.label,
