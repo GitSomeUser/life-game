@@ -1,4 +1,5 @@
 import { ANCHORS, scoreAnswer } from "./anchors.mjs";
+import { withinPct } from "./v3.mjs";
 
 export const PROBLEMS = [
   {
@@ -102,49 +103,41 @@ const RATE = 0.05;
 const growth = (years) => (1 + RATE) ** years;
 const dollars = (n) => Math.round(n);
 
-function savingsRows() {
+function annuityRows() {
   const rows = [];
+  let total = 0;
   for (let year = 1; year <= 10; year += 1) {
+    const share = year <= 5 ? 1 : 0.5;
+    const pay = 100000 * share;
+    const pv = pay / growth(year);
+    total += pv;
     rows.push({
       year,
-      kind: "deposit",
-      deposit: 10000,
-      atTen: dollars(10000 * growth(10 - year)),
-      today: dollars(10000 / growth(year)),
+      who: year <= 5 ? "everyone" : "half",
+      pay,
+      pv: dollars(pv),
+      total: dollars(total),
     });
   }
-  rows.push({
-    year: 5,
-    kind: "loss",
-    deposit: 50000,
-    chance: 0.5,
-    atTen: -dollars(0.5 * 50000 * growth(5)),
-    today: -dollars(0.5 * 50000 / growth(5)),
-  });
   return rows;
 }
 
-function annuityWorth() {
-  let total = 0;
-  for (let year = 1; year <= 10; year += 1) {
-    const alive = year <= 5 ? 1 : 0.5;
-    total += (100000 * alive) / growth(year);
-  }
-  return dollars(total);
+// Ten end-of-year deposits, grown at 5%, then 85% because a 30% chance loses half.
+function savingsFutureValue() {
+  const full = 10000 * ((growth(10) - 1) / RATE);
+  return { full: dollars(full), likely: dollars(full * 0.85) };
 }
 
-export const SAVINGS_ROWS = savingsRows();
-
-function columnSum(key) {
-  return SAVINGS_ROWS.reduce((sum, row) => sum + row[key], 0);
-}
+export const ANNUITY_ROWS = annuityRows();
+const SAVINGS = savingsFutureValue();
 
 export const PRACTICE = {
-  insurance: dollars(100000 / growth(30)),
-  savingsFuture: columnSum("atTen"),
-  savingsPresent: columnSum("today"),
+  insurance: dollars((1000000 * 0.1) / growth(30)),
+  savingsFull: SAVINGS.full,
+  savingsFuture: SAVINGS.likely,
+  savingsPresent: 0,
   annuityDeal: "bad",
-  annuityWorth: annuityWorth(),
+  annuityWorth: ANNUITY_ROWS[ANNUITY_ROWS.length - 1].total,
 };
 
 export const V2_PROBLEMS = [
@@ -152,27 +145,27 @@ export const V2_PROBLEMS = [
     id: "insurance",
     kicker: "Insurance",
     lines: [
-      "90% chance you live 30 more years, 10% chance you don’t.",
-      "If you don’t, the policy pays $1,000,000 at the end of the 30 years.",
-      "What is the fair price to pay today? Good deal or bad deal?",
+      "A 90% chance you live 30 more years, and a 10% chance you don’t.",
+      "The policy pays $1,000,000 at the end of the 30 years.",
+      "Interest is 5%. What is the fair price today?",
     ],
   },
   {
     id: "savings",
     kicker: "Savings",
     lines: [
-      "Set aside $10,000 at the end of every year for 10 years, at 5%.",
-      "There is a 50% chance that in year 5 you lose $50,000.",
-      "What does that pile become? What is it worth today?",
+      "Set aside $10,000 at the end of every year for 10 years.",
+      "A 30% chance that at the end of year 5 you lose half the accumulated savings. Otherwise it earns 5% throughout.",
+      "What are the likely accumulated savings at the end of 10 years?",
     ],
   },
   {
     id: "annuity",
     kicker: "Annuity",
     lines: [
-      "The company offers a $1,000,000 annuity. You receive $100,000 at the end of each year.",
-      "A 50% chance you survive year 5. A 50% chance you survive year 10. No one survives year 11.",
-      "At 5%, is that stream a good deal or a bad deal?",
+      "You pay $1,000,000. You receive $100,000 at the end of each year. Interest is 5%. No fees.",
+      "Half survive year 5. Half survive year 10. Nobody survives year 11.",
+      "Is $1,000,000 a good deal or a bad deal? What is the fair price?",
     ],
   },
 ];
@@ -182,24 +175,21 @@ export function cleanDeal(value) {
   return v === "good" || v === "bad" ? v : "";
 }
 
-function exactDollar(guess, anchor) {
-  const g = Number(guess);
-  if (!Number.isFinite(g) || !Number.isFinite(anchor)) return false;
-  return Math.abs(g - anchor) <= 1;
-}
-
 export function practiceScore(team = {}) {
-  const insurance = exactDollar(team.insurance, PRACTICE.insurance) ? 1 : 0;
-  const later = exactDollar(team.savingsFuture, PRACTICE.savingsFuture) ? 1 : 0;
-  const today = exactDollar(team.savingsPresent, PRACTICE.savingsPresent) ? 1 : 0;
-  const annuity = cleanDeal(team.annuity) === PRACTICE.annuityDeal ? 1 : 0;
+  const insurance = withinPct(team.insurance, PRACTICE.insurance, 0.01) ? 1 : 0;
+  const later = withinPct(team.savingsFuture, PRACTICE.savingsFuture, 0.03) ? 1 : 0;
+  const deal = cleanDeal(team.annuity) === PRACTICE.annuityDeal ? 1 : 0;
+  const bonus = withinPct(team.annuityPrice, PRACTICE.annuityWorth, 0.01) ? 1 : 0;
+  const annuity = deal + bonus;
   return {
     insurance,
     later,
-    today,
+    today: 0,
     annuity,
-    round: insurance + later + today + annuity,
-    total: insurance + later + today + annuity,
+    deal,
+    bonus,
+    round: insurance + later + annuity,
+    total: insurance + later + annuity,
   };
 }
 

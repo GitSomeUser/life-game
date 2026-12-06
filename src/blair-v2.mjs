@@ -1,5 +1,5 @@
 import {
-  PRACTICE, SAVINGS_ROWS, V2_PROBLEMS, money, practiceScore, roundPoints,
+  ANNUITY_ROWS, PRACTICE, V2_PROBLEMS, money, practiceScore, roundPoints,
 } from "./blair.mjs";
 import { drawMascot } from "./mascot.mjs";
 import {
@@ -165,6 +165,7 @@ function drawSavingsTable(t) {
   const labels = ["YEAR", "DEPOSIT", "AT YEAR 10", "WORTH TODAY"];
   labels.forEach((label, i) => caps(label, cols[i], 78, { alpha: head }));
   stroke([[740, 92], [1560, 92]], { w: 1.3, c: FAINT, a: 0.3, seed: 4, alpha: head });
+  const SAVINGS_ROWS = [];
   SAVINGS_ROWS.forEach((row, i) => {
     const a = sstep(0.3 + i * 0.04, 0.75 + i * 0.04, t);
     if (a < 0.02) return;
@@ -304,12 +305,90 @@ function verdict(deal, t) {
   }
 }
 
-function drawBoard(t, teams, names) {
+function drawTotalBoard(t, names, totals) {
   const a = sstep(0.15, 0.7, t);
   const mark = drawMascot(96, 168, 96);
   caps("BLAIR", 96 + mark + 18, 140, { alpha: a, c: "#e9c98a" });
   text("Scoreboard", 96, 214, { font: "400 56px Didot, Georgia, serif", c: INK, alpha: a });
-  drawScores(t, null, teams, names);
+  const list = totals || [];
+  const n = Math.max(1, list.length);
+  const pitch = n > 8 ? 36 : 48;
+  const y0 = 300;
+  caps("TEAM", 160, y0, { alpha: a });
+  caps("TOTAL", 980, y0, { alpha: a });
+  stroke([[140, y0 + 14], [1200, y0 + 14]], { w: 1.2, c: FAINT, a: 0.3, seed: 8, alpha: a });
+  list.forEach((total, i) => {
+    const y = y0 + 56 + i * pitch;
+    const label = names?.[i] || `Group ${i + 1}`;
+    fit(label, 160, y, 520, 36, { c: GOLD, alpha: a });
+    text(String(total), 980, y, { font: "400 36px Didot, Georgia, serif", c: INK, alpha: a });
+  });
+}
+
+function promptWalker(t, x, y) {
+  const a = sstep(0.2, 0.9, t);
+  fig({
+    x, y, s: 150, dir: 1, u: (t * 0.35) % 1, seed: 4, band: GOLD, alpha: a, fill: FILL, umbrella: true,
+  });
+  drawBag(x + 150, y - 70, 72, { alpha: a, seed: 9 });
+}
+
+function drawPayout(t) {
+  const x0 = 980;
+  const x1 = 1520;
+  const top = 250;
+  const bot = 560;
+  const f = eout(sstep(0.2, 1.1, t));
+  if (f < 0.02) return;
+  const line = [];
+  for (let i = 0; i <= 30; i += 1) {
+    const value = 1000000 / (1.05 ** (30 - i));
+    line.push([x0 + (x1 - x0) * (i / 30), bot - (value / 1000000) * (bot - top)]);
+  }
+  stroke(line, { w: 2.4, c: GOLD, seed: 40, a: 0.5, alpha: f, smooth: true });
+  text("$1,000,000", x1, top - 16, {
+    font: "400 28px Didot, Georgia, serif", c: GOLD, align: "right", alpha: f,
+  });
+  caps("PAYOUT", x0, top - 16, { alpha: f, c: GOLD });
+}
+
+function deckLine(label, value, y, alpha) {
+  text(label, 90, y, { font: "400 32px Didot, Georgia, serif", c: DIM, alpha });
+  text(value, 720, y, { font: "400 32px Didot, Georgia, serif", c: GOLD, alpha });
+}
+
+function drawDeck(deal, t, step) {
+  const a = sstep(0.15, 0.6, t);
+  if (deal === "insurance") {
+    text("The fair price", 120, 250, { font: "400 44px Didot, Georgia, serif", c: INK, alpha: a });
+    deckLine("Start with", "$1,000,000", 320, a);
+    deckLine("Divide by 1.05 to the 30th", "", 380, a);
+    deckLine("Then times 10%", `$${money(PRACTICE.insurance)}`, 440, a);
+    drawPayout(t);
+    return;
+  }
+  if (deal === "savings") {
+    text("Accumulated savings", 120, 250, { font: "400 44px Didot, Georgia, serif", c: INK, alpha: a });
+    deckLine("Ten deposits of $10,000", `$${money(PRACTICE.savingsFull)}`, 340, a);
+    deckLine("A 30% chance of losing half", "times 85%", 410, a);
+    deckLine("Likely accumulated savings", `$${money(PRACTICE.savingsFuture)}`, 480, a);
+    drawBag(1360, 420, 120, { alpha: a, seed: 12 });
+    return;
+  }
+  text("The fair price", 120, 220, { font: "400 40px Didot, Georgia, serif", c: INK, alpha: a });
+  text("Bad deal. $1,000,000 is more than the stream is worth.", 120, 268, {
+    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: "#e0604f", alpha: a,
+  });
+  const rows = Math.max(0, Math.min(10, step | 0));
+  for (let i = 0; i < rows; i += 1) {
+    const row = ANNUITY_ROWS[i];
+    const y = 320 + i * 32;
+    const show = sstep(0.05 * i, 0.25 + 0.05 * i, t);
+    text(`Year ${row.year}`, 120, y, { font: "400 24px Didot, Georgia, serif", c: INK, alpha: show });
+    text(row.who, 280, y, { font: "400 24px Didot, Georgia, serif", c: DIM, alpha: show });
+    text(`$${money(row.pay)}`, 520, y, { font: "400 24px Didot, Georgia, serif", c: INK, alpha: show });
+    text(`$${money(row.total)}`, 820, y, { font: "400 24px Didot, Georgia, serif", c: GOLD, alpha: show });
+  }
 }
 
 export function titleWalker(t) {
@@ -325,22 +404,21 @@ export function drawBlairV2(t, deal, options = {}) {
     return;
   }
   if (deal === "scoreboard") {
-    drawBoard(t, teams, names);
+    drawTotalBoard(t, names, options.totals || []);
     return;
   }
   const problem = V2_PROBLEMS.find((item) => item.id === deal) || V2_PROBLEMS[0];
-  const reveal = t > 12;
-  if (!reveal && problem.id === "savings") {
-    drawQuestion(t, problem, { x: 80, y: 70, w: 640 });
-    drawSavingsTable(t);
-  } else drawQuestion(reveal ? Math.min(t, 4) : t, problem);
-  if (!reveal && problem.id !== "savings") {
-    if (problem.id === "insurance") drawInsuranceArt(t);
-    if (problem.id === "annuity") drawAnnuityArt(t);
-  } else if (reveal) {
-    verdict(problem.id, t - 12);
-    if (problem.id === "insurance") drawInsuranceArt(Math.min(t, 6));
-    if (problem.id === "annuity") drawAnnuityArt(Math.min(t, 6));
+  const step = options.breakdown | 0;
+  if (step <= 0) {
+    drawQuestion(t, problem, problem.id === "insurance" ? { x: 80, y: 70, w: 760 } : null);
+    if (problem.id === "insurance") promptWalker(t, 1180, 640);
+    if (problem.id === "savings") drawBag(1100, 520, 160, { alpha: sstep(0.2, 0.8, t), seed: 11 });
+    if (problem.id === "annuity") {
+      lockIcon(1180, 480, 1.4, sstep(0.2, 0.8, t));
+      drawBag(1380, 520, 88, { alpha: sstep(0.3, 0.9, t), seed: 14 });
+    }
+    return;
   }
-  if (reveal) drawScores(t - 12, problem.id, teams, names);
+  drawQuestion(Math.min(t, 2), problem, { x: 80, y: 28, w: 1400 });
+  drawDeck(problem.id, t, step);
 }

@@ -1,6 +1,7 @@
 import { cleanDeal, practiceScore } from "./blair.mjs";
 import { guessPoint, pillarProfile, runPillar } from "./pillar.mjs";
 import { successRule } from "./success.mjs";
+import { closestAwards, cornerId } from "./v3.mjs";
 
 // A separate key, so a class saved by the earlier build in this browser is left alone.
 export const STORAGE_KEY = "lifespan-plus-class-2";
@@ -10,8 +11,8 @@ export const DEFAULT_MINUTES = 8;
 
 export const PROBLEM_KEYS = {
   insurance: ["insurance"],
-  savings: ["savingsFuture", "savingsPresent"],
-  annuity: ["annuity"],
+  savings: ["savingsFuture"],
+  annuity: ["annuity", "annuityPrice"],
 };
 
 export const KEY_LABELS = {
@@ -44,7 +45,7 @@ export function cleanName(raw) {
 
 export function teamLabel(state, i) {
   const name = cleanName(state?.names?.[i]);
-  return name || `Team ${i + 1}`;
+  return name || `Group ${i + 1}`;
 }
 
 export function teamSeed(index) {
@@ -68,6 +69,7 @@ export function blankAnswer() {
     savingsFuture: "",
     savingsPresent: "",
     annuity: "",
+    annuityPrice: "",
   };
 }
 
@@ -79,52 +81,65 @@ export function blankTimer(minutes = DEFAULT_MINUTES) {
 export function blankClass(count = 6, order = "triangle") {
   const teams = clampCount(count);
   return {
-    v: 2,
+    v: 3,
     teams,
     order: cleanOrder(order),
     mode: "each",
     lives: 100,
+    round: 1,
     stage: 0,
     beat: 0,
     names: Array.from({ length: teams }, () => ""),
     answers: Array.from({ length: teams }, blankAnswer),
     spots: Array.from({ length: teams }, () => null),
     guesses: Array.from({ length: teams }, () => null),
+    used: Array.from({ length: teams }, () => []),
+    awards: Array.from({ length: teams }, () => 0),
     timer: blankTimer(),
   };
 }
 
-export function stages(count, order = "triangle") {
+// Round 1 is names, one corner each, the three problems, the scoreboard, then three cards.
+// A later round skips practice and opens on the triangle. The chart and the title wait for Milestone B.
+export function stages(count, _order = "triangle", round = 1) {
   const n = clampCount(count);
-  const triangle = [{ kind: "place", team: 0 }, { kind: "chart" }];
-  const blair = [
-    { kind: "title" },
+  const lives = Array.from({ length: n }, (_, i) => ({ kind: "lives", team: i }));
+  const tail = [...lives, { kind: "round" }, { kind: "podium" }];
+  if ((round | 0) > 1) return [{ kind: "place" }, ...tail];
+  return [
+    { kind: "setup" },
+    { kind: "place" },
     { kind: "problem", deal: "insurance" },
     { kind: "problem", deal: "savings" },
     { kind: "problem", deal: "annuity" },
     { kind: "scoreboard" },
+    { kind: "card", id: "warm" },
+    { kind: "card", id: "hundred" },
+    { kind: "card", id: "game" },
+    ...tail,
   ];
-  const lives = Array.from({ length: n }, (_, i) => ({ kind: "lives", team: i }));
-  const middle = cleanOrder(order) === "blair" ? [...blair, ...triangle] : [...triangle, ...blair];
-  return [{ kind: "setup" }, ...middle, ...lives, { kind: "podium" }];
+}
+
+export function stageList(state) {
+  return stages(state.teams, state.order, state.round || 1);
 }
 
 export function stageAt(state) {
-  const list = stages(state.teams, state.order);
+  const list = stageList(state);
   const index = Math.min(list.length - 1, Math.max(0, state.stage | 0));
   return { index, ...list[index], list };
 }
 
-export function indexOfLives(count, team, order = "triangle") {
-  return stages(count, order).findIndex((stage) => stage.kind === "lives" && stage.team === team);
+export function indexOfLives(count, team, order = "triangle", round = 1) {
+  return stages(count, order, round).findIndex((stage) => stage.kind === "lives" && stage.team === team);
 }
 
-export function indexOfKind(count, kind, order = "triangle") {
-  return stages(count, order).findIndex((stage) => stage.kind === kind);
+export function indexOfKind(count, kind, order = "triangle", round = 1) {
+  return stages(count, order, round).findIndex((stage) => stage.kind === kind);
 }
 
 export function go(state, dir) {
-  const list = stages(state.teams, state.order);
+  const list = stageList(state);
   const stage = Math.min(list.length - 1, Math.max(0, (state.stage | 0) + dir));
   return { ...state, stage, beat: 0 };
 }
@@ -143,8 +158,10 @@ export function resize(state, count) {
     answers: fit(state.answers, blankAnswer),
     spots: fit(state.spots, () => null),
     guesses: fit(state.guesses, () => null),
+    used: fit(state.used, () => []),
+    awards: fit(state.awards, () => 0),
   };
-  next.stage = Math.min(next.stage | 0, stages(teams, next.order).length - 1);
+  next.stage = Math.min(next.stage | 0, stages(teams, next.order, next.round || 1).length - 1);
   if ((next.beat | 0) >= teams) next.beat = Math.max(0, teams - 1);
   return next;
 }
@@ -163,11 +180,67 @@ export function numericAnswer(row) {
     savingsFuture: readDollar(row, "savingsFuture"),
     savingsPresent: readDollar(row, "savingsPresent"),
     annuity: cleanDeal(row?.annuity),
+    annuityPrice: readDollar(row, "annuityPrice"),
   };
 }
 
 export function blairScores(answers) {
   return answers.map((row) => practiceScore(numericAnswer(row)).total);
+}
+
+export function breakdownSteps(deal) {
+  return deal === "annuity" ? 10 : 1;
+}
+
+// Start arms the countdown and leaves the stage where it is.
+export function pressStart(state, now) {
+  if (state.timer?.running) return state;
+  let timer = state.timer || blankTimer();
+  if (timerLeft(timer, now) <= 0) timer = blankTimer(timer.minutes);
+  return { ...state, timer: startTimer(timer, now) };
+}
+
+// Back, then Forward, puts the clock back to the full minutes and stops it.
+export function rewindTimer(state) {
+  return { ...state, timer: blankTimer(state.timer?.minutes) };
+}
+
+// Back to the name screen clears picks, answers, and rounds. Names stay.
+export function resetProgress(state) {
+  const next = blankClass(state.teams, state.order);
+  next.names = (state.names || []).slice(0, next.teams);
+  next.timer = blankTimer(state.timer?.minutes);
+  next.mode = state.mode === "split" ? "split" : "each";
+  next.lives = state.lives || 100;
+  return next;
+}
+
+export function scoreTotals(state, reached) {
+  const practice = blairScores(state.answers || []);
+  const now = closestAwards(state.guesses, reached);
+  return practice.map((p, i) => p + (state.awards?.[i] || 0) + (now[i] || 0));
+}
+
+export function anotherRound(state, reached) {
+  const now = closestAwards(state.guesses, reached);
+  const awards = (state.spots || []).map((_, i) => (state.awards?.[i] || 0) + (now[i] || 0));
+  const used = (state.spots || []).map((spot, i) => {
+    const prev = Array.isArray(state.used?.[i]) ? state.used[i].slice() : [];
+    const id = cornerId(spot);
+    if (id && !prev.includes(id)) prev.push(id);
+    return prev;
+  });
+  return {
+    ...state,
+    round: (state.round || 1) + 1,
+    awards,
+    used,
+    spots: (state.spots || []).map(() => null),
+    guesses: (state.guesses || []).map(() => null),
+    stage: 0,
+    beat: 0,
+    timer: blankTimer(state.timer?.minutes),
+  };
 }
 
 export function runForTeam(_spec, { point, lives = 100, guess = 0, index = 0, blair = 0, name }) {
@@ -187,7 +260,7 @@ export function runForTeam(_spec, { point, lives = 100, guess = 0, index = 0, bl
     points,
     total: blair + points,
     team: index + 1,
-    name: name || `Team ${index + 1}`,
+    name: name || `Group ${index + 1}`,
     seed,
   };
 }
@@ -236,17 +309,20 @@ export function clockText(ms) {
 
 export function serialize(state) {
   return JSON.stringify({
-    v: 2,
+    v: 3,
     teams: state.teams,
     order: cleanOrder(state.order),
     mode: state.mode === "split" ? "split" : "each",
     lives: state.lives,
+    round: state.round || 1,
     stage: state.stage | 0,
     beat: state.beat | 0,
     names: state.names,
     answers: state.answers,
     spots: state.spots,
     guesses: state.guesses,
+    used: state.used,
+    awards: state.awards,
     timer: state.timer,
   });
 }
@@ -255,7 +331,7 @@ export function parseState(raw) {
   if (!raw || typeof raw !== "string") return null;
   try {
     const data = JSON.parse(raw);
-    if (!data || (data.v !== 1 && data.v !== 2) || !Array.isArray(data.answers)) return null;
+    if (!data || (data.v !== 1 && data.v !== 2 && data.v !== 3) || !Array.isArray(data.answers)) return null;
     const timer = data.timer && Number(data.timer.minutes) > 0
       ? { ...blankTimer(data.timer.minutes), ...data.timer }
       : blankTimer();
@@ -263,12 +339,15 @@ export function parseState(raw) {
       ...blankClass(data.teams, data.order),
       mode: data.mode === "split" ? "split" : "each",
       lives: Math.max(1, Number(data.lives) || 100),
+      round: Number(data.round) || 1,
       stage: Number(data.stage) || 0,
       beat: Number(data.beat) || 0,
       names: Array.isArray(data.names) ? data.names.map(cleanName) : [],
       answers: data.answers,
       spots: Array.isArray(data.spots) ? data.spots : [],
       guesses: Array.isArray(data.guesses) ? data.guesses : [],
+      used: Array.isArray(data.used) ? data.used : [],
+      awards: Array.isArray(data.awards) ? data.awards.map((n) => Number(n) || 0) : [],
       timer,
     }, data.teams);
   } catch {

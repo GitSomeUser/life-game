@@ -272,12 +272,13 @@ export function drawRun(t, row) {
   const typed = ease(sstep(1.2, 4.2, t));
   const askA = guessA * (1 - sstep(4.4, 5.3, t));
   const short = row.rule ? row.rule.short : "10×";
-  fitName(row.name || `Team ${row.team}`, 72, 78, 420, 52, { c: GOLD, alpha: guessA });
+  const question = row.ask || `How many clear ${short}?`;
+  fitName(row.name || `Group ${row.team}`, 72, 78, 420, 52, { c: GOLD, alpha: guessA });
   text(`${n} lives`, 72, 114, {
     font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif',
     c: DIM, alpha: guessA, track: "0.16em",
   });
-  text(`How many clear ${short}?`, 72, 164, {
+  text(question, 72, 164, {
     font: '400 26px "Avenir Next", "Helvetica Neue", sans-serif',
     c: "#d6d1c6", alpha: askA,
   });
@@ -514,7 +515,7 @@ export function drawRun(t, row) {
 
   const countA = sstep(WALK_AT, WALK_AT + 0.6, t);
   text(String(Math.round(clear)), 72, 390, { font: "400 72px Didot, Georgia, serif", c: GOLD, alpha: countA });
-  text(`cleared ${short}`, 72, 424, {
+  text(row.ask ? "succeeded" : `cleared ${short}`, 72, 424, {
     font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif',
     c: DIM, alpha: countA, track: "0.14em",
   });
@@ -526,6 +527,16 @@ export function drawRun(t, row) {
 
   const sum = eout(sstep(SCORE_AT, SCORE_AT + 1.4, t));
   if (sum < 0.02) return lead;
+  if (row.holdScore) {
+    text(`${Math.round(row.run.reached * sum)} of ${n}`, 72, 590, {
+      font: "400 44px Didot, Georgia, serif", c: GOLD, alpha: sum,
+    });
+    text("succeeded", 72, 628, {
+      font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif',
+      c: DIM, alpha: sum, track: "0.12em",
+    });
+    return lead;
+  }
   const points = row.rule?.pillar ? (row.points || 0) : closeness(row.guess, row.run.reached);
   const shown = Math.round((row.rule?.pillar ? points : points) * sum);
   const total = row.blair + (row.rule?.pillar ? Math.round(points * sum) : shown);

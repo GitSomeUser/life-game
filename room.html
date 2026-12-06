@@ -138,7 +138,7 @@ body.classmode.timer-on #timer { display:block; }
         <input id="lives" type="number" min="1" value="100" aria-label="Lives or enrollment">
       </div>
       <div class="timer-set" style="margin-top:8px">
-        <input id="timer-minutes" type="number" min="1" max="60" step="1" aria-label="Timer minutes"> min
+        <input id="timer-minutes" type="text" inputmode="decimal" autocomplete="off" aria-label="Timer minutes"> min
         <button id="timer-toggle" type="button">Start</button>
         <button id="timer-reset" type="button">Reset</button>
       </div>
@@ -154,22 +154,23 @@ body.classmode.timer-on #timer { display:block; }
 </div>
 <div id="setup-entry">
   <label class="count">How many groups
-    <input id="group-count" type="number" min="1" max="10" step="1" inputmode="numeric" aria-label="How many groups">
+    <input id="group-count" type="text" inputmode="numeric" autocomplete="off" aria-label="How many groups">
   </label>
   <div id="group-names"></div>
-  <p class="hint">Space to begin.</p>
+  <p class="hint">Forward when the names are in.</p>
 </div>
 <nav id="nav" aria-label="Show navigation">
   <button id="nav-start" type="button">Start</button>
   <button id="nav-back" type="button">Back</button>
   <button id="nav-forward" type="button">Forward</button>
-  <button id="nav-end" type="button">End</button>
-  <button id="nav-again" type="button" hidden>Play again</button>
+  <button id="nav-end" type="button">To the End</button>
+  <button id="nav-again" type="button" hidden>Play another round</button>
+  <button id="nav-finish" type="button" hidden>End the game</button>
 </nav>
 <div id="class-entry"></div>
 <div id="guess-entry">
-  <p id="guess-ask">How many clear 10×?</p>
-  <input id="guess" type="number" min="0" inputmode="numeric" aria-label="How many clear 10 times">
+  <p id="guess-ask">How many succeed?</p>
+  <input id="guess" type="text" inputmode="numeric" autocomplete="off" aria-label="How many succeed">
 </div>
 <script src="./src/qrcode.js"></script>
 <script type="module" src="./src/room.mjs"></script>

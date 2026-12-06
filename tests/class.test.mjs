@@ -41,28 +41,26 @@ test("team count runs from 1 to 10", () => {
   assert.equal(clampCount(14), 10);
   assert.equal(clampCount("x"), 6);
   assert.equal(blankClass(1).answers.length, 1);
-  assert.equal(stages(1).length, 1 + 1 + 1 + 5 + 1 + 1);
-  assert.equal(stages(10).length, 1 + 1 + 1 + 5 + 10 + 1);
+  assert.equal(stages(1).length, 12);
+  assert.equal(stages(10).length, 21);
   const grown = resize(blankClass(2), 5);
   assert.equal(grown.names.length, 5);
   assert.equal(grown.spots.length, 5);
 });
 
-test("triangle-first is the default flow, and Blair-first is a setting", () => {
+test("round one is names, one corner, practice, then the lives", () => {
   const tri = stages(6).map((s) => s.kind);
-  assert.deepEqual(tri.slice(0, 4), ["setup", "place", "chart", "title"]);
-  assert.deepEqual(tri.slice(4, 8), ["problem", "problem", "problem", "scoreboard"]);
-  assert.deepEqual(tri.slice(8), ["lives", "lives", "lives", "lives", "lives", "lives", "podium"]);
-  const blair = stages(6, "blair").map((s) => s.kind);
-  assert.deepEqual(blair.slice(0, 7), ["setup", "title", "problem", "problem", "problem", "scoreboard", "place"]);
-  assert.equal(blair[7], "chart");
-  assert.deepEqual(blair.slice(8), ["lives", "lives", "lives", "lives", "lives", "lives", "podium"]);
-  assert.equal(indexOfKind(6, "chart"), 2);
-  assert.equal(indexOfKind(6, "chart", "blair"), 7);
-  assert.equal(indexOfLives(6, 0), 8);
-  assert.equal(indexOfLives(6, 5), 13);
-  assert.equal(indexOfLives(6, 0, "blair"), 8);
-  assert.equal(stageAt({ ...blankClass(6, "blair"), stage: 1 }).kind, "title");
+  assert.deepEqual(tri.slice(0, 9), ["setup", "place", "problem", "problem", "problem", "scoreboard", "card", "card", "card"]);
+  assert.deepEqual(tri.slice(9), ["lives", "lives", "lives", "lives", "lives", "lives", "round", "podium"]);
+  assert.deepEqual(stages(6, "blair").map((s) => s.kind), tri);
+  const later = stages(6, "triangle", 2).map((s) => s.kind);
+  assert.equal(later[0], "place");
+  assert.equal(later.filter((kind) => kind === "problem").length, 0);
+  assert.equal(indexOfKind(6, "scoreboard"), 5);
+  assert.equal(indexOfLives(6, 0), 9);
+  assert.equal(indexOfLives(6, 5), 14);
+  assert.equal(indexOfLives(6, 0, "triangle", 2), 1);
+  assert.equal(stageAt({ ...blankClass(6), stage: 1 }).kind, "place");
   assert.equal(blankClass(6, "nonsense").order, "triangle");
 });
 
@@ -73,7 +71,7 @@ test("team names are one word and fall back to the number", () => {
   assert.equal(cleanName("O'Neil"), "O'Neil");
   const state = blankClass(3);
   state.names[1] = "Owls";
-  assert.equal(teamLabel(state, 0), "Team 1");
+  assert.equal(teamLabel(state, 0), "Group 1");
   assert.equal(teamLabel(state, 1), "Owls");
   const row = runForTeam(spec, { point: DEMO_SPOTS[0], index: 0, name: "Owls" });
   assert.equal(row.name, "Owls");
