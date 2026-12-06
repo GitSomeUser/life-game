@@ -1,6 +1,7 @@
 // Seat grave markers in short columns on the path, at the age they died.
-// A column shares one x, within about three years of every life in it.
+// A column stays within about three years of every life in it.
 // Centers are `size` apart, so the drawn cells do not overlap.
+// `labels` are clear rectangles ({x, y, hw, hh}) the markers must not enter.
 
 export function ageBin(age) {
   const year = Math.max(18, age);
@@ -8,7 +9,16 @@ export function ageBin(age) {
   return 68 + Math.floor((year - 68) / 3) * 3;
 }
 
-export function seatMarks(marks) {
+function overlaps(a, b) {
+  return a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5;
+}
+
+function crowds(x, y, size, lab, pad) {
+  return Math.abs(x - lab.x) < lab.hw + size / 2 + pad
+    && Math.abs(y - lab.y) < lab.hh + size / 2 + pad;
+}
+
+export function seatMarks(marks, labels = []) {
   const bins = new Map();
   for (const mark of marks) {
     const key = ageBin(mark.age);
@@ -49,31 +59,66 @@ export function seatMarks(marks) {
     merged.push({ ...col, group: [...col.group] });
   }
 
+  const placed = [];
+  const cell = (x, y, size) => {
+    const half = size / 2;
+    return { l: x - half, r: x + half, t: y - half, b: y + half };
+  };
+  const blocked = (x, y, size) => {
+    const box = cell(x, y, size);
+    if (placed.some((other) => overlaps(box, other))) return true;
+    return labels.some((lab) => crowds(x, y, size, lab, 1));
+  };
+
   for (const col of merged) {
     const { size } = col;
     const half = size / 2;
     const pitch = size + 6;
-    const edge = 8;
-    const cap = 6;
-    const sorted = [...col.group].sort((a, b) => a.age - b.age || a.seed - b.seed);
-    const chunks = [];
-    for (let i = 0; i < sorted.length; i += cap) chunks.push(sorted.slice(i, i + cap));
+    const edge = 10;
     const step = size + 6;
-    const span = (chunks.length - 1) * step;
-    chunks.forEach((chunk, index) => {
-      let x = col.x + (index - (chunks.length - 1) / 2) * step;
-      const limit = 3 * col.yearPx;
-      if (chunk.some((mark) => Math.abs(mark.px - x) > limit + 0.5)) x = col.x;
-      const rows = Math.ceil(chunk.length / 2);
-      const room = Math.max(40, Math.min(col.y - 150, 750 - col.y));
-      const need = edge + half + Math.max(0, rows - 1) * pitch;
-      const used = need > room ? Math.max(size * 0.72, (room - edge - half) / Math.max(1, rows - 1)) : pitch;
-      chunk.forEach((mark, k) => {
-        const side = k % 2 === 0 ? 1 : -1;
-        const row = Math.floor(k / 2);
-        mark.homeX = x;
-        mark.homeY = col.y + side * (edge + half + row * used);
-      });
+    const sorted = [...col.group].sort((a, b) => a.age - b.age || a.seed - b.seed);
+    const above = col.y - (edge + half);
+    const near = labels.some((lab) => crowds(col.x, above, size, lab, 8));
+    const perSlot = near ? 3 : 6;
+    const slotCount = Math.max(1, Math.ceil(sorted.length / perSlot));
+    const baseXs = [];
+    for (let i = 0; i < slotCount; i += 1) {
+      baseXs.push(col.x + (i - (slotCount - 1) / 2) * step);
+    }
+    sorted.forEach((mark) => {
+      const limit = 3 * (mark.yearPx || col.yearPx) + 0.5;
+      const sides = near ? [1] : [1, -1];
+      const xs = new Set(baseXs);
+      xs.add(mark.px);
+      let best = null;
+      let bestScore = Infinity;
+      for (const raw of xs) {
+        const x = Math.min(mark.px + limit, Math.max(mark.px - limit, raw));
+        for (let row = 0; row < 8; row += 1) {
+          for (const side of sides) {
+            const y = col.y + side * (edge + half + row * pitch);
+            if (y - half < 140 || y + half > 760) continue;
+            if (blocked(x, y, size)) continue;
+            const score = Math.abs(x - mark.px) * 2 + row * step + (side < 0 ? 4 : 0);
+            if (score < bestScore) {
+              bestScore = score;
+              best = { x, y };
+            }
+          }
+        }
+      }
+      if (!best) {
+        let row = 0;
+        let y = col.y + (edge + half);
+        while (blocked(mark.px, y, size) && row < 14) {
+          row += 1;
+          y = col.y + (edge + half + row * pitch);
+        }
+        best = { x: mark.px, y };
+      }
+      mark.homeX = best.x;
+      mark.homeY = best.y;
+      placed.push(cell(best.x, best.y, size));
     });
   }
   return marks;

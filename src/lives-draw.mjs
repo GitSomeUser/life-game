@@ -247,8 +247,22 @@ function applyCamera(t, lead) {
   ctx.translate(-820 - cam.drift, -520 + cam.bob);
 }
 
-function seatDead(marks) {
-  seatMarks(marks);
+function tickZones(tail) {
+  const zones = [];
+  AGES.forEach((age) => {
+    const p = alongMain((age - 18) / 50);
+    zones.push({ x: p.x, y: p.y - 36, hw: 18, hh: 16 });
+  });
+  if (!tail) return zones;
+  TAIL_AGES.forEach((age) => {
+    const p = alongTail(clamp((age - 68) / (TAIL_END - 68), 0, 1));
+    zones.push({ x: p.x, y: p.y - 30, hw: 20, hh: 14 });
+  });
+  return zones;
+}
+
+function seatDead(marks, tail) {
+  seatMarks(marks, tickZones(tail));
 }
 
 export function drawRun(t, row) {
@@ -401,7 +415,7 @@ export function drawRun(t, row) {
     mark.homeX = mark.pathX;
     mark.homeY = mark.pathY;
   });
-  seatDead(deadMarks.filter((mark) => mark.prop));
+  seatDead(deadMarks.filter((mark) => mark.prop), pillar === "frugality" || pillar === "prestige");
 
   ctx.save();
   applyCamera(t, lead);
@@ -535,6 +549,12 @@ export function drawRun(t, row) {
   return lead;
 }
 
+function ordinal(n) {
+  const suffix = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return `${n}${suffix[(v - 20) % 10] || suffix[v] || suffix[0]}`;
+}
+
 function rigidBox(x0, y0, x1, y1, o) {
   stroke([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], {
     close: true, fill: FILL, a: 0.55, q: 8, ...o,
@@ -600,19 +620,22 @@ export function drawPodium(t, rows) {
   places.forEach((group, i) => {
     const x = places.length === 1 ? 800 : 250 + i * pitch;
     const show = eout(sstep(1.2 + i * 0.12, 1.8 + i * 0.12, t));
-    const low = 752;
-    const top = low - 48;
+    const low = 748;
+    const top = low - 58;
     const half = Math.max(70, 36 + group.rows.length * 48);
     rigidBox(x - half, top, x + half, low, { w: 1.6, c: FAINT, seed: 20 + group.place, f: show });
     group.rows.forEach((row, k) => {
       const fx = x + (k - (group.rows.length - 1) / 2) * 84;
-      fig({ x: fx, y: top, s: 52, dir: 1, st: 1, seed: 40 + row.team, alpha: show, fill: FILL });
-      fitName(`${row.name || `Team ${row.team}`}  ${group.place}`, fx, top - 58, 120, 18, {
+      fig({ x: fx, y: top, s: 46, dir: 1, st: 1, seed: 40 + row.team, alpha: show, fill: FILL });
+      fitName(row.name || `Team ${row.team}`, fx, top - 50, 120, 18, {
         c: DIM, align: "center", alpha: show,
       });
     });
-    text(String(group.rows[0].total), x, low - 16, {
-      font: "400 28px Didot, Georgia, serif", c: GOLD, align: "center", alpha: show,
+    text(ordinal(group.place), x, top + 26, {
+      font: "400 26px Didot, Georgia, serif", c: DIM, align: "center", alpha: show,
+    });
+    text(String(group.rows[0].total), x, low - 12, {
+      font: "400 18px Didot, Georgia, serif", c: GOLD, align: "center", alpha: show,
     });
   });
   if (!byPlace.get(1)?.length) return null;
