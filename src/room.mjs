@@ -1,0 +1,1348 @@
+// Shared screen. The line work and the coats are the deck engine.
+import spec from "../spec/accumulation.json" with { type: "json" };
+import { spotReadout } from "./lives.mjs";
+import { blairTotals } from "./blair.mjs";
+import { drawBlair, fitLabel } from "./blair-draw.mjs";
+import { titleWalker } from "./blair-v2.mjs";
+import { drawMascot, mascotHref, mascotImage } from "./mascot.mjs";
+import { buildRound, FOCUS } from "./span.mjs";
+import { drawPodium, drawRun, frameCamera, toStage, WALK_AT, SCORE_AT } from "./lives-draw.mjs";
+import { pillarProfile } from "./pillar.mjs";
+import { successRule } from "./success.mjs";
+import {
+  NAME_MAX,
+  blankClass, blankTimer, blairScores, cleanName, cleanOrder, clearState, clockText, go,
+  indexOfKind, indexOfLives, loadState, numericAnswer, pauseTimer, resize, runForTeam, saveState,
+  stageAt, stages, startTimer, teamLabel, timerCue, timerLeft, timerStarted, withGuess,
+} from "./class.mjs";
+import {
+  W, H, INK, DIM, GOLD, BG, FILL, MONEYC,
+  useContext, setClock, ambient, grain,
+  stroke, circ, text, fig, walkPath, pose,
+  eout, sstep, ease, clamp, lerp, add, sub, mul,
+} from "./noir.mjs";
+
+const HX = [640, 300];
+const WX = [980, 680];
+const FX = [340, 680];
+const PLACED = { h: 0.48, w: 0.12, f: 0.40 };
+const FAINT = "#5d5a54";
+const POSES = ["scratch", "phone", "weigh", "tip", "behind", "cheer", "hands", "flail", "weigh", "phone"];
+
+const cv = document.getElementById("c");
+const ctx = cv.getContext("2d");
+useContext(ctx);
+const beamEl = document.getElementById("spotBeam");
+const dimEl = document.getElementById("spotDim");
+
+let teams = 8;
+let mode = "each";
+let lives = 100;
+let active = 0;
+let dragging = false;
+let cardOpen = false;
+let started = performance.now();
+let forcedT = null;
+let scripted = true;
+let blairOn = false;
+let blairDeal = "annuity";
+let showBlair = false;
+let carried = [];
+let livesOn = false;
+let livesBeat = "run";
+let round = null;
+let classOn = false;
+let classState = null;
+
+const homeSpots = [
+  { h: 0.34, w: 0.33, f: 0.33 },
+  { h: 0.62, w: 0.22, f: 0.16 },
+  { h: 0.18, w: 0.64, f: 0.18 },
+  { h: 0.16, w: 0.20, f: 0.64 },
+  { h: 0.48, w: 0.36, f: 0.16 },
+  { h: 0.22, w: 0.28, f: 0.50 },
+  { h: 0.40, w: 0.18, f: 0.42 },
+  { h: 0.28, w: 0.46, f: 0.26 },
+  { h: 0.55, w: 0.15, f: 0.30 },
+  { h: 0.20, w: 0.40, f: 0.40 },
+];
+const readouts = new Map();
+
+const livesInput = document.getElementById("lives");
+const modeEach = document.getElementById("mode-each");
+const modeSplit = document.getElementById("mode-split");
+const teamButtons = [...document.querySelectorAll("[data-teams]")];
+
+function remember(point) {
+  const key = `${classOn ? "p" : "d"}:${point.h.toFixed(3)}:${point.w.toFixed(3)}:${point.f.toFixed(3)}`;
+  if (!readouts.has(key)) readouts.set(key, classOn ? pillarProfile(point) : spotReadout(spec, point));
+  return readouts.get(key);
+}
+
+function dollars(n) {
+  return `$${Math.round(n).toLocaleString("en-US")}`;
+}
+
+function shares() {
+  if (mode === "each") return Array.from({ length: teams }, () => lives);
+  const base = Math.floor(lives / teams);
+  const extra = lives % teams;
+  return Array.from({ length: teams }, (_, i) => base + (i < extra ? 1 : 0));
+}
+
+function mix(a, b, t) {
+  return { h: lerp(a.h, b.h, t), w: lerp(a.w, b.w, t), f: lerp(a.f, b.f, t) };
+}
+
+function xy(b) {
+  return [b.h * HX[0] + b.w * WX[0] + b.f * FX[0], b.h * HX[1] + b.w * WX[1] + b.f * FX[1]];
+}
+
+function area(a, b, c) {
+  return (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+}
+
+function bary(p) {
+  const den = area(HX, WX, FX) || 1;
+  let h = Math.max(0, area(p, WX, FX) / den);
+  let w = Math.max(0, area(HX, p, FX) / den);
+  let f = Math.max(0, area(HX, WX, p) / den);
+  const s = h + w + f || 1;
+  return { h: h / s, w: w / s, f: f / s };
+}
+
+function stagePoint(ev) {
+  const r = cv.getBoundingClientRect();
+  return [(ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H];
+}
+
+function insideTri(p) {
+  const q = xy(bary(p));
+  return Math.hypot(q[0] - p[0], q[1] - p[1]) < 36;
+}
+
+function groundY(x) {
+  if (classOn) return 846;
+  return lerp(896, 860, clamp((x - 120) / 1360));
+}
+
+function slotX(i) {
+  if (teams === 1) return classOn ? 520 : 800;
+  const left = classOn ? 200 : 150;
+  const right = classOn ? 1040 : 1460;
+  return left + (right - left) * (i / (teams - 1));
+}
+
+function arm(name, which) {
+  if (name === "weigh") return which === "F" ? pose.weighF : pose.weighB;
+  if (name === "cheer") return which === "F" ? pose.cheerF : pose.cheerB;
+  if (name === "flail") return which === "F" ? pose.flailF : pose.flailB;
+  if (name === "scratch") return which === "F" ? pose.scratch : pose.behind;
+  if (name === "phone") return which === "F" ? pose.phone : pose.behind;
+  if (name === "tip") return which === "F" ? pose.tip : pose.behind;
+  if (name === "behind") return pose.behind;
+  if (name === "hands") return which === "F" ? pose.hands : pose.hands2;
+  return null;
+}
+
+function beat(t) {
+  const call3 = sstep(3.2, 4.4, t);
+  const walk = walkPath([[528, groundY(528)], [500, 760], [560, 742]], t, 5.0, 42, 96);
+  const place = ease(sstep(11.0, 14.2, t));
+  const line = eout(sstep(11.6, 14.4, t));
+  const react = sstep(13.4, 15.2, t) * (1 - sstep(18.5, 21, t));
+  const read = [15.6, 17.3, 19.0, 20.7].map((t0) => eout(sstep(t0, t0 + 0.95, t)));
+  const call4 = sstep(26.2, 27.6, t);
+  const walk4 = walkPath([[slotX(3), groundY(slotX(3))], [slotX(3) - 20, groundY(slotX(3)) - 70]], t, 28.2, 28, 84);
+  const who = call4 > 0.4 ? 3 : call3 > 0.2 ? 2 : -1;
+  return { call3, walk, place, line, react, read, call4, walk4, who };
+}
+
+function spotNow(i, t) {
+  if (scripted && i === 2) return mix(homeSpots[2], PLACED, beat(t).place);
+  return homeSpots[i];
+}
+
+function coatAt(i, t) {
+  const b = beat(t);
+  if (scripted && i === 2 && t >= 5) {
+    const done = b.walk.done && t > b.walk.tDone;
+    return {
+      x: b.walk.x, y: b.walk.y, u: done ? 0 : b.walk.u, st: done ? 1 : b.walk.st,
+      dir: b.walk.dir, s: 96, ground: done ? null : b.walk.ground,
+    };
+  }
+  if (scripted && i === 3 && t >= 28) {
+    return {
+      x: b.walk4.x, y: b.walk4.y, u: b.walk4.u, st: b.walk4.st,
+      dir: b.walk4.dir, s: 84, ground: b.walk4.ground,
+    };
+  }
+  const x = slotX(i);
+  return { x, y: groundY(x), u: 0, st: 1, dir: i % 2 ? -1 : 1, s: classOn ? 70 : 84, ground: null };
+}
+
+function pct(n) { return `${Math.round(n * 100)}%`; }
+function times(n) { return `${n.toFixed(1)}×`; }
+
+function applyHash() {
+  const q = new URLSearchParams(location.search);
+  if (q.get("teams")) teams = clamp(+q.get("teams"), 6, 10);
+  if (q.get("lives")) lives = Math.max(1, +q.get("lives") || 100);
+  if (q.get("mode") === "split") mode = "split";
+  if (q.get("team")) active = clamp((+q.get("team") || 1) - 1, 0, teams - 1);
+  if (q.get("card") === "1") cardOpen = true;
+  if (q.get("chrome") === "1") document.body.classList.add("tools");
+  if (q.get("play") === "0") scripted = false;
+  blairOn = q.get("view") === "blair";
+  blairDeal = q.get("deal") || "annuity";
+  livesOn = q.get("view") === "lives";
+  livesBeat = q.get("beat") || "run";
+  showBlair = blairOn || q.get("carry") === "1" || livesOn;
+  carried = showBlair ? blairTotals() : [];
+  document.body.classList.toggle("blair", blairOn);
+  document.body.classList.toggle("lives", livesOn);
+  if (livesOn) round = buildRound(spec, lives);
+  livesInput.value = String(lives);
+  modeEach.checked = mode === "each";
+  modeSplit.checked = mode === "split";
+  teamButtons.forEach((btn) => btn.classList.toggle("on", +btn.dataset.teams === teams));
+  const still = q.get("still");
+  if (still != null) started = performance.now() - (+still || 0) * 1000;
+}
+
+function iconHealth(x, y, alpha) {
+  const um = [];
+  for (let i = 0; i <= 18; i += 1) {
+    const th = Math.PI + (i / 18) * Math.PI;
+    um.push([x + Math.cos(th) * 51, y + Math.sin(th) * 24]);
+  }
+  stroke(um, { w: 2.2, c: INK, seed: 11, a: 1.1, alpha, fill: FILL, close: true, smooth: true });
+  stroke([[x, y], [x, y + 33]], { w: 2, c: INK, seed: 12, a: 0.6, alpha });
+  stroke([[x + 62, y - 8], [x + 80, y - 8], [x + 90, y - 24], [x + 102, y + 10], [x + 112, y - 8], [x + 128, y - 8]], {
+    w: 2, c: GOLD, seed: 13, a: 0.9, alpha, smooth: true,
+  });
+}
+
+function iconMedal(x, y, alpha) {
+  stroke([
+    [x - 12, y + 6], [x - 22, y + 54], [x - 4, y + 34],
+    [x + 4, y + 34], [x + 22, y + 54], [x + 12, y + 6],
+  ], { w: 2, c: GOLD, seed: 22, a: 0.45, alpha, fill: "rgba(212,171,82,.28)" });
+  const arc = [];
+  for (let i = 0; i <= 16; i += 1) {
+    const th = (i / 16) * Math.PI * 2;
+    arc.push([x + Math.cos(th) * 24, y + Math.sin(th) * 24]);
+  }
+  stroke(arc, { w: 2.2, c: GOLD, seed: 21, a: 0.6, alpha, fill: FILL, close: true, smooth: true });
+  const inner = [];
+  for (let i = 0; i <= 12; i += 1) {
+    const th = (i / 12) * Math.PI * 2;
+    inner.push([x + Math.cos(th) * 10, y + Math.sin(th) * 10]);
+  }
+  stroke(inner, { w: 1.4, c: INK, seed: 24, a: 0.4, alpha, close: true, smooth: true });
+}
+
+function iconLock(x, y, alpha) {
+  const arc = [];
+  for (let i = 0; i <= 12; i += 1) {
+    const th = Math.PI + (i / 12) * Math.PI;
+    arc.push([x + Math.cos(th) * 16, y - 4 + Math.sin(th) * 16]);
+  }
+  stroke(arc, { w: 2.2, c: INK, seed: 31, a: 0.55, alpha });
+  stroke([[x - 22, y - 2], [x + 22, y - 2], [x + 22, y + 30], [x - 22, y + 30], [x - 22, y - 2]], {
+    w: 2, c: GOLD, seed: 32, a: 0.55, alpha, fill: "rgba(212,171,82,.14)",
+  });
+  circ(x, y + 12, 3, { w: 1.2, c: INK, fill: INK, seed: 33, a: 0.3, alpha });
+}
+
+function drawTriangle(t) {
+  const draw = eout(Math.min(1, t / 1.8));
+  const tri = [HX, WX, FX, HX];
+  stroke(tri, { w: 2.2, c: INK, a: 1.5, seed: 21, f: draw });
+  const react = scripted ? beat(t).react : 0;
+  if (react > 0.02) stroke(tri, { w: 2.6, c: GOLD, a: 1.3, seed: 22, alpha: react * (0.45 + 0.25 * Math.sin(t * 6)) });
+  const label = sstep(0.4, 1.3, t);
+  iconHealth(HX[0], HX[1] - 150, label);
+  text("Health", HX[0], HX[1] - 64, { font: "400 48px Didot, Georgia, serif", c: INK, align: "center", alpha: label });
+  iconMedal(WX[0] + 36, WX[1] - 78, label);
+  text("Prestige", WX[0] - 8, WX[1] + 36, { font: "400 44px Didot, Georgia, serif", c: INK, align: "right", alpha: label });
+  iconLock(FX[0] - 78, FX[1] - 70, label);
+  text("Frugality", FX[0] - 8, FX[1] + 36, { font: "400 44px Didot, Georgia, serif", c: INK, align: "right", alpha: label });
+  for (let i = 0; i < teams; i += 1) {
+    if (classOn && !classState.spots[i]) continue;
+    const p = xy(spotNow(i, t));
+    const on = i === (scripted ? Math.max(beat(t).who, 0) : active) && (scripted ? beat(t).who === i : true);
+    const show = sstep(0.6 + i * 0.05, 1.3 + i * 0.05, t);
+    circ(p[0], p[1], on ? 8 : 5, { c: on ? GOLD : INK, fill: on ? GOLD : FILL, w: 1.5, a: 0.55, seed: 40 + i, alpha: show });
+    if (classOn) fitLabel(teamLabel(classState, i), p[0] + 16, p[1] - 14, 150, 26, { c: on ? GOLD : DIM, alpha: show });
+    else {
+      text(String(i + 1), p[0] + 16, p[1] - 14, {
+        font: "400 26px Didot, Georgia, serif", c: on ? GOLD : DIM, align: "left", alpha: show,
+      });
+    }
+  }
+}
+
+function drawReadout(t) {
+  const b = scripted ? beat(t) : { who: active, call3: 1, call4: 0, read: [1, 1, 1, 1] };
+  const who = scripted ? 2 : active;
+  if (!scripted || b.call3 > 0.02) {
+    const shown = scripted ? b.call3 : 1;
+    if (classOn) fitLabel(teamLabel(classState, who), 1140, 168, showBlair ? 300 : 420, 56, { c: GOLD, alpha: shown });
+    else text(`Team ${who + 1}`, 1140, 168, { font: "400 56px Didot, Georgia, serif", c: GOLD, alpha: shown });
+    if (showBlair && carried.length) {
+      drawMascot(1348, 156, 48);
+      text("BLAIR", 1560, 132, {
+        font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "right", alpha: shown, track: "0.2em",
+      });
+      text(String(carried[who] ?? ""), 1560, 176, {
+        font: "400 48px Didot, Georgia, serif", c: GOLD, align: "right", alpha: shown,
+      });
+    }
+    const point = spotNow(who, t);
+    const readout = remember(scripted ? PLACED : point);
+    const lines = classOn
+      ? [
+        ["To 68", pct(readout.survival)],
+        ["Savings rate", pct(readout.savingsRate)],
+        ["Income", dollars(readout.income)],
+      ]
+      : [
+        ["To 68", pct(readout.survival * b.read[0])],
+        ["Savings rate", pct(readout.savingsRate * b.read[1])],
+        ["Median", times(readout.median * b.read[2])],
+        ["Spread", `${times(readout.low * b.read[3])}–${times(readout.high * b.read[3])}`],
+      ];
+    lines.forEach((line, i) => {
+      const a = scripted ? b.read[i] : 1;
+      if (a < 0.02) return;
+      const y = 278 + i * 100;
+      text(line[0], 1140, y, { font: '400 32px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a });
+      text(line[1], 1140, y + 50, { font: "400 64px Didot, Georgia, serif", c: INK, alpha: a });
+    });
+    const goal = classOn ? 0 : (scripted ? b.read[3] : 1);
+    if (goal > 0.02) {
+      const [first, second] = successRule(scripted ? PLACED : point).lines;
+      text(first, 1140, 688, { font: "400 32px Didot, Georgia, serif", c: GOLD, alpha: goal });
+      text(second, 1140, 724, { font: "400 32px Didot, Georgia, serif", c: GOLD, alpha: goal });
+    }
+  }
+  if (scripted && b.call4 > 0.02) {
+    const coat = coatAt(3, t);
+    text("Team 4", coat.x, coat.y - coat.s * 1.42, { font: "400 40px Didot, Georgia, serif", c: GOLD, align: "center", alpha: b.call4 });
+  }
+  const upcoming = [];
+  for (let i = 0; i < teams; i += 1) {
+    if (i === who) continue;
+    if ((scripted || classOn) && i < who) continue;
+    upcoming.push(classOn ? teamLabel(classState, i) : String(i + 1));
+  }
+  if (upcoming.length) {
+    const a = sstep(0.8, 1.6, t);
+    const take = classOn ? 2 : 3;
+    const head = upcoming.slice(0, take).join(" · ");
+    const tail = upcoming.length > take ? `${head} · …` : head;
+    text("NEXT:", 1140, 216, {
+      font: '400 28px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a, track: "0.18em",
+    });
+    if (classOn) {
+      ctx.font = '400 28px "Avenir Next", "Helvetica Neue", sans-serif';
+      const w = ctx.measureText(tail).width;
+      const size = w > 270 ? Math.max(16, Math.floor((28 * 270) / w)) : 28;
+      text(tail, 1290, 216, { font: `400 ${size}px "Avenir Next", "Helvetica Neue", sans-serif`, c: INK, alpha: a });
+    } else {
+      text(tail, 1290, 216, {
+        font: '400 28px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a, track: "0.14em",
+      });
+    }
+  }
+}
+
+function drawGround(t) {
+  const path = [[90, 900], [520, 889], [980, 877], [1520, 864]];
+  stroke(path, { w: 2.2, c: GOLD, a: 0.55, seed: 90, alpha: 0.35 + 0.55 * eout(Math.min(1, t / 2.2)), f: eout(Math.min(1, t / 2.2)) });
+}
+
+function drawTeams(t) {
+  const b = beat(t);
+  for (let i = 0; i < teams; i += 1) {
+    const coat = coatAt(i, t);
+    const called = scripted ? b.who === i : classOn && i === active;
+    const name = POSES[i];
+    const show = sstep(0.3 + i * 0.08, 1.1 + i * 0.08, t);
+    const aiming = scripted && i === 2 && t > 11.2 && t < 26;
+    fig({
+      x: coat.x, y: coat.y, s: coat.s, dir: coat.dir, u: coat.u, st: coat.st, seed: 3 + i,
+      ground: coat.ground, alpha: show * (called || !scripted || b.who < 0 ? 1 : 0.72),
+      band: called ? GOLD : INK,
+      armF: aiming ? null : arm(name, "F"),
+      armB: aiming ? null : arm(name, "B"),
+      pointAt: aiming ? xy(spotNow(2, t)) : null,
+      laugh: name === "cheer" && called,
+    });
+    if (classOn) {
+      fitLabel(teamLabel(classState, i), coat.x, coat.y - coat.s * 1.32, Math.min(170, 1240 / teams), 28, {
+        c: called ? GOLD : DIM, align: "center", alpha: show,
+      });
+    } else {
+      text(String(i + 1), coat.x, coat.y - coat.s * 1.32, {
+        font: "400 28px Didot, Georgia, serif", c: called ? GOLD : DIM, align: "center", alpha: show,
+      });
+    }
+  }
+}
+
+function tieLine(t) {
+  const b = beat(t);
+  if (!scripted || b.line < 0.02) return;
+  const coat = coatAt(2, t);
+  const dot = xy(spotNow(2, t));
+  const hand = [coat.x + coat.dir * 18, coat.y - coat.s * 0.42];
+  stroke([hand, dot], { w: 1.4, c: GOLD, a: 0.7, seed: 77, f: b.line, alpha: 0.9 });
+}
+
+function aimWalker(chest, alpha) {
+  if (!chest || alpha < 0.04) {
+    beamEl.style.opacity = 0;
+    dimEl.style.opacity = 0;
+    return;
+  }
+  const trem = [7 * Math.sin((forcedT == null ? performance.now() / 1000 : forcedT) * 1.3), 5 * Math.cos((forcedT == null ? performance.now() / 1000 : forcedT) * 1.7)];
+  const T = [chest[0] + trem[0], chest[1] + trem[1]];
+  const origin = [T[0] - 92, T[1] - 128];
+  const du = sub(T, origin);
+  const D = Math.hypot(du[0], du[1]) || 1;
+  const uu = mul(du, 1 / D);
+  const nn = [-uu[1], uu[0]];
+  const far = add(T, mul(uu, 36));
+  const poly = [add(origin, mul(nn, 5)), add(far, mul(nn, 86)), add(far, mul(nn, -86)), add(origin, mul(nn, -5))];
+  beamEl.style.opacity = alpha;
+  dimEl.style.opacity = alpha * 0.85;
+  beamEl.style.clipPath = `polygon(${poly.map((p) => `${p[0].toFixed(1)}px ${p[1].toFixed(1)}px`).join(",")})`;
+  beamEl.style.background = `radial-gradient(circle at ${origin[0].toFixed(0)}px ${origin[1].toFixed(0)}px, rgba(255,232,170,.62) 0px, rgba(255,214,140,.22) ${(D * 0.55).toFixed(0)}px, rgba(255,214,140,0) ${(D + 160).toFixed(0)}px)`;
+  dimEl.style.background = `radial-gradient(ellipse 260px 170px at ${T[0].toFixed(0)}px ${T[1].toFixed(0)}px, rgba(255,226,160,.2) 0%, rgba(0,0,0,.08) 42%, rgba(0,0,0,.4) 100%)`;
+}
+
+function flashlight(t) {
+  const b = beat(t);
+  const on = scripted && t > 4.6 && t < 36;
+  if (!on) {
+    beamEl.style.opacity = 0;
+    dimEl.style.opacity = 0;
+    return;
+  }
+  const follow = t < 26 ? coatAt(2, t) : coatAt(3, t);
+  const aiming = t > 11.2 && t < 26;
+  const target = aiming ? xy(spotNow(2, t)) : [follow.x, follow.y - follow.s * 0.72];
+  const sh = [follow.x, follow.y - follow.s * 0.78];
+  const delta = sub(target, sh);
+  const dist = Math.hypot(delta[0], delta[1]) || 1;
+  const u = mul(delta, 1 / dist);
+  const n = [-u[1], u[0]];
+  const pull = aiming ? sstep(11.2, 12.2, t) : 0.35;
+  const hand = add(sh, mul(u, 0.33 * follow.s));
+  const tip = add(hand, mul(u, 26));
+  if (aiming) {
+    ctx.save();
+    ctx.globalAlpha = pull;
+    stroke([add(hand, mul(n, 5)), add(tip, mul(n, 6)), add(tip, mul(n, -6)), add(hand, mul(n, -5))], {
+      close: true, fill: "#1b1a18", w: 1.6, seed: 31, a: 0.35,
+    });
+    stroke([add(tip, mul(n, 8)), add(tip, mul(n, -8))], { w: 2.4, c: "#f7e2b0", seed: 32, a: 0.25 });
+    ctx.restore();
+  }
+  const origin = aiming ? tip : [follow.x - 80, 70];
+  const aim = aiming ? target : [follow.x, follow.y - follow.s * 0.55];
+  const trem = [7 * Math.sin(t * 1.3), 5 * Math.cos(t * 1.7)];
+  const T = [aim[0] + trem[0], aim[1] + trem[1]];
+  const du = sub(T, origin);
+  const D = Math.hypot(du[0], du[1]) || 1;
+  const uu = mul(du, 1 / D);
+  const nn = [-uu[1], uu[0]];
+  const w = aiming ? 78 : 64;
+  const far = add(T, mul(uu, 80));
+  const poly = [add(origin, mul(nn, 6)), add(far, mul(nn, w)), add(far, mul(nn, -w)), add(origin, mul(nn, -6))];
+  const alpha = sstep(4.6, 5.6, t) * (1 - sstep(34, 36, t));
+  const wide = aiming && t > 15;
+  beamEl.style.opacity = alpha;
+  dimEl.style.opacity = alpha * 0.9;
+  beamEl.style.clipPath = `polygon(${poly.map((p) => `${p[0].toFixed(1)}px ${p[1].toFixed(1)}px`).join(",")})`;
+  beamEl.style.background = `radial-gradient(circle at ${origin[0].toFixed(0)}px ${origin[1].toFixed(0)}px, rgba(255,232,170,.55) 0px, rgba(255,214,140,.18) ${(D * 0.45).toFixed(0)}px, rgba(255,214,140,0) ${(D + 140).toFixed(0)}px)`;
+  dimEl.style.background = `radial-gradient(ellipse ${wide ? 640 : 200}px ${wide ? 360 : 130}px at ${T[0].toFixed(0)}px ${T[1].toFixed(0)}px, rgba(255,226,160,.16) 0%, rgba(0,0,0,.12) 58%, rgba(0,0,0,.38) 100%)`;
+}
+
+function drawQR(data, x, y, cell) {
+  const qr = window.qrcode(0, "M");
+  qr.addData(data);
+  qr.make();
+  const n = qr.getModuleCount();
+  const pad = 2;
+  ctx.fillStyle = INK;
+  ctx.fillRect(x, y, (n + pad * 2) * cell, (n + pad * 2) * cell);
+  ctx.fillStyle = BG;
+  for (let r = 0; r < n; r += 1) {
+    for (let c = 0; c < n; c += 1) {
+      if (qr.isDark(r, c)) ctx.fillRect(x + (c + pad) * cell, y + (r + pad) * cell, cell, cell);
+    }
+  }
+}
+
+function scoreUrl(i, t) {
+  const point = spotNow(i, t);
+  const readout = remember(scripted && i === 2 ? PLACED : point);
+  const q = new URLSearchParams({
+    team: String(i + 1),
+    surv: String(Math.round(readout.survival * 100)),
+    save: String(Math.round(readout.savingsRate * 100)),
+    med: readout.median.toFixed(1),
+    lo: readout.low.toFixed(1),
+    hi: readout.high.toFixed(1),
+  });
+  return `scorecard.html?${q}`;
+}
+
+function frame(now) {
+  const t = (now - started) / 1000;
+  if (scripted) active = beat(t).who >= 0 ? beat(t).who : 0;
+  setClock(t, 1 / 60);
+  const dpr = window.devicePixelRatio || 1;
+  const k = Math.min(innerWidth / W, innerHeight / H);
+  const stage = document.getElementById("stage");
+  stage.style.transform = `translate(${(innerWidth - W * k) / 2}px, ${(innerHeight - H * k) / 2}px) scale(${k})`;
+  const bw = Math.round(W * k * dpr);
+  const bh = Math.round(H * k * dpr);
+  if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+  ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, W, H);
+  if (blairOn || livesOn) {
+    beamEl.style.opacity = 0;
+    dimEl.style.opacity = 0;
+  }
+  if (blairOn) {
+    drawBlair(t, blairDeal);
+  } else if (livesOn) {
+    if (livesBeat === "board") drawPodium(t, round);
+    else drawRun(t, round[FOCUS]);
+  } else {
+    drawGround(t);
+    drawTriangle(t);
+    drawTeams(t);
+    tieLine(t);
+    drawReadout(t);
+    if (cardOpen) drawQR(scoreUrl(active, t), 1360, 80, 3);
+    flashlight(t);
+  }
+  ambient();
+  grain();
+  requestAnimationFrame(frame);
+}
+
+const CHAPTERS = [0, WALK_AT, SCORE_AT];
+let chapter = 0;
+const demo = isDemoSearch(location.search);
+
+document.getElementById("key").addEventListener("click", () => {
+  document.body.classList.toggle("tools");
+});
+teamButtons.forEach((btn) => btn.addEventListener("click", () => {
+  if (classOn) {
+    classState = resize(classState, btn.dataset.teams);
+    teams = classState.teams;
+    saveClass();
+    markTeams();
+    return;
+  }
+  teams = +btn.dataset.teams;
+  if (active >= teams) active = teams - 1;
+  markTeams();
+}));
+modeEach.addEventListener("change", () => {
+  if (modeEach.checked) mode = "each";
+  if (classOn) { classState.mode = "each"; saveClass(); }
+});
+modeSplit.addEventListener("change", () => {
+  if (modeSplit.checked) mode = "split";
+  if (classOn) { classState.mode = "split"; saveClass(); }
+});
+livesInput.addEventListener("input", () => {
+  const n = parseInt(livesInput.value, 10);
+  if (!(n > 0)) return;
+  lives = n;
+  if (classOn) { classState.lives = n; saveClass(); }
+});
+document.getElementById("open-card").addEventListener("click", () => {
+  if (classOn) {
+    openOneCard(stageAt(classState).team ?? active);
+    return;
+  }
+  cardOpen = true;
+  window.open(scoreUrl(active, (performance.now() - started) / 1000), "scorecard");
+});
+document.getElementById("print-cards").addEventListener("click", () => { if (classOn) printAll(); });
+document.getElementById("reset-class").addEventListener("click", () => {
+  if (!classOn) return;
+  if (!window.confirm("Reset this class? Answers, dots, and guesses will be cleared.")) return;
+  clearState(localStorage);
+  location.href = "room.html";
+});
+
+function setOrder(order) {
+  if (!classOn) return;
+  classState = resize({ ...classState, order: cleanOrder(order) }, classState.teams);
+  markTeams();
+  saveClass();
+}
+
+function markTeams() {
+  if (classOn) teams = classState.teams;
+  teamButtons.forEach((b) => b.classList.toggle("on", +b.dataset.teams === teams));
+  const tri = document.getElementById("order-triangle");
+  const blair = document.getElementById("order-blair");
+  if (tri && classOn) {
+    tri.classList.toggle("on", classState.order !== "blair");
+    blair.classList.toggle("on", classState.order === "blair");
+  }
+}
+
+function isDemoSearch(search) {
+  return new URLSearchParams(search).get("demo") === "1";
+}
+
+function saveClass() {
+  try { saveState(localStorage, classState); } catch { /* storage off */ }
+}
+
+function restart(at = 0) {
+  started = performance.now() - at * 1000;
+}
+
+function sizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const k = Math.min(innerWidth / W, innerHeight / H);
+  const stage = document.getElementById("stage");
+  stage.style.transform = `translate(${(innerWidth - W * k) / 2}px, ${(innerHeight - H * k) / 2}px) scale(${k})`;
+  const bw = Math.round(W * k * dpr);
+  const bh = Math.round(H * k * dpr);
+  if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+  ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+}
+
+const runCache = new Map();
+function rowFor(i) {
+  const spot = classState.spots[i];
+  if (!spot) return null;
+  const count = shares()[i];
+  const key = `${i}:${count}:${spot.h.toFixed(4)}:${spot.w.toFixed(4)}:${spot.f.toFixed(4)}`;
+  let row = runCache.get(key);
+  if (!row) {
+    row = runForTeam(spec, { point: spot, lives: count, guess: 0, index: i, blair: 0 });
+    runCache.set(key, row);
+  }
+  return { ...withGuess(row, classState.guesses[i], blairScores(classState.answers)[i]), name: teamLabel(classState, i) };
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+function openOneCard(i) {
+  const spot = classState.spots[i];
+  if (!spot) return;
+  const readout = rowFor(i)?.readout || remember(spot);
+  const q = new URLSearchParams({
+    team: String(i + 1),
+    name: teamLabel(classState, i),
+    goal: successRule(spot).card,
+    surv: String(Math.round(readout.survival * 100)),
+    save: String(Math.round(readout.savingsRate * 100)),
+    spend: String(Math.round((readout.spendRate ?? 1 - readout.savingsRate) * 100)),
+    income: dollars(readout.income),
+  });
+  window.open(`scorecard.html?${q}`, "scorecard");
+}
+
+function printAll() {
+  const scores = blairScores(classState.answers);
+  const blocks = classState.answers.map((raw, i) => {
+    const spot = classState.spots[i];
+    const run = spot ? rowFor(i) : null;
+    const read = run?.readout || (spot ? remember(spot) : null);
+    const line = (name, value) => `<li><span>${name}</span><b>${value}</b></li>`;
+    const readPct = (n) => `${Math.round(n * 100)}%`;
+    const readTimes = (n) => `${n.toFixed(1)}×`;
+    return `<section>
+      <p>Scorecard</p>
+      <h1>Life$pan+</h1>
+      <h2>${escapeHtml(teamLabel(classState, i))}</h2>
+      <ul>
+        ${line("Goal", escapeHtml(successRule(spot).card))}
+        ${line("To 68", read ? readPct(read.survival) : "—")}
+        ${line("Savings rate", read ? readPct(read.savingsRate) : "—")}
+        ${line("Spending", read ? readPct(read.spendRate ?? 1 - read.savingsRate) : "—")}
+        ${line("Income", read ? dollars(read.income) : "—")}
+        ${line("Insurance", escapeHtml(raw.insurance || "—"))}
+        ${line("Savings, later", escapeHtml(raw.savingsFuture || "—"))}
+        ${line("Savings, today", escapeHtml(raw.savingsPresent || "—"))}
+        ${line("Annuity", escapeHtml(raw.annuity || "—"))}
+        ${line("Guess", classState.guesses[i] ?? "—")}
+        ${line("Cleared", run ? `${run.run.reached} of ${run.run.lives.length}` : "—")}
+        ${line(`<img src="${mascotHref()}" alt="" style="height:32px;width:auto"> Blair`, scores[i])}
+        ${line("This round", run && classState.guesses[i] != null ? run.points : "—")}
+        ${line("Total", run ? run.total : scores[i])}
+      </ul>
+    </section>`;
+  }).join("");
+  const page = window.open("", "cards");
+  if (!page) return;
+  page.document.write(`<!DOCTYPE html><html><head><title>Scorecards</title><style>
+    body { font-family: "Avenir Next", Helvetica, sans-serif; color:#111; margin:0; }
+    section { break-after: page; padding: 48px 56px; }
+    h1, h2, b { font-family: Didot, Georgia, serif; font-weight: 400; }
+    h1 { font-size: 48px; margin: 8px 0; }
+    h2 { font-size: 32px; margin: 0 0 16px; }
+    ul { list-style: none; padding: 0; }
+    li { display: flex; justify-content: space-between; border-top: 1px solid #bbb; padding: 10px 0; font-size: 18px; }
+    b { font-size: 22px; }
+  </style></head><body>${blocks}</body></html>`);
+  page.document.close();
+  page.focus();
+  page.print();
+}
+
+const entryEl = document.getElementById("class-entry");
+const setupEl = document.getElementById("setup-entry");
+const guessEl = document.getElementById("guess-entry");
+const guessInput = document.getElementById("guess");
+const timerEl = document.getElementById("timer");
+const timerDigits = document.getElementById("timer-digits");
+const timerMinutes = document.getElementById("timer-minutes");
+const timerToggle = document.getElementById("timer-toggle");
+const timerReset = document.getElementById("timer-reset");
+
+function dealPair(i, key, value, label) {
+  const good = value === "good" ? " on" : "";
+  const bad = value === "bad" ? " on" : "";
+  return `<span class="deals"><button type="button" class="deal${good}" data-team="${i}" data-deal="${key}" data-value="good">Good</button><button type="button" class="deal${bad}" data-team="${i}" data-deal="${key}" data-value="bad">Bad</button></span>`;
+}
+
+function paintEntry(stage) {
+  const open = stage.kind === "problem" && classState.beat === 0;
+  entryEl.classList.toggle("open", open);
+  if (!open) return;
+  const sig = `${stage.deal}:${classState.teams}:${classState.names.join("|")}`;
+  if (entryEl.dataset.sig === sig) return;
+  entryEl.dataset.sig = sig;
+  const lines = classState.answers.map((row, i) => {
+    const label = escapeHtml(teamLabel(classState, i));
+    let fields = "";
+    if (stage.deal === "insurance") {
+      fields = `<label>Fair price <input data-team="${i}" data-key="insurance" value="${escapeHtml(row.insurance ?? "")}" inputmode="decimal" aria-label="${label} fair price"></label>${dealPair(i, "insuranceDeal", row.insuranceDeal, label)}`;
+    } else if (stage.deal === "savings") {
+      fields = `<label>The pile <input data-team="${i}" data-key="savingsFuture" value="${escapeHtml(row.savingsFuture ?? "")}" inputmode="decimal" aria-label="${label} the pile"></label><label>Today <input data-team="${i}" data-key="savingsPresent" value="${escapeHtml(row.savingsPresent ?? "")}" inputmode="decimal" aria-label="${label} today"></label>`;
+    } else {
+      fields = dealPair(i, "annuity", row.annuity, label);
+    }
+    return `<div class="line"><span class="team">${label}</span>${fields}</div>`;
+  }).join("");
+  const ask = stage.deal === "annuity" ? "Good deal or bad deal." : "Type each answer.";
+  entryEl.innerHTML = `<p>${ask}</p>${lines}`;
+}
+
+function paintSetup(stage) {
+  const open = stage.kind === "setup";
+  setupEl.classList.toggle("open", open);
+  if (!open) return;
+  const countEl = document.getElementById("group-count");
+  if (countEl && document.activeElement !== countEl) countEl.value = String(classState.teams);
+  const namesEl = document.getElementById("group-names");
+  if (!namesEl) return;
+  const sig = String(classState.teams);
+  if (namesEl.dataset.sig === sig) return;
+  namesEl.dataset.sig = sig;
+  namesEl.innerHTML = classState.names.map((name, i) => (
+    `<label class="name"><span>Group ${i + 1}</span><input data-name="${i}" value="${escapeHtml(name)}" maxlength="${NAME_MAX}" autocomplete="off" spellcheck="false" aria-label="Group ${i + 1}"></label>`
+  )).join("");
+}
+
+function paintGuess(stage) {
+  const wait = stage.kind === "lives" && classState.spots[stage.team] && classState.guesses[stage.team] == null;
+  guessEl.classList.toggle("open", !!wait);
+  if (!wait) guessEl.dataset.armed = "";
+  else if (!guessEl.dataset.armed) {
+    guessEl.dataset.armed = "1";
+    const ask = document.getElementById("guess-ask");
+    if (ask) ask.textContent = `How many clear ${successRule(classState.spots[stage.team]).short}?`;
+    guessInput.focus();
+  }
+}
+
+let audio = null;
+function wakeAudio() {
+  if (!audio) {
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return null;
+    audio = new Ctor();
+  }
+  if (audio.state === "suspended") audio.resume();
+  return audio;
+}
+
+function beep(count) {
+  window.__beeps = [...(window.__beeps || []), count];
+  const a = wakeAudio();
+  if (!a) return;
+  const t0 = a.currentTime + 0.03;
+  for (let k = 0; k < count; k += 1) {
+    const at = t0 + k * 0.3;
+    const osc = a.createOscillator();
+    const gain = a.createGain();
+    osc.type = "sine";
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(0.35, at + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.2);
+    osc.connect(gain).connect(a.destination);
+    osc.start(at);
+    osc.stop(at + 0.22);
+  }
+}
+
+let lastLeft = null;
+function paintTimer(stage) {
+  const shown = stage.kind === "chart" || stage.kind === "problem";
+  const timer = classState.timer;
+  const left = timerLeft(timer, Date.now());
+  document.body.classList.toggle("timer-on", shown);
+  if (shown && timer.running && lastLeft != null) {
+    const cue = timerCue(lastLeft, left);
+    if (cue) beep(cue);
+  }
+  lastLeft = left;
+  if (timer.running && left <= 0) {
+    classState.timer = pauseTimer(timer, Date.now());
+    saveClass();
+  }
+  const begun = timerStarted(timer, left);
+  const urgent = begun && left <= 60000;
+  const digits = clockText(left);
+  if (timerDigits.textContent !== digits) timerDigits.textContent = digits;
+  timerEl.classList.toggle("urgent", urgent);
+  timerEl.classList.toggle("idle", !timer.running);
+  timerEl.classList.toggle("done", begun && left <= 0);
+  timerMinutes.placeholder = String(timer.minutes);
+  timerToggle.textContent = timer.running ? "Pause" : "Start";
+}
+
+function toggleTimer() {
+  wakeAudio();
+  const now = Date.now();
+  if (classState.timer.running) classState.timer = pauseTimer(classState.timer, now);
+  else {
+    if (timerLeft(classState.timer, now) <= 0) classState.timer = blankTimer(classState.timer.minutes);
+    classState.timer = startTimer(classState.timer, now);
+  }
+  lastLeft = timerLeft(classState.timer, now);
+  saveClass();
+}
+
+function setTimerMinutes(value) {
+  const n = Number(value);
+  if (!(n > 0)) return;
+  classState.timer = blankTimer(n);
+  lastLeft = null;
+  saveClass();
+}
+
+function jumpTo(index) {
+  const list = stages(classState.teams, classState.order);
+  classState.stage = Math.max(0, Math.min(list.length - 1, index));
+  classState.beat = 0;
+  chapter = 0;
+  entryEl.dataset.sig = "";
+  const namesEl = document.getElementById("group-names");
+  if (namesEl) namesEl.dataset.sig = "";
+  restart(0);
+  saveClass();
+}
+
+function paintNav() {
+  const last = stages(classState.teams, classState.order).length - 1;
+  const again = document.getElementById("nav-again");
+  if (again) again.hidden = classState.stage !== last;
+}
+
+function classForward() {
+  const stage = stageAt(classState);
+  if (stage.kind === "problem" && classState.beat === 0) {
+    classState.beat = 1;
+    restart(0);
+    saveClass();
+    return;
+  }
+  if (stage.kind === "place") {
+    const who = classState.beat | 0;
+    if (!classState.spots[who]) return;
+    if (who < classState.teams - 1) {
+      classState.beat = who + 1;
+      saveClass();
+      return;
+    }
+  }
+  if (stage.kind === "lives") {
+    if (!classState.spots[stage.team] || classState.guesses[stage.team] == null) return;
+    const nowT = forcedT == null ? (performance.now() - started) / 1000 : forcedT;
+    while (chapter < CHAPTERS.length - 1 && nowT + 0.05 >= CHAPTERS[chapter + 1]) chapter += 1;
+    if (chapter < CHAPTERS.length - 1) {
+      chapter += 1;
+      restart(CHAPTERS[chapter]);
+      return;
+    }
+  }
+  classState = go(classState, 1);
+  chapter = 0;
+  restart(0);
+  saveClass();
+}
+
+function classBack() {
+  const stage = stageAt(classState);
+  if (stage.kind === "problem" && classState.beat > 0) {
+    classState.beat = 0;
+    entryEl.dataset.sig = "";
+    restart(0);
+    saveClass();
+    return;
+  }
+  if (stage.kind === "place" && (classState.beat | 0) > 0) {
+    classState.beat -= 1;
+    saveClass();
+    return;
+  }
+  if (stage.kind === "lives" && chapter > 0) {
+    chapter -= 1;
+    restart(CHAPTERS[chapter]);
+    return;
+  }
+  classState = go(classState, -1);
+  if (stageAt(classState).kind === "place") classState.beat = classState.teams - 1;
+  chapter = 0;
+  entryEl.dataset.sig = "";
+  restart(0);
+  saveClass();
+}
+
+function onClassKey(ev) {
+  wakeAudio();
+  const tag = ev.target && ev.target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA") return;
+  if (ev.key === "ArrowLeft") { ev.preventDefault(); classBack(); }
+  else if (ev.key === " " || ev.key === "ArrowRight") { ev.preventDefault(); classForward(); }
+  else if (ev.key === "t" || ev.key === "T") {
+    const kind = stageAt(classState).kind;
+    if (kind === "chart" || kind === "problem") { ev.preventDefault(); toggleTimer(); }
+  }
+}
+
+function miniTri(cx, cy, size, spot, alpha) {
+  const k = size / 380;
+  const cX = (HX[0] + WX[0] + FX[0]) / 3;
+  const cY = (HX[1] + WX[1] + FX[1]) / 3;
+  const map = (p) => [cx + (p[0] - cX) * k, cy + (p[1] - cY) * k];
+  const verts = [HX, WX, FX].map(map);
+  stroke([...verts, verts[0]], { w: 1.6, c: INK, a: 0.5, seed: 70, alpha: alpha * 0.85 });
+  if (!spot) return;
+  const p = map(xy(spot));
+  circ(p[0], p[1], 6, { c: GOLD, fill: GOLD, w: 1.4, a: 0.4, seed: 71, alpha });
+}
+
+function drawChart(t) {
+  const a = sstep(0.1, 0.7, t);
+  const mark = drawMascot(72, 108, 48);
+  text("Blair", 84 + mark, 100, { font: "400 48px Didot, Georgia, serif", c: INK, alpha: a });
+  const n = classState.teams;
+  const labelX = 56;
+  const left = 220;
+  const right = 1528;
+  const colW = (right - left) / n;
+  const col = (i) => left + colW * (i + 0.5);
+  const scores = blairScores(classState.answers);
+  const rows = classState.answers.map((raw, i) => {
+    const spot = classState.spots[i];
+    const run = spot ? rowFor(i) : null;
+    const read = run?.readout || (spot ? remember(spot) : null);
+    const answer = numericAnswer(raw);
+    const practice = scores[i] || 0;
+    const point = run && classState.guesses[i] != null ? run.points : null;
+    return [
+      teamLabel(classState, i),
+      read ? pct(read.survival) : "—",
+      read ? pct(read.savingsRate) : "—",
+      read ? pct(read.spendRate ?? 1 - read.savingsRate) : "—",
+      read ? dollars(read.income) : "—",
+      run ? String(run.run.reached) : "—",
+      answer.insurance == null ? "—" : dollars(answer.insurance),
+      answer.savingsFuture == null ? "—" : dollars(answer.savingsFuture),
+      answer.savingsPresent == null ? "—" : dollars(answer.savingsPresent),
+      answer.annuity || "—",
+      classState.guesses[i] == null ? "—" : String(classState.guesses[i]),
+      point == null ? "—" : String(point),
+      String(practice + (point || 0)),
+    ];
+  });
+  const labels = ["", "To 68", "Savings", "Spending", "Income", "Cleared", "Insurance", "The pile", "Today", "Annuity", "Guess", "Point", "Total"];
+  const top = 168;
+  const pitch = (748 - top) / (labels.length - 1);
+  labels.forEach((label, r) => {
+    const y = top + r * pitch;
+    text(label, labelX, y, {
+      font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif',
+      c: r === labels.length - 1 ? GOLD : INK, alpha: a, track: "0.04em",
+    });
+  });
+  for (let i = 0; i < n; i += 1) {
+    const x = col(i);
+    const show = sstep(0.2 + i * 0.04, 0.7 + i * 0.04, t);
+    rows[i].forEach((value, r) => {
+      const y = top + r * pitch;
+      const head = r === 0;
+      fitLabel(value, x, y, Math.max(56, colW - 14), head ? 24 : 22, {
+        c: head || r === labels.length - 1 ? GOLD : INK,
+        align: "center",
+        alpha: show,
+      });
+    });
+  }
+}
+
+function battleSlots(n) {
+  const cols = n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 5;
+  const rows = Math.ceil(n / cols);
+  const s = n <= 2 ? 96 : n <= 4 ? 84 : n <= 6 ? 72 : 58;
+  const left = 800;
+  const right = 1340;
+  const pitchX = cols === 1 ? 0 : Math.min(230, (right - left) / (cols - 1));
+  const pitchY = Math.round(s * 1.5 + 70);
+  const span = (cols - 1) * pitchX;
+  const originX = left + ((right - left) - span) / 2;
+  const originY = 390 - ((rows - 1) * pitchY) / 2;
+  return { cols, s, pitchX, pitchY, originX, originY };
+}
+
+function drawBattle(t) {
+  const n = classState.teams;
+  const lay = battleSlots(n);
+  const cycle = (t % 8 + 8) % 8;
+  const reaching = cycle > 2.4 && cycle < 5.8;
+  const snatched = cycle > 4.4 && cycle < 5.8;
+  const spots = [];
+  for (let i = 0; i < n; i += 1) {
+    const col = i % lay.cols;
+    const row = Math.floor(i / lay.cols);
+    spots.push({
+      x: lay.originX + col * lay.pitchX,
+      y: lay.originY + row * lay.pitchY,
+      row,
+    });
+  }
+  const role = Array.from({ length: n }, () => null);
+  let focus = null;
+  for (let i = 0; i + 1 < n; i += 2) {
+    if (spots[i].row !== spots[i + 1].row) continue;
+    const purse = Math.floor(i / 2) % 2 === 1;
+    role[i] = { kind: "attack", purse, victim: i + 1 };
+    role[i + 1] = { kind: "hold", purse };
+  }
+  for (let i = 0; i < n; i += 1) {
+    const spot = spots[i];
+    const part = role[i];
+    let umbrella = true;
+    let money = true;
+    let pointAt = null;
+    let dir = 1;
+    if (part?.kind === "attack") {
+      const victim = spots[part.victim];
+      if (reaching) pointAt = [victim.x - 28, victim.y - lay.s * 0.62];
+      if (part.purse) money = snatched;
+      else umbrella = snatched;
+    } else if (part?.kind === "hold") {
+      dir = -1;
+      if (snatched && part.purse) money = false;
+      if (snatched && !part.purse) umbrella = false;
+    }
+    fig({
+      x: spot.x,
+      y: spot.y,
+      s: lay.s,
+      dir,
+      u: t * 0.35 + i * 0.2,
+      st: pointAt ? 0.42 : 0.12,
+      seed: 3 + i,
+      band: i === 0 ? GOLD : INK,
+      fill: FILL,
+      umbrella,
+      money,
+      pointAt,
+      lean: pointAt ? 0.14 : 0,
+    });
+    const chest = [spot.x, spot.y - lay.s * 0.42];
+    if (part?.kind === "attack" && reaching) focus = chest;
+    else if (!focus) focus = chest;
+    const label = teamLabel(classState, i);
+    fitLabel(label === `Team ${i + 1}` ? `Group ${i + 1}` : label, spot.x, spot.y + 40, Math.max(96, lay.pitchX - 24), 26, {
+      c: GOLD, align: "center", alpha: sstep(0.2 + i * 0.04, 0.8 + i * 0.04, t),
+    });
+  }
+  return focus;
+}
+
+function drawSetup(t) {
+  return drawBattle(t);
+}
+
+function classFrame(now) {
+  const t = forcedT == null ? (now - started) / 1000 : forcedT;
+  teams = classState.teams;
+  mode = classState.mode;
+  lives = classState.lives;
+  scripted = false;
+  const stage = stageAt(classState);
+  setClock(t, 1 / 60);
+  sizeCanvas();
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, W, H);
+  let chest = null;
+  const paper = ["title", "problem", "scoreboard", "chart"].includes(stage.kind);
+  const running = stage.kind === "lives" || stage.kind === "podium";
+  document.body.classList.toggle("blair", paper);
+  document.body.classList.toggle("lives", running);
+  active = stage.team ?? -1;
+  const names = Array.from({ length: classState.teams }, (_, i) => teamLabel(classState, i));
+  const answers = classState.answers.map(numericAnswer);
+  if (stage.kind === "setup") chest = drawSetup(t);
+  else if (stage.kind === "chart") drawChart(t);
+  else if (stage.kind === "title") {
+    drawBlair(t, "title", { v2: true });
+    const walker = titleWalker(t);
+    chest = [walker.x, walker.y - walker.s * 0.42];
+  }
+  else if (stage.kind === "problem") {
+    const base = stage.deal === "annuity" ? 20 : 13;
+    const shown = classState.beat === 0 ? Math.min(t, 8) : t + base;
+    drawBlair(shown, stage.deal, { teams: answers, live: true, names, v2: true });
+  } else if (stage.kind === "scoreboard") {
+    drawBlair(t, "scoreboard", { teams: answers, live: true, names, v2: true });
+  } else if (stage.kind === "place") {
+    const who = Math.min(teams - 1, classState.beat | 0);
+    active = who;
+    for (let i = 0; i < teams; i += 1) {
+      if (classState.spots[i]) homeSpots[i] = classState.spots[i];
+    }
+    carried = blairScores(classState.answers);
+    showBlair = indexOfKind(classState.teams, "scoreboard", classState.order) < stage.index;
+    drawGround(t);
+    drawTriangle(t);
+    drawTeams(t);
+    const coat = coatAt(who, t);
+    chest = [coat.x, coat.y - coat.s * 0.42];
+    if (classState.spots[who]) drawReadout(t);
+    else {
+      fitLabel(names[who], 1140, 120, 400, 48, { c: GOLD });
+      text("Click the triangle", 1140, 168, { font: "400 32px Didot, Georgia, serif", c: DIM });
+    }
+  } else if (stage.kind === "lives") {
+    const row = rowFor(stage.team);
+    if (!row) text(`Place ${names[stage.team]} first`, 120, 180, { font: "400 48px Didot, Georgia, serif", c: GOLD });
+    else {
+      const shown = classState.guesses[stage.team] == null ? Math.min(t, 1) : t;
+      const lead = drawRun(shown, row);
+      if (lead) {
+        const cam = frameCamera(shown, lead);
+        chest = toStage(lead.x, lead.y - lead.s * 0.42, cam);
+      }
+    }
+  } else {
+    const focus = drawPodium(t, Array.from({ length: classState.teams }, (_, i) => {
+      const row = rowFor(i);
+      return row || { team: i + 1, name: names[i], total: blairScores(classState.answers)[i] || 0 };
+    }));
+    if (focus) chest = [focus.x, focus.y];
+  }
+  aimWalker(chest, sstep(0.2, 0.8, t));
+  ambient();
+  grain();
+  paintSetup(stage);
+  paintEntry(stage);
+  paintGuess(stage);
+  paintTimer(stage);
+  paintNav();
+  requestAnimationFrame(classFrame);
+}
+
+function startClass(params) {
+  classOn = true;
+  document.body.classList.add("classmode");
+  classState = loadState(localStorage) || blankClass(params.get("teams") || 6, params.get("order"));
+  if (params.get("teams")) classState = resize(classState, params.get("teams"));
+  if (params.get("order")) classState = resize({ ...classState, order: cleanOrder(params.get("order")) }, classState.teams);
+  if (params.get("lives")) classState.lives = Math.max(1, +params.get("lives") || 100);
+  if (params.get("mode") === "split") classState.mode = "split";
+  const list = () => stages(classState.teams, classState.order);
+  if (params.get("view") === "lives") {
+    const team = Math.min(classState.teams - 1, Math.max(0, (+params.get("team") || 1) - 1));
+    classState.stage = params.get("beat") === "board"
+      ? list().length - 1
+      : indexOfLives(classState.teams, team, classState.order);
+  } else if (params.get("view") === "grid" || params.get("view") === "chart") {
+    classState.stage = indexOfKind(classState.teams, "chart", classState.order);
+  } else if (params.get("stage") != null) {
+    classState.stage = Math.max(0, Math.min(list().length - 1, +params.get("stage") || 0));
+  }
+  if (params.get("beat") != null && params.get("view") !== "lives") classState.beat = +params.get("beat") || 0;
+  if (params.get("timer") != null) {
+    const seconds = Math.max(1, +params.get("timer") || 60);
+    classState.timer = { ...classState.timer, running: true, endsAt: Date.now() + seconds * 1000, left: seconds * 1000 };
+  }
+  teams = classState.teams;
+  mode = classState.mode;
+  lives = classState.lives;
+  livesInput.value = String(lives);
+  modeEach.checked = mode === "each";
+  modeSplit.checked = mode === "split";
+  markTeams();
+  const still = params.get("still");
+  restart(still != null ? (+still || 0) : 0);
+  if (params.has("clock")) {
+    forcedT = still != null ? (+still || 0) : 0;
+    window.__setT = (sec) => { forcedT = +sec || 0; };
+  }
+  window.addEventListener("keydown", onClassKey);
+  window.addEventListener("pointerdown", wakeAudio);
+  document.getElementById("group-count").addEventListener("input", () => {
+    const n = Number(document.getElementById("group-count").value);
+    if (!(n >= 1 && n <= 10)) return;
+    classState = resize(classState, Math.round(n));
+    markTeams();
+    saveClass();
+  });
+  document.getElementById("order-triangle").addEventListener("click", () => setOrder("triangle"));
+  document.getElementById("order-blair").addEventListener("click", () => setOrder("blair"));
+  document.getElementById("nav-start").addEventListener("click", () => jumpTo(0));
+  document.getElementById("nav-back").addEventListener("click", () => classBack());
+  document.getElementById("nav-forward").addEventListener("click", () => classForward());
+  document.getElementById("nav-end").addEventListener("click", () => jumpTo(999));
+  document.getElementById("nav-again").addEventListener("click", () => {
+    if (!window.confirm("Play again from the start? This clears the class.")) return;
+    clearState(localStorage);
+    location.href = "room.html";
+  });
+  mascotImage();
+  setupEl.addEventListener("input", (ev) => {
+    const el = ev.target;
+    if (!el.dataset || el.dataset.name == null) return;
+    const clean = cleanName(el.value);
+    if (clean !== el.value) el.value = clean;
+    classState.names[+el.dataset.name] = clean;
+    saveClass();
+  });
+  setupEl.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter" || ev.target.dataset?.name == null) return;
+    ev.preventDefault();
+    const next = setupEl.querySelector(`input[data-name="${+ev.target.dataset.name + 1}"]`);
+    if (next) next.focus();
+    else ev.target.blur();
+  });
+  entryEl.addEventListener("input", (ev) => {
+    const el = ev.target;
+    if (!el.dataset || el.dataset.key == null) return;
+    classState.answers[+el.dataset.team][el.dataset.key] = el.value;
+    saveClass();
+  });
+  entryEl.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("button.deal");
+    if (!btn) return;
+    classState.answers[+btn.dataset.team][btn.dataset.deal] = btn.dataset.value;
+    btn.parentElement.querySelectorAll("button.deal").forEach((other) => {
+      other.classList.toggle("on", other === btn);
+    });
+    saveClass();
+  });
+  guessInput.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter") return;
+    ev.preventDefault();
+    const stage = stageAt(classState);
+    if (stage.kind !== "lives") return;
+    const n = Number(guessInput.value);
+    if (!Number.isFinite(n)) return;
+    classState.guesses[stage.team] = Math.max(0, Math.round(n));
+    guessInput.value = "";
+    guessInput.blur();
+    chapter = 0;
+    restart(0);
+    saveClass();
+  });
+  timerToggle.addEventListener("click", toggleTimer);
+  timerReset.addEventListener("click", () => setTimerMinutes(timerMinutes.value || classState.timer.minutes));
+  timerMinutes.addEventListener("change", () => setTimerMinutes(timerMinutes.value));
+  timerMinutes.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter") return;
+    ev.preventDefault();
+    setTimerMinutes(timerMinutes.value);
+    timerMinutes.blur();
+  });
+  timerEl.addEventListener("click", toggleTimer);
+  cv.addEventListener("pointerdown", (ev) => {
+    const stage = stageAt(classState);
+    if (stage.kind !== "place") return;
+    const who = classState.beat | 0;
+    if (classState.spots[who]) return;
+    const p = stagePoint(ev);
+    if (!insideTri(p)) return;
+    classState.spots[who] = bary(p);
+    homeSpots[who] = classState.spots[who];
+    saveClass();
+  });
+  cv.addEventListener("pointermove", (ev) => {
+    if (!dragging) return;
+    const stage = stageAt(classState);
+    if (stage.kind !== "place") return;
+    classState.spots[stage.team] = bary(stagePoint(ev));
+    homeSpots[stage.team] = classState.spots[stage.team];
+  });
+  cv.addEventListener("pointerup", () => {
+    if (dragging) saveClass();
+    dragging = false;
+  });
+  saveClass();
+  requestAnimationFrame(classFrame);
+}
+
+if (demo) {
+  window.addEventListener("keydown", (ev) => {
+    if (!livesOn || livesBeat === "board") return;
+    if (ev.key !== " " && ev.key !== "ArrowRight") return;
+    chapter = Math.min(CHAPTERS.length - 1, chapter + 1);
+    started = performance.now() - CHAPTERS[chapter] * 1000;
+  });
+  cv.addEventListener("pointerdown", (ev) => {
+    if (blairOn || livesOn) return;
+    const p = stagePoint(ev);
+    if (insideTri(p)) {
+      scripted = false;
+      dragging = true;
+      homeSpots[active] = bary(p);
+      cv.setPointerCapture(ev.pointerId);
+    }
+  });
+  cv.addEventListener("pointermove", (ev) => {
+    if (!dragging) return;
+    homeSpots[active] = bary(stagePoint(ev));
+  });
+  cv.addEventListener("pointerup", () => { dragging = false; });
+  remember(PLACED);
+  applyHash();
+  requestAnimationFrame(frame);
+} else {
+  startClass(new URLSearchParams(location.search));
+}

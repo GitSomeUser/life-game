@@ -1,0 +1,216 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+import { DEMO_TEAMS } from "../src/blair.mjs";
+import {
+  STORAGE_KEY,
+  blankClass, clampCount, cleanName, clearState, clockText, go, indexOfKind, indexOfLives, isDemo,
+  loadState, parseState, pauseTimer, podiumPlaces, resize, runForTeam, saveState, stageAt, stages, startTimer,
+  teamLabel, teamSeed, timerCue, timerLeft, timerStarted, withGuess,
+} from "../src/class.mjs";
+import { DEMO_SPOTS } from "../src/span.mjs";
+import { successRule } from "../src/success.mjs";
+
+const spec = JSON.parse(readFileSync(new URL("../spec/accumulation.json", import.meta.url), "utf8"));
+
+test("class mode is the default and starts with empty answers", () => {
+  assert.equal(isDemo(""), false);
+  assert.equal(isDemo("?view=lives&team=2"), false);
+  assert.equal(isDemo("?demo=1"), true);
+  assert.equal(isDemo("demo=1&view=blair"), true);
+  const fresh = blankClass();
+  assert.equal(fresh.teams, 6);
+  assert.equal(fresh.order, "triangle");
+  assert.equal(fresh.answers[0].insurance, "");
+  assert.equal(fresh.answers[0].insuranceDeal, "");
+  assert.equal(fresh.answers[0].annuity, "");
+  assert.equal(fresh.spots[0], null);
+  assert.equal(fresh.guesses[0], null);
+  assert.equal(fresh.names[0], "");
+  assert.notEqual(fresh.answers[0].insurance, DEMO_TEAMS[0].insurance);
+  assert.equal(stageAt(fresh).kind, "setup");
+  assert.equal(go(fresh, -1).stage, 0);
+  assert.equal(go(fresh, 1).stage, 1);
+  assert.equal(go({ ...fresh, stage: 99 }, 1).stage, stages(6).length - 1);
+});
+
+test("team count runs from 1 to 10", () => {
+  assert.equal(clampCount(0), 1);
+  assert.equal(clampCount(1), 1);
+  assert.equal(clampCount(10), 10);
+  assert.equal(clampCount(14), 10);
+  assert.equal(clampCount("x"), 6);
+  assert.equal(blankClass(1).answers.length, 1);
+  assert.equal(stages(1).length, 1 + 1 + 1 + 5 + 1 + 1);
+  assert.equal(stages(10).length, 1 + 1 + 1 + 5 + 10 + 1);
+  const grown = resize(blankClass(2), 5);
+  assert.equal(grown.names.length, 5);
+  assert.equal(grown.spots.length, 5);
+});
+
+test("triangle-first is the default flow, and Blair-first is a setting", () => {
+  const tri = stages(6).map((s) => s.kind);
+  assert.deepEqual(tri.slice(0, 4), ["setup", "place", "chart", "title"]);
+  assert.deepEqual(tri.slice(4, 8), ["problem", "problem", "problem", "scoreboard"]);
+  assert.deepEqual(tri.slice(8), ["lives", "lives", "lives", "lives", "lives", "lives", "podium"]);
+  const blair = stages(6, "blair").map((s) => s.kind);
+  assert.deepEqual(blair.slice(0, 7), ["setup", "title", "problem", "problem", "problem", "scoreboard", "place"]);
+  assert.equal(blair[7], "chart");
+  assert.deepEqual(blair.slice(8), ["lives", "lives", "lives", "lives", "lives", "lives", "podium"]);
+  assert.equal(indexOfKind(6, "chart"), 2);
+  assert.equal(indexOfKind(6, "chart", "blair"), 7);
+  assert.equal(indexOfLives(6, 0), 8);
+  assert.equal(indexOfLives(6, 5), 13);
+  assert.equal(indexOfLives(6, 0, "blair"), 8);
+  assert.equal(stageAt({ ...blankClass(6, "blair"), stage: 1 }).kind, "title");
+  assert.equal(blankClass(6, "nonsense").order, "triangle");
+});
+
+test("team names are one word and fall back to the number", () => {
+  assert.equal(cleanName("Red Hawks"), "RedHawks");
+  assert.equal(cleanName("  Owls!! "), "Owls");
+  assert.equal(cleanName("Supercalifragilistic"), "Supercalifra");
+  assert.equal(cleanName("O'Neil"), "O'Neil");
+  const state = blankClass(3);
+  state.names[1] = "Owls";
+  assert.equal(teamLabel(state, 0), "Team 1");
+  assert.equal(teamLabel(state, 1), "Owls");
+  const row = runForTeam(spec, { point: DEMO_SPOTS[0], index: 0, name: "Owls" });
+  assert.equal(row.name, "Owls");
+});
+
+test("each team reruns from its own seed, and a repeat matches", () => {
+  const first = runForTeam(spec, { point: DEMO_SPOTS[1], lives: 100, guess: 30, index: 1, blair: 471 });
+  const again = runForTeam(spec, { point: DEMO_SPOTS[1], lives: 100, guess: 30, index: 1, blair: 471 });
+  const other = runForTeam(spec, { point: DEMO_SPOTS[0], lives: 100, guess: 80, index: 0, blair: 500 });
+  assert.equal(first.seed, teamSeed(1));
+  assert.equal(first.seed, 9131);
+  assert.equal(again.seed, first.seed);
+  assert.equal(again.run.reached, first.run.reached);
+  assert.equal(again.run.lives[1].age, first.run.lives[1].age);
+  assert.equal(first.run.lives.length, 100);
+  assert.equal(first.points, Math.abs(30 - first.run.reached) <= 5 ? 1 : 0);
+  assert.equal(first.total, 471 + first.points);
+  assert.notEqual(other.seed, first.seed);
+  assert.equal(other.team, 1);
+  assert.equal(first.team, 2);
+  const swapped = withGuess(first, first.run.reached, 471);
+  assert.equal(swapped.points, 1);
+  assert.equal(swapped.total, 472);
+  const missed = withGuess(first, first.run.reached + 6, 471);
+  assert.equal(missed.points, 0);
+});
+
+test("the success rule is one function of the dot", () => {
+  const rule = successRule(DEMO_SPOTS[1]);
+  assert.equal(rule.pillar, "health");
+  assert.equal(rule.age, 68);
+  assert.equal(rule.clear({ dead: false, ratio: 10, spent: 0 }), true);
+  assert.equal(rule.clear({ dead: false, ratio: 9.99, spent: 40 }), false);
+  assert.equal(rule.clear({ dead: true, ratio: 40, spent: 40 }), false);
+  const run = runForTeam(spec, { point: DEMO_SPOTS[1], index: 1 });
+  assert.equal(run.run.lives.filter((life) => rule.clear(life)).length, run.run.reached);
+  const frugal = successRule({ h: 0, w: 0, f: 1 });
+  assert.equal(frugal.pillar, "frugality");
+  assert.equal(frugal.clear({ dead: true, ratio: 3, spent: 0 }), true);
+  const prestige = successRule({ h: 0, w: 1, f: 0 });
+  assert.equal(prestige.clear({ dead: true, ratio: 0, spendDollars: 135000 * 20, years: 20 }), true);
+  assert.equal(prestige.clear({ dead: false, ratio: 40, spendDollars: 134999 * 20, years: 20 }), false);
+});
+
+test("the timer beeps once at 1:00, twice at 0:30, three times at 0:10", () => {
+  assert.equal(timerCue(60400, 60100), 0);
+  assert.equal(timerCue(60100, 59900), 1);
+  assert.equal(timerCue(60000.5, 60000), 1);
+  assert.equal(timerCue(30050, 29990), 2);
+  assert.equal(timerCue(10010, 9990), 3);
+  assert.equal(timerCue(9990, 9000), 0);
+  assert.equal(timerCue(5000, 0), 0);
+  assert.equal(clockText(480000), "8:00");
+  assert.equal(clockText(60000), "1:00");
+  assert.equal(clockText(59001), "1:00");
+  assert.equal(clockText(9100), "0:10");
+  assert.equal(clockText(0), "0:00");
+  const idle = blankClass().timer;
+  assert.equal(timerLeft(idle, 0), 480000);
+  assert.equal(timerStarted(idle, timerLeft(idle, 0)), false);
+  const running = startTimer(idle, 1000);
+  assert.equal(timerLeft(running, 1000 + 420000), 60000);
+  const paused = pauseTimer(running, 1000 + 100000);
+  assert.equal(timerLeft(paused, 9e9), 380000);
+  assert.equal(timerStarted(paused, timerLeft(paused, 0)), true);
+  assert.equal(timerLeft(startTimer(paused, 0), 380000), 0);
+});
+
+function memory() {
+  const box = new Map();
+  return {
+    getItem: (key) => (box.has(key) ? box.get(key) : null),
+    setItem: (key, value) => box.set(key, String(value)),
+    removeItem: (key) => box.delete(key),
+  };
+}
+
+test("a refresh restores the class, and a bad save does not", () => {
+  const storage = memory();
+  assert.equal(loadState(storage), null);
+  assert.equal(parseState("nope"), null);
+  assert.equal(parseState(""), null);
+  const state = blankClass(8, "blair");
+  state.stage = 12;
+  state.beat = 1;
+  state.mode = "split";
+  state.lives = 240;
+  state.names[3] = "Owls";
+  state.answers[3].annuity = "180768";
+  state.answers[3].annuityYes = true;
+  state.spots[3] = { h: 0.5, w: 0.2, f: 0.3 };
+  state.guesses[3] = 40;
+  state.timer = startTimer({ ...state.timer, minutes: 5, left: 300000 }, 1000);
+  saveState(storage, state);
+  assert.ok(storage.getItem(STORAGE_KEY));
+  assert.equal(storage.getItem("lifespan-plus-class"), null);
+  const back = loadState(storage);
+  assert.equal(back.teams, 8);
+  assert.equal(back.order, "blair");
+  assert.equal(back.stage, 12);
+  assert.equal(back.beat, 1);
+  assert.equal(back.mode, "split");
+  assert.equal(back.lives, 240);
+  assert.equal(back.names[3], "Owls");
+  assert.equal(teamLabel(back, 3), "Owls");
+  assert.equal(back.answers[3].annuity, "180768");
+  assert.equal(back.answers[3].annuityYes, true);
+  assert.equal(back.spots[3].h, 0.5);
+  assert.equal(back.guesses[3], 40);
+  assert.equal(back.answers[0].insurance, "");
+  assert.equal(back.timer.running, true);
+  assert.equal(timerLeft(back.timer, 61000), 240000);
+  const older = parseState(JSON.stringify({ v: 1, teams: 7, stage: 3, answers: [] }));
+  assert.equal(older.teams, 7);
+  assert.equal(older.order, "triangle");
+  assert.equal(older.names.length, 7);
+  clearState(storage);
+  assert.equal(loadState(storage), null);
+});
+
+test("a tie shares the rank and the next place skips", () => {
+  const rows = [
+    { team: 1, total: 5 },
+    { team: 2, total: 5 },
+    { team: 3, total: 4 },
+    { team: 4, total: 2 },
+    { team: 5, total: 1 },
+    { team: 6, total: 0 },
+  ];
+  const placed = podiumPlaces(rows);
+  assert.deepEqual(placed.map((row) => row.place), [1, 1, 3, 4, 5, 6]);
+  assert.deepEqual(placed.map((row) => row.team), [1, 2, 3, 4, 5, 6]);
+  const second = podiumPlaces([
+    { team: 4, total: 4 },
+    { team: 1, total: 9 },
+    { team: 2, total: 4 },
+    { team: 3, total: 1 },
+  ]);
+  assert.deepEqual(second.map((row) => [row.team, row.place]), [[1, 1], [2, 2], [4, 2], [3, 4]]);
+});
