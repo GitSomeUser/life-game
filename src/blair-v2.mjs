@@ -58,9 +58,9 @@ function heroPoints() {
   for (let i = 0; i <= 90; i += 1) {
     const x = 860 + i * 7.4;
     const u = i / 90;
-    let y = 590 + Math.sin(u * Math.PI * 2.5) * 64;
-    y += 42 * Math.exp(-((i - 28) ** 2) / 30);
-    y += 34 * Math.exp(-((i - 62) ** 2) / 22);
+    let y = 590 + Math.sin(u * Math.PI * 2.5) * 78;
+    y += 64 * Math.exp(-((i - 28) ** 2) / 26);
+    y += 52 * Math.exp(-((i - 62) ** 2) / 18);
     pts.push([x, y]);
   }
   return pts;
@@ -310,6 +310,11 @@ function drawBoard(t, teams, names) {
   caps("BLAIR", 96 + mark + 18, 140, { alpha: a, c: "#e9c98a" });
   text("Scoreboard", 96, 214, { font: "400 56px Didot, Georgia, serif", c: INK, alpha: a });
   drawScores(t, null, teams, names);
+}
+
+export function titleWalker(t) {
+  const w = walkPath(HERO, t % 11, 0.3, 58, 130);
+  return { x: w.x, y: w.y, s: 148 };
 }
 
 export function drawBlairV2(t, deal, options = {}) {

@@ -3,9 +3,10 @@ import spec from "../spec/accumulation.json" with { type: "json" };
 import { spotReadout } from "./lives.mjs";
 import { blairTotals } from "./blair.mjs";
 import { drawBlair, fitLabel } from "./blair-draw.mjs";
+import { titleWalker } from "./blair-v2.mjs";
 import { drawMascot, mascotHref, mascotImage } from "./mascot.mjs";
 import { buildRound, FOCUS } from "./span.mjs";
-import { drawPodium, drawRun, WALK_AT, SCORE_AT } from "./lives-draw.mjs";
+import { drawPodium, drawRun, frameCamera, toStage, WALK_AT, SCORE_AT } from "./lives-draw.mjs";
 import { pillarProfile } from "./pillar.mjs";
 import { successRule } from "./success.mjs";
 import {
@@ -401,6 +402,28 @@ function tieLine(t) {
   stroke([hand, dot], { w: 1.4, c: GOLD, a: 0.7, seed: 77, f: b.line, alpha: 0.9 });
 }
 
+function aimWalker(chest, alpha) {
+  if (!chest || alpha < 0.04) {
+    beamEl.style.opacity = 0;
+    dimEl.style.opacity = 0;
+    return;
+  }
+  const trem = [7 * Math.sin((forcedT == null ? performance.now() / 1000 : forcedT) * 1.3), 5 * Math.cos((forcedT == null ? performance.now() / 1000 : forcedT) * 1.7)];
+  const T = [chest[0] + trem[0], chest[1] + trem[1]];
+  const origin = [T[0] - 92, T[1] - 128];
+  const du = sub(T, origin);
+  const D = Math.hypot(du[0], du[1]) || 1;
+  const uu = mul(du, 1 / D);
+  const nn = [-uu[1], uu[0]];
+  const far = add(T, mul(uu, 36));
+  const poly = [add(origin, mul(nn, 5)), add(far, mul(nn, 86)), add(far, mul(nn, -86)), add(origin, mul(nn, -5))];
+  beamEl.style.opacity = alpha;
+  dimEl.style.opacity = alpha * 0.85;
+  beamEl.style.clipPath = `polygon(${poly.map((p) => `${p[0].toFixed(1)}px ${p[1].toFixed(1)}px`).join(",")})`;
+  beamEl.style.background = `radial-gradient(circle at ${origin[0].toFixed(0)}px ${origin[1].toFixed(0)}px, rgba(255,232,170,.62) 0px, rgba(255,214,140,.22) ${(D * 0.55).toFixed(0)}px, rgba(255,214,140,0) ${(D + 160).toFixed(0)}px)`;
+  dimEl.style.background = `radial-gradient(ellipse 260px 170px at ${T[0].toFixed(0)}px ${T[1].toFixed(0)}px, rgba(255,226,160,.2) 0%, rgba(0,0,0,.08) 42%, rgba(0,0,0,.4) 100%)`;
+}
+
 function flashlight(t) {
   const b = beat(t);
   const on = scripted && t > 4.6 && t < 36;
@@ -634,6 +657,7 @@ function openOneCard(i) {
     goal: successRule(spot).card,
     surv: String(Math.round(readout.survival * 100)),
     save: String(Math.round(readout.savingsRate * 100)),
+    spend: String(Math.round((readout.spendRate ?? 1 - readout.savingsRate) * 100)),
     income: dollars(readout.income),
   });
   window.open(`scorecard.html?${q}`, "scorecard");
@@ -656,6 +680,7 @@ function printAll() {
         ${line("Goal", escapeHtml(successRule(spot).card))}
         ${line("To 68", read ? readPct(read.survival) : "—")}
         ${line("Savings rate", read ? readPct(read.savingsRate) : "—")}
+        ${line("Spending", read ? readPct(read.spendRate ?? 1 - read.savingsRate) : "—")}
         ${line("Income", read ? dollars(read.income) : "—")}
         ${line("Insurance", escapeHtml(raw.insurance || "—"))}
         ${line("Savings, later", escapeHtml(raw.savingsFuture || "—"))}
@@ -867,7 +892,9 @@ function classForward() {
   }
   if (stage.kind === "lives") {
     if (!classState.spots[stage.team] || classState.guesses[stage.team] == null) return;
-    if (chapter < 2) {
+    const nowT = forcedT == null ? (performance.now() - started) / 1000 : forcedT;
+    while (chapter < CHAPTERS.length - 1 && nowT + 0.05 >= CHAPTERS[chapter + 1]) chapter += 1;
+    if (chapter < CHAPTERS.length - 1) {
       chapter += 1;
       restart(CHAPTERS[chapter]);
       return;
@@ -1020,6 +1047,7 @@ function drawBattle(t) {
     });
   }
   const role = Array.from({ length: n }, () => null);
+  let focus = null;
   for (let i = 0; i + 1 < n; i += 2) {
     if (spots[i].row !== spots[i + 1].row) continue;
     const purse = Math.floor(i / 2) % 2 === 1;
@@ -1058,15 +1086,19 @@ function drawBattle(t) {
       pointAt,
       lean: pointAt ? 0.14 : 0,
     });
+    const chest = [spot.x, spot.y - lay.s * 0.42];
+    if (part?.kind === "attack" && reaching) focus = chest;
+    else if (!focus) focus = chest;
     const label = teamLabel(classState, i);
     fitLabel(label === `Team ${i + 1}` ? `Group ${i + 1}` : label, spot.x, spot.y + 40, Math.max(96, lay.pitchX - 24), 26, {
       c: GOLD, align: "center", alpha: sstep(0.2 + i * 0.04, 0.8 + i * 0.04, t),
     });
   }
+  return focus;
 }
 
 function drawSetup(t) {
-  drawBattle(t);
+  return drawBattle(t);
 }
 
 function classFrame(now) {
@@ -1080,8 +1112,7 @@ function classFrame(now) {
   sizeCanvas();
   ctx.fillStyle = BG;
   ctx.fillRect(0, 0, W, H);
-  beamEl.style.opacity = 0;
-  dimEl.style.opacity = 0;
+  let chest = null;
   const paper = ["title", "problem", "scoreboard", "chart"].includes(stage.kind);
   const running = stage.kind === "lives" || stage.kind === "podium";
   document.body.classList.toggle("blair", paper);
@@ -1089,9 +1120,13 @@ function classFrame(now) {
   active = stage.team ?? -1;
   const names = Array.from({ length: classState.teams }, (_, i) => teamLabel(classState, i));
   const answers = classState.answers.map(numericAnswer);
-  if (stage.kind === "setup") drawSetup(t);
+  if (stage.kind === "setup") chest = drawSetup(t);
   else if (stage.kind === "chart") drawChart(t);
-  else if (stage.kind === "title") drawBlair(t, "title", { v2: true });
+  else if (stage.kind === "title") {
+    drawBlair(t, "title", { v2: true });
+    const walker = titleWalker(t);
+    chest = [walker.x, walker.y - walker.s * 0.42];
+  }
   else if (stage.kind === "problem") {
     const base = stage.deal === "annuity" ? 20 : 13;
     const shown = classState.beat === 0 ? Math.min(t, 8) : t + base;
@@ -1109,6 +1144,8 @@ function classFrame(now) {
     drawGround(t);
     drawTriangle(t);
     drawTeams(t);
+    const coat = coatAt(who, t);
+    chest = [coat.x, coat.y - coat.s * 0.42];
     if (classState.spots[who]) drawReadout(t);
     else {
       fitLabel(names[who], 1140, 120, 400, 48, { c: GOLD });
@@ -1117,11 +1154,22 @@ function classFrame(now) {
   } else if (stage.kind === "lives") {
     const row = rowFor(stage.team);
     if (!row) text(`Place ${names[stage.team]} first`, 120, 180, { font: "400 48px Didot, Georgia, serif", c: GOLD });
-    else drawRun(classState.guesses[stage.team] == null ? Math.min(t, 1) : t, row);
-  } else drawPodium(t, Array.from({ length: classState.teams }, (_, i) => {
-    const row = rowFor(i);
-    return row || { team: i + 1, name: names[i], total: blairScores(classState.answers)[i] || 0 };
-  }));
+    else {
+      const shown = classState.guesses[stage.team] == null ? Math.min(t, 1) : t;
+      const lead = drawRun(shown, row);
+      if (lead) {
+        const cam = frameCamera(shown, lead);
+        chest = toStage(lead.x, lead.y - lead.s * 0.42, cam);
+      }
+    }
+  } else {
+    const focus = drawPodium(t, Array.from({ length: classState.teams }, (_, i) => {
+      const row = rowFor(i);
+      return row || { team: i + 1, name: names[i], total: blairScores(classState.answers)[i] || 0 };
+    }));
+    if (focus) chest = [focus.x, focus.y];
+  }
+  aimWalker(chest, sstep(0.2, 0.8, t));
   ambient();
   grain();
   paintSetup(stage);

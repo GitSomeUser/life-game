@@ -12,7 +12,7 @@ export const ARRIVAL_BOB = 8;
 
 // Upper right, above the path. Lower right, under it. Both survive the arrival zoom.
 export const GOLD_BOX = { l: 960, t: 100, r: 1468, b: 308 };
-export const WHITE_BOX = { l: 1040, t: 590, r: 1468, b: 820 };
+export const WHITE_BOX = { l: 1040, t: 590, r: 1468, b: 748 };
 
 export function figureBounds(slot) {
   const { x, y, s } = slot;

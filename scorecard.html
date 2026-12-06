@@ -41,7 +41,6 @@ button { margin-top:28px; background:none; color:#d4ab52; border:0; border-botto
     <li><span>Savings, later</span><b class="dash">—</b></li>
     <li><span>Savings, today</span><b class="dash">—</b></li>
     <li><span>Annuity</span><b class="dash">—</b></li>
-    <li><span>Formula</span><b class="dash">—</b></li>
   </ul>
   <button type="button" onclick="print()">Print</button>
 </main>
@@ -54,9 +53,9 @@ document.getElementById("team").textContent = q.get("name") || "Team " + team;
 document.getElementById("read").innerHTML = [
   row("To 68", q.get("surv") ? q.get("surv") + "%" : "—"),
   row("Savings rate", q.get("save") ? q.get("save") + "%" : "—"),
-  q.get("income") ? row("Income", q.get("income")) : row("Median", q.get("med") ? q.get("med") + "×" : "—"),
-  q.get("income") ? "" : row("Spread", q.get("lo") && q.get("hi") ? q.get("lo") + "× – " + q.get("hi") + "×" : "—"),
-  row("Goal", q.get("goal") || "10× pay, alive at 68"),
+  row("Spending", q.get("spend") ? q.get("spend") + "%" : (q.get("save") ? (100 - Number(q.get("save"))) + "%" : "—")),
+  q.get("income") ? row("Income", q.get("income")) : "",
+  row("Goal", q.get("goal") || "—"),
 ].join("");
 </script>
 </body>
