@@ -787,24 +787,43 @@ function drawGoal(t) {
   const W = grownVert(WX);
   const F = grownVert(FX);
   stroke([H, W, F, H], { w: 2.4, c: INK, a: 1.2, seed: 21, alpha: a });
-  iconHeart(H[0], H[1] - 78, a, 1 + 0.08 * Math.sin(t * 4));
-  iconMedal(W[0] + 78, W[1] - 36, a, Math.sin(t * 2.2) * 0.18);
-  iconBank(F[0] - 78, F[1] - 36, a, (t % 1.8) / 1.8);
+  const cycle = 1.5;
+  const litIcon = Math.floor(t / cycle) % 3;
+  iconHeart(H[0], H[1] - 78, a * (litIcon === 0 ? 1 : 0.4), 1 + (litIcon === 0 ? 0.16 : 0.04) * Math.sin(t * 4));
+  iconBank(F[0] - 78, F[1] - 36, a * (litIcon === 1 ? 1 : 0.4), litIcon === 1 ? (t % 1.2) / 1.2 : 0.2);
+  iconMedal(W[0] + 78, W[1] - 36, a * (litIcon === 2 ? 1 : 0.4), Math.sin(t * 2.2) * (litIcon === 2 ? 0.28 : 0.08));
   text("Health", H[0], 852, { font: "400 32px Didot, Georgia, serif", c: INK, align: "center", alpha: a });
   text("Frugality", F[0], 852, { font: "400 32px Didot, Georgia, serif", c: INK, align: "center", alpha: a });
   text("Prestige", W[0], 852, { font: "400 32px Didot, Georgia, serif", c: INK, align: "center", alpha: a });
-  const lit = Math.floor(t / 2.2) % 3;
+  const lit = litIcon;
+  const phase = (t % cycle) / cycle;
+  const glow = phase < 0.18 ? phase / 0.18 : phase > 0.78 ? (1 - phase) / 0.22 : 1;
   GOAL_FLASH.forEach((row, i) => {
     const on = i === lit;
+    const bright = on ? 0.28 + 0.72 * glow : 0.72;
     const y = 200 + i * 180;
     text(row[0], 1080, y, {
-      font: "400 32px Didot, Georgia, serif", c: on ? GOLD : DIM, alpha: on ? 1 : 0.45,
+      font: "400 36px Didot, Georgia, serif", c: on ? GOLD : INK, alpha: a * bright,
     });
-    text(row[1], 1080, y + 44, {
-      font: "400 22px Didot, Georgia, serif", c: INK, alpha: on ? 1 : 0.4,
+    text(row[1], 1080, y + 48, {
+      font: "400 24px Didot, Georgia, serif", c: INK, alpha: a * (on ? bright : 0.78),
     });
-    text(row[2], 1080, y + 76, {
-      font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: on ? INK : DIM, alpha: on ? 1 : 0.4,
+    const ruleFont = '400 22px "Avenir Next", "Helvetica Neue", sans-serif';
+    ctx.font = ruleFont;
+    const ruleLines = [];
+    let ruleCur = "";
+    for (const word of row[2].split(" ")) {
+      const next = ruleCur ? `${ruleCur} ${word}` : word;
+      if (ctx.measureText(next).width > 490 && ruleCur) {
+        ruleLines.push(ruleCur);
+        ruleCur = word;
+      } else ruleCur = next;
+    }
+    if (ruleCur) ruleLines.push(ruleCur);
+    ruleLines.forEach((line, k) => {
+      text(line, 1080, y + 82 + k * 28, {
+        font: ruleFont, c: INK, alpha: a * (on ? bright : 0.72),
+      });
     });
   });
   for (let i = 0; i < classState.teams; i += 1) {
@@ -824,11 +843,11 @@ function drawAttributes(t, names) {
   const heads = ["GROUP", "HEALTH", "FRUGALITY", "PRESTIGE", "SAVE", "INSURE", "MARKET", "HOME", "LIFE"];
   const xs = [64, 250, 400, 580, 760, 900, 1060, 1240, 1400];
   heads.forEach((label, i) => {
-    text(label, xs[i], 140, {
-      font: '400 14px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a, track: "0.08em",
+    text(label, xs[i], 148, {
+      font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a, track: "0.04em",
     });
   });
-  stroke([[64, 156], [1560, 156]], { w: 1.2, c: FAINT, a: 0.3, seed: 4, alpha: a });
+  stroke([[64, 164], [1560, 164]], { w: 1.2, c: FAINT, a: 0.3, seed: 4, alpha: a });
   const n = classState.teams;
   const pitch = n > 8 ? 58 : 72;
   for (let i = 0; i < n; i += 1) {
@@ -853,8 +872,8 @@ function drawAttributes(t, names) {
       text(value, xs[k + 1], y, { font: "400 26px Didot, Georgia, serif", c: INK, alpha: a });
     });
   }
-  text("Save is the share of pay set aside from age 25.", 64, Math.min(820, 230 + n * pitch + 36), {
-    font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a,
+  text("Save is the share of pay set aside from age 25.", 64, Math.min(820, 230 + n * pitch + 40), {
+    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a,
   });
 }
 
@@ -877,9 +896,9 @@ function drawLookup(t, row, team) {
   facts.forEach((pair, i) => {
     const y = 140 + i * 52;
     text(pair[0], 64, y, {
-      font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a,
+      font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a,
     });
-    text(pair[1], 64, y + 26, { font: "400 28px Didot, Georgia, serif", c: INK, alpha: a });
+    text(pair[1], 64, y + 28, { font: "400 28px Didot, Georgia, serif", c: INK, alpha: a });
   });
   const formula = sheet.kind === "spending"
     ? [
@@ -895,9 +914,9 @@ function drawLookup(t, row, team) {
       "÷ interest",
     ];
   formula.forEach((line, i) => {
-    text(line, 64, 390 + i * 32, {
-      font: i < 2 ? "400 20px Didot, Georgia, serif" : '400 18px "Avenir Next", "Helvetica Neue", sans-serif',
-      c: i < 2 ? INK : DIM, alpha: a,
+    text(line, 64, 400 + i * 34, {
+      font: i < 2 ? "400 22px Didot, Georgia, serif" : '400 22px "Avenir Next", "Helvetica Neue", sans-serif',
+      c: INK, alpha: a,
     });
   });
   const xmax = Math.max(referenceMax(sector), mark, 1);
@@ -909,31 +928,31 @@ function drawLookup(t, row, team) {
   const yOf = (count) => y0 - (y0 - y1) * (Math.max(0, Math.min(100, count)) / 100);
   stroke([[x0, y0], [x1, y0]], { w: 1.4, c: FAINT, seed: 3, a: 0.4, alpha: a });
   stroke([[x0, y0], [x0, y1]], { w: 1.4, c: FAINT, seed: 5, a: 0.4, alpha: a });
-  text("of 100", x0 - 18, y1 - 16, {
-    font: '400 14px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "right", alpha: a,
+  text("of 100", x0 - 18, y1 - 18, {
+    font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, align: "right", alpha: a,
   });
   [0, 25, 50, 75, 100].forEach((tick) => {
     text(String(tick), x0 - 16, yOf(tick) + 6, {
-      font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "right", alpha: a,
+      font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, align: "right", alpha: a,
     });
   });
   for (let tick = 0; tick <= xmax; tick += 5) {
     const x = xOf(tick);
     stroke([[x, y0], [x, y0 + 8]], { w: 1.2, c: FAINT, seed: 20 + tick, a: 0.5, alpha: a });
     text(`${tick}×`, x, y0 + 28, {
-      font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "center", alpha: a,
+      font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, align: "center", alpha: a,
     });
   }
-  text("× starting salary", (x0 + x1) / 2, y0 + 56, {
-    font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "center", alpha: a,
+  text("× starting salary", (x0 + x1) / 2, y0 + 58, {
+    font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, align: "center", alpha: a,
   });
   const line = [];
   for (let m = 0; m <= xmax; m += 1) line.push([xOf(m), yOf(referenceCount(sector, m))]);
   stroke(line, { w: 2.4, c: GOLD, seed: 8, a: 0.5, alpha: a, smooth: true });
   const at = xOf(Math.min(mark, xmax));
   stroke([[at, y0], [at, y1]], { w: 1.2, c: INK, seed: 9, a: 0.45, alpha: a });
-  text(`bar ${mark}×`, at, y1 + 18, {
-    font: "400 18px Didot, Georgia, serif", c: INK, align: "center", alpha: a,
+  text(`bar ${mark}×`, at, y1 + 22, {
+    font: "400 20px Didot, Georgia, serif", c: INK, align: "center", alpha: a,
   });
   const entered = classState.worked?.[team];
   if (entered != null && Number.isFinite(Number(entered))) {
@@ -942,8 +961,8 @@ function drawLookup(t, row, team) {
     const y = yOf(referenceCount(sector, multiple));
     stroke([[x, y0], [x, y]], { w: 1.4, c: GOLD, seed: 11, a: 0.7, alpha: a });
     circ(x, y, 7, { c: GOLD, fill: GOLD, w: 1.2, seed: 12, a: 0.4, alpha: a });
-    text(`${multiple.toFixed(1)}×`, x + 10, Math.max(y1 + 40, y - 18), {
-      font: "400 16px Didot, Georgia, serif", c: GOLD, align: "left", alpha: a,
+    text(`${multiple.toFixed(1)}×`, x + 10, Math.max(y1 + 44, y - 18), {
+      font: "400 20px Didot, Georgia, serif", c: GOLD, align: "left", alpha: a,
     });
   }
 }
@@ -957,26 +976,26 @@ function drawComparison(t, row, scores) {
   text(hit ? "Within 5. That scores." : "More than 5 away.", 72, 128, {
     font: "400 28px Didot, Georgia, serif", c: hit ? GOLD : INK, alpha: a,
   });
-  const ground = 640;
-  const scale = 360 / 100;
+  const ground = 760;
+  const scale = 520 / 100;
   const bars = [
-    ["YOUR COUNT", guess ?? 0, 520],
-    ["THE HUNDRED", actual, 860],
+    ["YOUR COUNT", guess ?? 0, 280],
+    ["THE HUNDRED", actual, 820],
   ];
   bars.forEach(([label, value, x], i) => {
     const h = Math.max(0, Math.min(100, value)) * scale;
-    stroke([[x, ground], [x + 120, ground], [x + 120, ground - h], [x, ground - h], [x, ground]], {
-      w: 1.6, c: GOLD, seed: 12 + i, a: 0.35, alpha: a, fill: i === 1 ? "rgba(212,171,82,.75)" : "rgba(212,171,82,.28)", close: true,
+    stroke([[x, ground], [x + 300, ground], [x + 300, ground - h], [x, ground - h], [x, ground]], {
+      w: 1.8, c: GOLD, seed: 12 + i, a: 0.35, alpha: a, fill: i === 1 ? "rgba(212,171,82,.75)" : "rgba(212,171,82,.28)", close: true,
     });
-    text(String(value), x + 60, ground - h - 16, {
-      font: "400 36px Didot, Georgia, serif", c: GOLD, align: "center", alpha: a,
+    text(String(value), x + 150, ground - h - 16, {
+      font: "400 96px Didot, Georgia, serif", c: GOLD, align: "center", alpha: a,
     });
-    text(label, x + 60, ground + 32, {
-      font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "center", alpha: a,
+    text(label, x + 150, ground + 40, {
+      font: '400 26px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, align: "center", alpha: a,
     });
   });
-  text(`This round  ${scores.current}`, 1200, 280, { font: "400 32px Didot, Georgia, serif", c: INK, alpha: a });
-  text(`Total  ${scores.total}`, 1200, 340, { font: "400 32px Didot, Georgia, serif", c: GOLD, alpha: a });
+  text(`This round  ${scores.current}`, 1240, 150, { font: "400 36px Didot, Georgia, serif", c: INK, alpha: a });
+  text(`Total  ${scores.total}`, 1240, 210, { font: "400 36px Didot, Georgia, serif", c: GOLD, alpha: a });
 }
 
 function drawRound(t, names) {
@@ -984,8 +1003,8 @@ function drawRound(t, names) {
   const totals = currentTotals();
   text("This round", 72, 80, { font: "400 40px Didot, Georgia, serif", c: INK, alpha: a });
   ["GROUP", "COUNT", "ACTUAL", "WITHIN 5", "ROUND", "TOTAL"].forEach((label, i) => {
-    text(label, [72, 380, 560, 760, 1020, 1220][i], 150, {
-      font: '400 14px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a, track: "0.08em",
+    text(label, [72, 380, 560, 760, 1020, 1220][i], 156, {
+      font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a, track: "0.06em",
     });
   });
   totals.forEach((total, i) => {
@@ -995,19 +1014,19 @@ function drawRound(t, names) {
     const actual = row?.run?.reached;
     const hit = guess != null && row?.points === 1;
     fitLabel(names[i], 72, y, 280, 28, { c: GOLD, alpha: a });
-    text(guess == null ? "—" : String(guess), 380, y, { font: "400 28px Didot, Georgia, serif", c: INK, alpha: a });
-    text(actual == null ? "—" : String(actual), 560, y, { font: "400 28px Didot, Georgia, serif", c: INK, alpha: a });
+    text(guess == null ? "—" : String(guess), 380, y, { font: "400 32px Didot, Georgia, serif", c: INK, alpha: a });
+    text(actual == null ? "—" : String(actual), 560, y, { font: "400 32px Didot, Georgia, serif", c: INK, alpha: a });
     text(guess == null ? "—" : hit ? "yes" : "no", 760, y, {
-      font: "400 28px Didot, Georgia, serif", c: hit ? GOLD : DIM, alpha: a,
+      font: "400 32px Didot, Georgia, serif", c: hit ? GOLD : INK, alpha: a,
     });
     text(guess == null ? "—" : hit ? "1" : "0", 1020, y, {
-      font: "400 28px Didot, Georgia, serif", c: hit ? GOLD : DIM, alpha: a,
+      font: "400 32px Didot, Georgia, serif", c: hit ? GOLD : INK, alpha: a,
     });
     text(String(total), 1220, y, { font: "400 28px Didot, Georgia, serif", c: GOLD, alpha: a });
   });
   const again = (classState.round || 1) < 3;
   text(again ? "Play another round, or end the game." : "That was the last round.", 120, 820, {
-    font: '400 24px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a,
+    font: '400 24px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a,
   });
   return null;
 }

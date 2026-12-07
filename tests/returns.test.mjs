@@ -39,7 +39,7 @@ test("the compound rate is the geometric mean of the yearly rates", () => {
 
 test("half of level prestige spending sits under 13 times pay", () => {
   assert.equal(PRESTIGE.share, 0.515);
-  assert.equal(SAVE.prestige, 0.04);
+  assert.equal(SAVE.prestige, 0.045);
   assert.ok(SAVE.prestige < SAVE.health && SAVE.prestige < SAVE.frugality);
   const spend = 1 - SAVE.prestige;
   const years = 50;

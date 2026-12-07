@@ -320,7 +320,19 @@ function advance(point, state, rng) {
   return { ...lived, phase: "ended", death: { age: deathAge, q } };
 }
 
-export const SAVE = { health: 0.081, prestige: 0.04, frugality: 0.058 };
+// Share of pay set aside from 25. Frugality saves the most, Prestige the least.
+// The clear rates are held down by premiums, uninsured shocks, and retirement,
+// not by reversing this order.
+export const SAVE = { health: 0.125, prestige: 0.045, frugality: 0.22 };
+// Annual cost of a policy, as a share of that year's pay, on top of the opening premium.
+export const ANNUAL_PREMIUM = { health: 0.035, property: 0.022 };
+// Uninsured health and property losses use the board amount, scaled so a high
+// saver still feels the hit. A covered life pays none of it.
+export const UNINSURED = 1.5;
+// One uninsured loss in the early 40s, in years of that year's pay.
+// Covered lives skip it, and a prestige-led life skips it so the bet is unchanged.
+// It is why a frugal death in the 40s can leave little behind.
+export const UNINSURED_SHOCK = 5;
 
 // One heavy bet, around age 42. Prestige takes it most of the time. A win is spent.
 function careerStake(point, rng, age, pay, cash) {
@@ -386,7 +398,7 @@ function uncoveredBill(entry, state) {
   if (!space) return 0;
   const held = space.cover === "health" ? state.healthCover : state.propertyCover;
   if (held) return 0;
-  return lifeScaleBill(entry);
+  return lifeScaleBill(entry) * UNINSURED;
 }
 
 function careSpell(age, rng) {
@@ -447,7 +459,9 @@ function retireScale(point) {
 
 // Each retirement year spends a slice of the pile. The slice is above that corner's
 // typical return, so the average line falls. Prestige's slice is wider.
-export const RETIRE_SPEND = { health: 0.20, frugality: 0.045, prestige: 0.16 };
+// Each retirement year spends a slice of the pile. Health draws down a long
+// life to 95. Frugality spends the pile down by about 80. Prestige spends wide.
+export const RETIRE_SPEND = { health: 0.20, frugality: 0.075, prestige: 0.16 };
 
 function retirementDraw(point, cash) {
   const { h, w, f } = dotWeights(point);
@@ -514,6 +528,7 @@ function bank(state, cashBefore, logFrom, rate, point, rng) {
   let startPay = state.startPay || 0;
   let careerBet = Boolean(state.careerBet);
   let betResolved = Boolean(state.betResolved);
+  let shockTaken = Boolean(state.shockTaken);
   for (const year of years) {
     const drawn = yearReturn(point, rng);
     cash *= 1 + drawn;
@@ -527,6 +542,13 @@ function bank(state, cashBefore, logFrom, rate, point, rng) {
     const save = saving ? pay * rate : 0;
     const spend = Math.max(0, pay - save) * countedShare(point);
     cash += save;
+    if (pay > 0) {
+      let premium = 0;
+      if (state.healthCover) premium += pay * ANNUAL_PREMIUM.health;
+      if (state.propertyCover) premium += pay * ANNUAL_PREMIUM.property;
+      cash -= premium;
+      if (cash < 0) cash = 0;
+    }
     contribution += save;
     const k = Math.max(0, (year.age ?? 18) - 18);
     if (!betResolved) {
@@ -542,6 +564,12 @@ function bank(state, cashBefore, logFrom, rate, point, rng) {
           } else cash = Math.max(0, cash - bet.stake);
         }
       }
+    }
+    const ageNow = year.age ?? 0;
+    const prestigeLed = (point.w || 0) > (point.h || 0) && (point.w || 0) > (point.f || 0);
+    if (!shockTaken && !state.healthCover && !prestigeLed && ageNow >= 40 && ageNow <= 43 && pay > 0) {
+      cash = Math.max(0, cash - pay * UNINSURED_SHOCK);
+      shockTaken = true;
     }
     spendPV += spend / (1 + SPEND_DISCOUNT) ** k;
     spendDollars += spend;
@@ -589,6 +617,7 @@ function bank(state, cashBefore, logFrom, rate, point, rng) {
     wageSum,
     careerBet,
     betResolved,
+    shockTaken,
     contributed: (state.contributed || 0) + contribution,
     notesBanked,
     premiumBanked: true,

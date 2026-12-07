@@ -801,7 +801,7 @@ export function drawEnding(t, row, phase, options = {}) {
   const title = phase === "one" ? "One life" : phase === "ten" ? "Ten lives" : phase === "hundred" ? "One hundred lives" : "";
   if (title) {
     text(title, 72, 112, {
-      font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a, track: "0.14em",
+      font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a, track: "0.12em",
     });
   }
   if (phase === "hundred" && lives.length) {
@@ -809,8 +809,8 @@ export function drawEnding(t, row, phase, options = {}) {
     const pct = (key) => `${Math.round(lives.filter((life) => life[key]).length / n * 100)}%`;
     text(
       `Health insurance ${pct("healthCover")}    Property ${pct("propertyCover")}    Market bets ${pct("bet")}    Lending ${pct("lend")}    Homes ${pct("own")}`,
-      72, 188,
-      { font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a },
+      72, 158,
+      { font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a },
     );
   }
   if (phase === "averages" || phase === "calc" || phase === "close") {
@@ -819,18 +819,29 @@ export function drawEnding(t, row, phase, options = {}) {
     return;
   }
   stroke([[120, 700], [1520, 700]], { w: 1.4, c: FAINT, a: 0.8, seed: 2, alpha: a });
+  const plotTop = 248;
   if (phase === "hundred") {
     const drawn = eout(sstep(0.15, 2.4, t));
     const marks = [];
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(100, plotTop, 1440, 460);
+    ctx.clip();
     faint.forEach((curve, i) => {
       const parts = curveSegments(curve, xOf, yOf, cap);
       parts.runs.forEach((pts, k) => {
         stroke(pts, {
-          w: 1.25, c: INK, a: 0.22, seed: 60 + i * 3 + k, alpha: sstep(0.05, 0.35, t), f: drawn,
+          w: 1.25, c: INK, a: 0.15, seed: 60 + i * 3 + k, alpha: sstep(0.05, 0.35, t), f: drawn,
         });
       });
       marks.push(...parts.marks);
     });
+    const avg = curvePoints(line, xOf, yOf);
+    const avgDrawn = eout(sstep(0.3, 2.2, t));
+    if (avg.length > 1) {
+      stroke(avg, { w: 2.4, c: GOLD, a: 0.4, seed: 4, alpha: sstep(0.05, 0.35, t), f: avgDrawn });
+    }
+    ctx.restore();
     marks.sort((p, q) => p - q);
     let lastMark = -999;
     let offChart = false;
@@ -838,11 +849,12 @@ export function drawEnding(t, row, phase, options = {}) {
       if (x - lastMark < 22) return;
       lastMark = x;
       offChart = true;
-      stroke([[x, 258], [x, 248]], { w: 1.5, c: GOLD, seed: 90 + i, a: 0.7, alpha: a });
+      stroke([[x, plotTop], [x, plotTop - 12]], { w: 2, c: GOLD, seed: 90 + i, a: 0.4, alpha: a });
     });
     if (offChart) {
-      text("off chart", 150, 230, {
-        font: '400 14px "Avenir Next", "Helvetica Neue", sans-serif', c: GOLD, alpha: a,
+      stroke([[72, 196], [72, 184]], { w: 2.4, c: GOLD, seed: 91, a: 0.3, alpha: a });
+      text("off chart", 84, 196, {
+        font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif', c: GOLD, alpha: a,
       });
     }
   }
@@ -853,7 +865,7 @@ export function drawEnding(t, row, phase, options = {}) {
       if (pts.length > 1) stroke(pts, { w: 1.6, c: INK, a: 0.55, seed: 20 + i, alpha: sstep(0.05, 0.3, t), f: drawn });
     });
   }
-  if (phase !== "one") {
+  if (phase !== "one" && phase !== "hundred") {
     const pts = curvePoints(line, xOf, yOf);
     const drawn = phase === "hundred" ? eout(sstep(0.3, 2.2, t)) : eout(sstep(0.15, 1.6, t));
     if (pts.length > 1) {
@@ -913,7 +925,7 @@ export function drawEnding(t, row, phase, options = {}) {
   const close = closingLine(sector, lives);
   if (close.box) {
     text(close.box, 1350, 230, {
-      font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, align: "center", alpha: a,
+      font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, align: "center", alpha: a,
     });
   }
   if (options.detail) drawDetail(row, options.others || []);

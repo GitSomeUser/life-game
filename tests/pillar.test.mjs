@@ -29,13 +29,13 @@ test("corner stats are the targets, and a nearer dot is more extreme", () => {
   const frugal = pillarProfile(CORNERS.frugality);
   const prestige = pillarProfile(CORNERS.prestige);
   assert.ok(Math.abs(expectedAge(CORNERS.health) - 95) < 0.4);
-  assert.ok(Math.abs(health.savingsRate - 0.081) < 1e-9);
+  assert.ok(Math.abs(health.savingsRate - 0.125) < 1e-9);
   assert.equal(health.income, 75000);
   assert.ok(Math.abs(expectedAge(CORNERS.frugality) - 80) < 0.4);
-  assert.ok(Math.abs(frugal.savingsRate - 0.058) < 1e-9);
+  assert.ok(Math.abs(frugal.savingsRate - 0.22) < 1e-9);
   assert.equal(frugal.income, 74000);
   assert.ok(Math.abs(expectedAge(CORNERS.prestige) - 75) < 0.4);
-  assert.ok(Math.abs(prestige.savingsRate - 0.04) < 1e-9);
+  assert.ok(Math.abs(prestige.savingsRate - 0.045) < 1e-9);
   assert.ok(prestige.spendRate > health.spendRate && prestige.spendRate > frugal.spendRate);
   assert.ok(prestige.spendRate > 0.9);
   assert.equal(prestige.income, 114000);

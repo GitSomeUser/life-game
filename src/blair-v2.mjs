@@ -512,8 +512,8 @@ function drawSavingsYears(t) {
       stroke([[x, ground - kept], [x + 36, ground - kept]], { w: 1.6, c: "#e0604f", seed: 90 + i, a: 0.3, alpha: show });
     }
     bar(x, ground, 36, kept, show, "rgba(212,171,82,.8)", 100 + i);
-    text(String(row.year), x + 18, ground + 24, {
-      font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "center", alpha: show,
+    text(String(row.year), x + 18, ground + 28, {
+      font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, align: "center", alpha: show,
     });
   });
   const last = SAVINGS_ROWS[SAVINGS_ROWS.length - 1];
@@ -530,16 +530,18 @@ function drawSavingsYears(t) {
   });
   caps("ADDED UP", 895, ground + 24, { alpha: stack, c: GOLD, align: "center" });
   const cols = [1080, 1180, 1320];
-  ["YR", "GROWN", "SUM"].forEach((label, i) => caps(label, cols[i], 150, { alpha: a }));
+  ["YR", "GROWN", "SUM"].forEach((label, i) => caps(label, cols[i], 148, {
+    alpha: a, c: INK, font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif',
+  }));
   SAVINGS_ROWS.forEach((row, i) => {
     const show = sstep(0.2 + i * 0.08, 0.5 + i * 0.08, t);
-    const y = 178 + i * 28;
-    text(String(row.year), cols[0], y, { font: "400 18px Didot, Georgia, serif", c: INK, alpha: show });
-    text(`$${money(row.grown)}`, cols[1], y, { font: "400 18px Didot, Georgia, serif", c: row.touched ? "#e7b2ab" : GOLD, alpha: show });
-    text(`$${money(row.total)}`, cols[2], y, { font: "400 18px Didot, Georgia, serif", c: GOLD, alpha: show });
+    const y = 180 + i * 34;
+    text(String(row.year), cols[0], y, { font: "400 22px Didot, Georgia, serif", c: INK, alpha: show });
+    text(`$${money(row.grown)}`, cols[1], y, { font: "400 22px Didot, Georgia, serif", c: row.touched ? "#f0c2bc" : GOLD, alpha: show });
+    text(`$${money(row.total)}`, cols[2], y, { font: "400 22px Didot, Georgia, serif", c: GOLD, alpha: show });
   });
   text("Years 1–5 show the cut from the year-5 loss.", 80, 640, {
-    font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a,
+    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a,
   });
 }
 
