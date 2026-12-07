@@ -20,7 +20,7 @@ import {
 import { CORNER_ASK, cornerAt, cornerId, cornerPoint } from "./v3.mjs";
 import {
   W, H, INK, DIM, GOLD, BG, FILL, MONEYC,
-  useContext, setClock, ambient, grain,
+  useContext, setClock, ambient, grain, wash,
   stroke, circ, text, fig, walkPath, pose,
   eout, sstep, ease, clamp, lerp, add, sub, mul,
 } from "./noir.mjs";
@@ -126,14 +126,15 @@ function insideTri(p) {
 }
 
 function groundY(x) {
-  if (classOn) return 846;
+  if (classOn) return 872;
   return lerp(896, 860, clamp((x - 120) / 1360));
 }
 
 function slotX(i) {
-  if (teams === 1) return classOn ? 520 : 800;
-  const left = classOn ? 200 : 150;
-  const right = classOn ? 1040 : 1460;
+  if (teams === 1) return classOn ? 660 : 800;
+  // Class figures stand along the bottom middle, clear of both corner labels.
+  const left = classOn ? 520 : 150;
+  const right = classOn ? 820 : 1460;
   return left + (right - left) * (i / (teams - 1));
 }
 
@@ -183,7 +184,7 @@ function coatAt(i, t) {
     };
   }
   const x = slotX(i);
-  return { x, y: groundY(x), u: 0, st: 1, dir: i % 2 ? -1 : 1, s: classOn ? 70 : 84, ground: null };
+  return { x, y: groundY(x), u: 0, st: 1, dir: i % 2 ? -1 : 1, s: classOn ? (teams > 4 ? 52 : 64) : 84, ground: null };
 }
 
 function pct(n) { return `${Math.round(n * 100)}%`; }
@@ -321,46 +322,83 @@ function drawTriangle(t) {
   if (!classOn) {
     iconHeart(HX[0], HX[1] - 118, dimCorner("health"), heart);
   }
-  text("Health", HX[0], HX[1] - 64, {
+  text("Health", HX[0], classOn ? 168 : HX[1] - 64, {
     font: "400 48px Didot, Georgia, serif", c: blocked.includes("health") ? DIM : INK, align: "center", alpha: dimCorner("health"),
   });
-  if (blocked.includes("health")) text("used", HX[0], HX[1] - 28, { font: "400 22px Didot, Georgia, serif", c: DIM, align: "center" });
+  if (blocked.includes("health")) text("used", HX[0], classOn ? 206 : HX[1] - 28, { font: "400 22px Didot, Georgia, serif", c: DIM, align: "center" });
   if (!classOn) iconMedal(WX[0] + 36, WX[1] - 78, dimCorner("prestige"));
-  text("Prestige", WX[0] - 8, WX[1] + 36, {
-    font: "400 44px Didot, Georgia, serif", c: blocked.includes("prestige") ? DIM : INK, align: "right", alpha: dimCorner("prestige"),
+  text("Prestige", classOn ? 1040 : WX[0] - 8, classOn ? 400 : WX[1] + 36, {
+    font: "400 44px Didot, Georgia, serif", c: blocked.includes("prestige") ? DIM : INK, align: classOn ? "left" : "right", alpha: dimCorner("prestige"),
   });
-  if (blocked.includes("prestige")) text("used", WX[0] - 8, WX[1] + 68, { font: "400 22px Didot, Georgia, serif", c: DIM, align: "right" });
+  if (blocked.includes("prestige")) text("used", classOn ? 1040 : WX[0] - 8, classOn ? 432 : WX[1] + 68, { font: "400 22px Didot, Georgia, serif", c: DIM, align: classOn ? "left" : "right" });
   if (!classOn) iconBank(FX[0] - 78, FX[1] - 78, dimCorner("frugality"), (t % 1.8) / 1.8);
-  text("Frugality", FX[0] - 8, FX[1] + 36, {
-    font: "400 44px Didot, Georgia, serif", c: blocked.includes("frugality") ? DIM : INK, align: "right", alpha: dimCorner("frugality"),
+  text("Frugality", classOn ? 36 : FX[0] - 8, classOn ? 620 : FX[1] + 36, {
+    font: "400 44px Didot, Georgia, serif", c: blocked.includes("frugality") ? DIM : INK, align: classOn ? "left" : "right", alpha: dimCorner("frugality"),
   });
-  if (blocked.includes("frugality")) text("used", FX[0] - 8, FX[1] + 68, { font: "400 22px Didot, Georgia, serif", c: DIM, align: "right" });
+  if (blocked.includes("frugality")) text("used", classOn ? 36 : FX[0] - 8, classOn ? 652 : FX[1] + 68, { font: "400 22px Didot, Georgia, serif", c: DIM, align: classOn ? "left" : "right" });
   if (classOn && classState.spots.some((spot) => !spot)) {
     const span = 2.2;
     const turn = (t / span) % 4;
     const index = Math.floor(turn) % 4;
     const frac = turn - Math.floor(turn);
     const fade = frac < 0.08 ? frac / 0.08 : frac > 0.92 ? (1 - frac) / 0.08 : 1;
-    const x = 1280;
-    const y = 460;
+    const x = 1430;
+    const y = 280;
     if (index === 0) iconUmbrella(x, y, fade, 1.05, (t % 1.1) / 1.1);
     else if (index === 1) iconHeart(x, y, fade, 1.08 + 0.24 * Math.sin(t * 6));
     else if (index === 2) iconBank(x, y, fade, (t % 1.3) / 1.3);
     else iconMedal(x, y - 8, fade, Math.sin(t * 2.4) * 0.42);
   }
+  const groups = classOn ? cornerGroups() : null;
   for (let i = 0; i < teams; i += 1) {
     if (classOn && !classState.spots[i]) continue;
     const p = xy(spotNow(i, t));
     const on = i === (scripted ? Math.max(beat(t).who, 0) : active) && (scripted ? beat(t).who === i : true);
     const show = sstep(0.6 + i * 0.05, 1.3 + i * 0.05, t);
-    circ(p[0], p[1], on ? 8 : 5, { c: on ? GOLD : INK, fill: on ? GOLD : FILL, w: 1.5, a: 0.55, seed: 40 + i, alpha: show });
-    if (classOn) fitLabel(teamLabel(classState, i), p[0] + 16, p[1] - 14, 150, 26, { c: on ? GOLD : DIM, alpha: show });
-    else {
+    let x = p[0];
+    let y = p[1];
+    if (groups) {
+      const id = cornerId(classState.spots[i]);
+      const mates = groups[id] || [];
+      x += (mates.indexOf(i) - (mates.length - 1) / 2) * 18;
+    }
+    circ(x, y, on ? 8 : 5, { c: on ? GOLD : INK, fill: on ? GOLD : FILL, w: 1.5, a: 0.55, seed: 40 + i, alpha: show });
+    if (!classOn) {
       text(String(i + 1), p[0] + 16, p[1] - 14, {
         font: "400 26px Didot, Georgia, serif", c: on ? GOLD : DIM, align: "left", alpha: show,
       });
     }
   }
+  if (groups) drawCornerNames(groups);
+}
+
+// One name per team, in a column beside the corner word. The team whose turn it is is gold.
+function cornerGroups() {
+  const who = classState.beat | 0;
+  const groups = { health: [], frugality: [], prestige: [] };
+  for (let i = 0; i < teams; i += 1) {
+    const id = cornerId(classState.spots[i]);
+    if (id && groups[id]) groups[id].push(i);
+  }
+  for (const id of Object.keys(groups)) {
+    groups[id].sort((a, b) => ((b === who) - (a === who)) || a - b);
+  }
+  return groups;
+}
+
+function drawCornerNames(groups) {
+  const who = classState.beat | 0;
+  const column = (id, x, y, step) => {
+    groups[id].forEach((i, k) => {
+      const now = i === who;
+      fitLabel(teamLabel(classState, i), x, y + k * step, 210, now ? 26 : 22, {
+        c: now ? GOLD : INK, align: "left",
+      });
+    });
+  };
+  column("health", 800, 150, 30);
+  column("frugality", 36, 692, 28);
+  column("prestige", 1040, 468, 30);
 }
 
 function drawReadout(t) {
@@ -457,11 +495,7 @@ function drawTeams(t) {
       pointAt: aiming ? xy(spotNow(2, t)) : null,
       laugh: name === "cheer" && called,
     });
-    if (classOn) {
-      fitLabel(teamLabel(classState, i), coat.x, coat.y - coat.s * 1.32, Math.min(170, 1240 / teams), 28, {
-        c: called ? GOLD : DIM, align: "center", alpha: show,
-      });
-    } else {
+    if (!classOn) {
       text(String(i + 1), coat.x, coat.y - coat.s * 1.32, {
         font: "400 28px Didot, Georgia, serif", c: called ? GOLD : DIM, align: "center", alpha: show,
       });
@@ -486,13 +520,15 @@ function aimWalker(chest, alpha) {
   }
   const trem = [7 * Math.sin((forcedT == null ? performance.now() / 1000 : forcedT) * 1.3), 5 * Math.cos((forcedT == null ? performance.now() / 1000 : forcedT) * 1.7)];
   const T = [chest[0] + trem[0], chest[1] + trem[1]];
-  const origin = [T[0] - 92, T[1] - 128];
+  const origin = classOn ? [T[0] - 28, T[1] - 22] : [T[0] - 92, T[1] - 128];
   const du = sub(T, origin);
   const D = Math.hypot(du[0], du[1]) || 1;
   const uu = mul(du, 1 / D);
   const nn = [-uu[1], uu[0]];
-  const far = add(T, mul(uu, 36));
-  const poly = [add(origin, mul(nn, 5)), add(far, mul(nn, 86)), add(far, mul(nn, -86)), add(origin, mul(nn, -5))];
+  const reach = classOn ? 16 : 36;
+  const half = classOn ? 28 : 86;
+  const far = add(T, mul(uu, reach));
+  const poly = [add(origin, mul(nn, 4)), add(far, mul(nn, half)), add(far, mul(nn, -half)), add(origin, mul(nn, -4))];
   beamEl.style.opacity = alpha;
   dimEl.style.opacity = alpha * 0.85;
   beamEl.style.clipPath = `polygon(${poly.map((p) => `${p[0].toFixed(1)}px ${p[1].toFixed(1)}px`).join(",")})`;
@@ -592,6 +628,7 @@ function frame(now) {
   ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
   ctx.fillStyle = BG;
   ctx.fillRect(0, 0, W, H);
+  wash();
   if (blairOn || livesOn) {
     beamEl.style.opacity = 0;
     dimEl.style.opacity = 0;
@@ -1347,6 +1384,7 @@ function classFrame(now) {
   ctx.globalCompositeOperation = "source-over";
   ctx.fillStyle = BG;
   ctx.fillRect(0, 0, W, H);
+  wash();
   let chest = null;
   const paper = ["title", "problem", "scoreboard", "chart", "card", "round", "summary"].includes(stage.kind);
   const running = stage.kind === "lives" || stage.kind === "podium";

@@ -707,6 +707,24 @@ function curvePoints(curve, xOf, yOf) {
   return pts;
 }
 
+function drawAxisLabels(xOf, alpha) {
+  [18, 40, 68, 100].forEach((age) => {
+    const x = xOf(age);
+    const y = 736;
+    const label = String(age);
+    ctx.save();
+    ctx.font = "400 20px Didot, Georgia, serif";
+    const width = ctx.measureText(label).width;
+    ctx.globalAlpha *= alpha;
+    ctx.fillStyle = "rgba(8,8,10,0.94)";
+    ctx.fillRect(x - width / 2 - 10, y - 20, width + 20, 28);
+    ctx.restore();
+    text(label, x, y, {
+      font: "400 20px Didot, Georgia, serif", c: INK, align: "center", alpha,
+    });
+  });
+}
+
 function layoutOf(curves) {
   let maxCash = 1;
   for (const curve of curves) {
@@ -752,11 +770,6 @@ export function drawEnding(t, row, phase, options = {}) {
     return;
   }
   stroke([[120, 700], [1520, 700]], { w: 1.4, c: FAINT, a: 0.8, seed: 2, alpha: a });
-  [18, 40, 68, 100].forEach((age) => {
-    text(String(age), xOf(age), 728, {
-      font: "400 18px Didot, Georgia, serif", c: DIM, align: "center", alpha: a,
-    });
-  });
   if (phase === "hundred") {
     const drawn = eout(sstep(0.15, 2.4, t));
     faint.forEach((curve, i) => {
@@ -819,12 +832,14 @@ export function drawEnding(t, row, phase, options = {}) {
       fig({ x, y, s: 70, dir: 1, st: (t * 1.4) % 1, seed: 8, alpha: show, fill: FILL });
       return;
     }
+    const onLabel = [18, 40, 68, 100].some((age) => Math.abs(xOf(age) - x) < 36);
     if (life.clear) {
       drawProp("flower", x, y - 8, show, grow, phase === "hundred" ? 16 : 28);
-    } else {
+    } else if (!onLabel) {
       drawGrass(x, 700, show, phase === "hundred" ? 1.15 : 1.2, i + 3);
     }
   });
+  drawAxisLabels(xOf, a);
   const wins = shown.filter((life) => life.clear);
   rigidBox(1180, 120, 1520, 280, { w: 1.6, c: GOLD, seed: 6, f: a });
   text(`${wins.length} succeeded`, 1350, 175, {
