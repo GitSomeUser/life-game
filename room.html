@@ -72,9 +72,11 @@ body.lives #nav { bottom: 20px; }
   font:400 40px Didot, Georgia, serif; color:#f3efe6; letter-spacing:.02em; transform-origin:100% 0;
   transition:transform .25s ease, color .25s ease; align-items:baseline; gap:16px; }
 body.classmode.timer-on #timer { display:flex; }
-#timer-set { font:16px "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing:.08em; cursor:text; color:#a8a49a; }
-#timer-set input { width:2.6em; background:transparent; color:#f3efe6; border:0; border-bottom:1px solid #5d5a54;
-  font:32px Didot, Georgia, serif; text-align:center; }
+#timer-set { font:13px "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing:.14em; cursor:text; color:#6f6c64; text-transform:lowercase; }
+#timer-set::before { content:"set "; }
+#timer-set input { width:1.5em; background:transparent; color:#8a8680; border:0; border-bottom:1px solid #3a3834;
+  font:15px Didot, Georgia, serif; text-align:center; }
+#timer:not(.idle) #timer-set { display:none; }
 #more-detail { position:absolute; left:28px; bottom:28px; z-index:4; pointer-events:auto; background:none; border:0;
   color:#a8a49a; cursor:pointer; font:16px "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing:.14em; text-transform:uppercase; }
 #more-detail[hidden] { display:none; }

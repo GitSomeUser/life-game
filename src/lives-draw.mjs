@@ -694,7 +694,17 @@ export function drawPodium(t, rows) {
 }
 
 function curvePoints(curve, xOf, yOf) {
-  return (curve || []).filter((point) => point.age >= 18 && point.age <= 100).map((point) => [xOf(point.age), yOf(point.cash)]);
+  const pts = [];
+  let lastAge = -1;
+  for (const point of curve || []) {
+    if (point.age < 18 || point.age > 100) continue;
+    // Retirement records a second balance at 68. Keep the first so the line
+    // slopes into the next year instead of dropping straight down.
+    if (point.age === lastAge) continue;
+    lastAge = point.age;
+    pts.push([xOf(point.age), yOf(point.cash)]);
+  }
+  return pts;
 }
 
 function layoutOf(curves) {
@@ -830,12 +840,12 @@ export function drawEnding(t, row, phase, options = {}) {
 }
 
 function drawStory(t, row, phase, sector, lives) {
-  const a = sstep(0.1, 0.6, t);
+  const a = sstep(0, 0.4, t);
   if (phase === "averages") {
     text("Across the hundred", 80, 160, { font: "400 48px Didot, Georgia, serif", c: INK, alpha: a });
     choiceAverages(lives).forEach((line, i) => {
       text(line, 80, 240 + i * 52, {
-        font: '400 28px "Avenir Next", "Helvetica Neue", sans-serif', c: i > 5 ? DIM : INK, alpha: a,
+        font: '400 28px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a,
       });
     });
     return;

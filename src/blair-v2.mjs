@@ -359,7 +359,7 @@ function deckLine(label, value, y, alpha) {
 }
 
 function drawDeck(deal, t, step) {
-  const a = sstep(0.15, 0.6, t);
+  const a = sstep(0, 0.4, t);
   if (deal === "insurance") {
     text("The fair price", 120, 250, { font: "400 44px Didot, Georgia, serif", c: INK, alpha: a });
     deckLine("Start with", "$1,000,000", 320, a);
@@ -381,7 +381,7 @@ function drawDeck(deal, t, step) {
   }
   text("The fair price", 120, 220, { font: "400 40px Didot, Georgia, serif", c: INK, alpha: a });
   text("Bad deal. $1,000,000 is more than the stream is worth.", 120, 268, {
-    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: "#e0604f", alpha: a,
+    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: "#ffc9c0", alpha: a,
   });
   caps("YEAR", 120, 312, { alpha: a, c: READ });
   caps("PAID TO", 280, 312, { alpha: a, c: READ });

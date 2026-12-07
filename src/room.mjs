@@ -21,7 +21,7 @@ import { CORNER_ASK, cornerAt, cornerId, cornerPoint } from "./v3.mjs";
 import {
   W, H, INK, DIM, GOLD, BG, FILL, MONEYC,
   useContext, setClock, ambient, grain,
-  stroke, circ, text, fig, walkPath, pose, drawBag,
+  stroke, circ, text, fig, walkPath, pose,
   eout, sstep, ease, clamp, lerp, add, sub, mul,
 } from "./noir.mjs";
 
@@ -215,7 +215,7 @@ function applyHash() {
   if (still != null) started = performance.now() - (+still || 0) * 1000;
 }
 
-function iconUmbrella(x, y, alpha, scale = 1) {
+function iconUmbrella(x, y, alpha, scale = 1, rain = 0) {
   const um = [];
   for (let i = 0; i <= 18; i += 1) {
     const th = Math.PI + (i / 18) * Math.PI;
@@ -223,6 +223,15 @@ function iconUmbrella(x, y, alpha, scale = 1) {
   }
   stroke(um, { w: 2.2, c: INK, seed: 11, a: 1.1, alpha, fill: FILL, close: true, smooth: true });
   stroke([[x, y], [x, y + 28 * scale]], { w: 2, c: INK, seed: 12, a: 0.6, alpha });
+  if (rain <= 0) return;
+  for (let i = 0; i < 5; i += 1) {
+    const p = (rain + i * 0.2) % 1;
+    const dx = (i - 2) * 12 * scale;
+    const y0 = y + 6 * scale + p * 40 * scale;
+    stroke([[x + dx, y0], [x + dx - 4 * scale, y0 + 12 * scale]], {
+      w: 1.4, c: INK, seed: 40 + i, a: 0.35, alpha: alpha * (1 - p * 0.65),
+    });
+  }
 }
 
 function iconHeart(x, y, alpha, pulse = 1) {
@@ -249,25 +258,38 @@ function iconBank(x, y, alpha, slide = 0) {
   stroke([[x - 6, y + 6], [x + 6, y + 6], [x + 6, y + 28], [x - 6, y + 28]], {
     w: 1.4, c: INK, seed: 34, a: 0.4, alpha,
   });
-  const bagX = x + 48 - slide * 56;
-  drawBag(bagX, y + 4, 18, { alpha, seed: 35 });
+  for (let i = 0; i < 3; i += 1) {
+    const p = (slide + i * 0.33) % 1;
+    const coinY = y - 58 + p * 64;
+    const fade = Math.sin(Math.min(1, p) * Math.PI);
+    circ(x - 12 + i * 12, coinY, 5.5, {
+      w: 1.5, c: GOLD, fill: "#f3e2a8", seed: 50 + i, a: 0.25, alpha: alpha * fade,
+    });
+  }
 }
 
-function iconMedal(x, y, alpha) {
+function iconMedal(x, y, alpha, rock = 0) {
+  const turn = (px, py) => {
+    const dx = px - x;
+    const dy = py - y;
+    const c = Math.cos(rock);
+    const s = Math.sin(rock);
+    return [x + dx * c - dy * s, y + dx * s + dy * c];
+  };
   stroke([
-    [x - 12, y + 6], [x - 22, y + 54], [x - 4, y + 34],
-    [x + 4, y + 34], [x + 22, y + 54], [x + 12, y + 6],
+    turn(x - 12, y + 6), turn(x - 22, y + 54), turn(x - 4, y + 34),
+    turn(x + 4, y + 34), turn(x + 22, y + 54), turn(x + 12, y + 6),
   ], { w: 2, c: GOLD, seed: 22, a: 0.45, alpha, fill: "rgba(212,171,82,.28)" });
   const arc = [];
   for (let i = 0; i <= 16; i += 1) {
     const th = (i / 16) * Math.PI * 2;
-    arc.push([x + Math.cos(th) * 24, y + Math.sin(th) * 24]);
+    arc.push(turn(x + Math.cos(th) * 24, y + Math.sin(th) * 24));
   }
   stroke(arc, { w: 2.2, c: GOLD, seed: 21, a: 0.6, alpha, fill: FILL, close: true, smooth: true });
   const inner = [];
   for (let i = 0; i <= 12; i += 1) {
     const th = (i / 12) * Math.PI * 2;
-    inner.push([x + Math.cos(th) * 10, y + Math.sin(th) * 10]);
+    inner.push(turn(x + Math.cos(th) * 10, y + Math.sin(th) * 10));
   }
   stroke(inner, { w: 1.4, c: INK, seed: 24, a: 0.4, alpha, close: true, smooth: true });
 }
@@ -296,34 +318,35 @@ function drawTriangle(t) {
   const blocked = classOn && who >= 0 ? (classState.used?.[who] || []) : [];
   const heart = 1 + 0.08 * Math.sin(t * 4);
   const dimCorner = (id) => (blocked.includes(id) ? 0.28 : label);
-  iconHeart(HX[0], HX[1] - 118, dimCorner("health"), heart);
+  if (!classOn) {
+    iconHeart(HX[0], HX[1] - 118, dimCorner("health"), heart);
+  }
   text("Health", HX[0], HX[1] - 64, {
     font: "400 48px Didot, Georgia, serif", c: blocked.includes("health") ? DIM : INK, align: "center", alpha: dimCorner("health"),
   });
   if (blocked.includes("health")) text("used", HX[0], HX[1] - 28, { font: "400 22px Didot, Georgia, serif", c: DIM, align: "center" });
-  iconMedal(WX[0] + 36, WX[1] - 78, dimCorner("prestige"));
+  if (!classOn) iconMedal(WX[0] + 36, WX[1] - 78, dimCorner("prestige"));
   text("Prestige", WX[0] - 8, WX[1] + 36, {
     font: "400 44px Didot, Georgia, serif", c: blocked.includes("prestige") ? DIM : INK, align: "right", alpha: dimCorner("prestige"),
   });
   if (blocked.includes("prestige")) text("used", WX[0] - 8, WX[1] + 68, { font: "400 22px Didot, Georgia, serif", c: DIM, align: "right" });
-  iconBank(FX[0] - 78, FX[1] - 78, dimCorner("frugality"), (t % 1.8) / 1.8);
+  if (!classOn) iconBank(FX[0] - 78, FX[1] - 78, dimCorner("frugality"), (t % 1.8) / 1.8);
   text("Frugality", FX[0] - 8, FX[1] + 36, {
     font: "400 44px Didot, Georgia, serif", c: blocked.includes("frugality") ? DIM : INK, align: "right", alpha: dimCorner("frugality"),
   });
   if (blocked.includes("frugality")) text("used", FX[0] - 8, FX[1] + 68, { font: "400 22px Didot, Georgia, serif", c: DIM, align: "right" });
   if (classOn && classState.spots.some((spot) => !spot)) {
-    const icons = [
-      (x, y, a) => iconUmbrella(x, y, a, 0.9),
-      (x, y, a) => iconHeart(x, y, a, 1.15 + 0.12 * Math.sin(t * 5)),
-      (x, y, a) => iconBank(x, y, a, (t % 1.6) / 1.6),
-      (x, y, a) => iconMedal(x, y - 20, a),
-    ];
-    const span = 1.6;
-    const turn = (t / span) % icons.length;
-    const index = Math.floor(turn) % icons.length;
+    const span = 2.2;
+    const turn = (t / span) % 4;
+    const index = Math.floor(turn) % 4;
     const frac = turn - Math.floor(turn);
-    const fade = frac < 0.12 ? frac / 0.12 : frac > 0.82 ? (1 - frac) / 0.18 : 1;
-    icons[index](1280, 460, fade);
+    const fade = frac < 0.08 ? frac / 0.08 : frac > 0.92 ? (1 - frac) / 0.08 : 1;
+    const x = 1280;
+    const y = 460;
+    if (index === 0) iconUmbrella(x, y, fade, 1.05, (t % 1.1) / 1.1);
+    else if (index === 1) iconHeart(x, y, fade, 1.08 + 0.24 * Math.sin(t * 6));
+    else if (index === 2) iconBank(x, y, fade, (t % 1.3) / 1.3);
+    else iconMedal(x, y - 8, fade, Math.sin(t * 2.4) * 0.42);
   }
   for (let i = 0; i < teams; i += 1) {
     if (classOn && !classState.spots[i]) continue;
@@ -1067,6 +1090,12 @@ function classBack() {
     saveClass();
     return;
   }
+  if (stage.kind === "lives" && chapter === 0 && classState.guesses[stage.team] != null) {
+    classState.guesses[stage.team] = null;
+    restart(0);
+    saveClass();
+    return;
+  }
   classState = go(classState, -1);
   if (stageAt(classState).kind === "place" && (classState.round || 1) === 1) classState.beat = classState.teams - 1;
   if (stageAt(classState).kind === "setup") classState = resetProgress(classState);
@@ -1366,9 +1395,13 @@ function classFrame(now) {
     const row = rowFor(stage.team);
     if (!row) text(`Place ${names[stage.team]} first`, 120, 180, { font: "400 48px Didot, Georgia, serif", c: GOLD });
     else {
-      const ask = CORNER_ASK[cornerId(classState.spots[stage.team])] || "";
+      const ask = CORNER_ASK[cornerId(classState.spots[stage.team])] || "How many succeed?";
       const scores = scorePair(stage.team);
-      if (classState.guesses[stage.team] == null || chapter < 1) {
+      if (classState.guesses[stage.team] == null) {
+        const fade = sstep(0, 0.4, t);
+        fitLabel(names[stage.team], 120, 180, 640, 56, { c: GOLD, alpha: fade });
+        text(ask, 120, 300, { font: "400 44px Didot, Georgia, serif", c: INK, alpha: fade });
+      } else if (chapter < 1) {
         drawRun(Math.min(t, 1), {
           ...row, ask, hideAsk: true, holdScore: true,
           sheet: teamSheet(row.run), current: scores.current, total: scores.total,
@@ -1537,7 +1570,6 @@ function startClass(params) {
     guessInput.value = "";
     guessInput.blur();
     guessEl.classList.remove("open");
-    chapter = 1;
     restart(0);
     saveClass();
   });
