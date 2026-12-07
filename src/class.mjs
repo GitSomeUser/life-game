@@ -225,6 +225,14 @@ export function scoreTotals(state, reached) {
   return practice.map((p, i) => p + (state.awards?.[i] || 0) + (now[i] || 0));
 }
 
+// The compare screen's "this round" is only the within-5 point. The total matches the round summary.
+export function comparisonScore(state, reached, i) {
+  const guess = state.guesses?.[i];
+  const actual = reached?.[i];
+  const current = guess == null || actual == null ? 0 : guessPoint(guess, actual);
+  return { current, total: scoreTotals(state, reached)[i] || 0 };
+}
+
 export function anotherRound(state, reached) {
   const now = bandAwards(state.guesses, reached);
   const awards = (state.spots || []).map((_, i) => (state.awards?.[i] || 0) + (now[i] || 0));

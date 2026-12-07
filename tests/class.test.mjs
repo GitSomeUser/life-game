@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { DEMO_TEAMS } from "../src/blair.mjs";
+import { DEMO_TEAMS, PRACTICE } from "../src/blair.mjs";
 import {
   STORAGE_KEY,
-  blankClass, clampCount, cleanName, clearState, clockText, go, indexOfKind, indexOfLives, isDemo,
+  blankClass, blairScores, clampCount, cleanName, clearState, clockText, comparisonScore, go, indexOfKind, indexOfLives, isDemo,
   loadState, parseState, pauseTimer, podiumPlaces, resize, runForTeam, saveState, stageAt, stages, startTimer,
   teamLabel, teamSeed, timerCue, timerLeft, timerStarted, withGuess,
 } from "../src/class.mjs";
@@ -227,4 +227,27 @@ test("a tie shares the rank and the next place skips", () => {
     { team: 3, total: 1 },
   ]);
   assert.deepEqual(second.map((row) => [row.team, row.place]), [[1, 1], [2, 2], [4, 2], [3, 4]]);
+});
+
+test("a guess within 5 scores 1 this round, and the total adds that point to practice", () => {
+  const state = blankClass(1);
+  state.answers[0] = {
+    insurance: String(PRACTICE.insurance),
+    savingsFuture: String(PRACTICE.savingsFuture),
+    annuity: PRACTICE.annuityDeal,
+    annuityPrice: String(PRACTICE.annuityWorth),
+  };
+  state.guesses = [54];
+  const practice = blairScores(state.answers)[0];
+  const hit = comparisonScore(state, [49], 0);
+  assert.equal(Math.abs(54 - 49) <= 5, true);
+  assert.equal(hit.current, 1);
+  assert.equal(hit.total, practice + 1);
+  const miss = comparisonScore(state, [40], 0);
+  assert.equal(miss.current, 0);
+  assert.equal(miss.total, practice);
+  state.awards = [2];
+  const later = comparisonScore(state, [49], 0);
+  assert.equal(later.current, 1);
+  assert.equal(later.total, practice + 2 + 1);
 });

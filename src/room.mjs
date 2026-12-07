@@ -16,7 +16,7 @@ import {
   NAME_MAX,
   anotherRound, blankClass, blankTimer, blairScores, breakdownSteps, cleanName, cleanOrder,
   clearState, clockText, go, indexOfKind, indexOfLives, loadState, numericAnswer, pauseTimer,
-  pressStart, resetProgress, resize, rewindTimer, runForTeam, saveState, scoreTotals,
+  comparisonScore, pressStart, resetProgress, resize, rewindTimer, runForTeam, saveState, scoreTotals,
   stageAt, stages, startTimer, teamLabel, timerCue, timerLeft, timerStarted, withGuess,
 } from "./class.mjs";
 import { CORNER_ASK, barycentricWeights, strongestCorner } from "./v3.mjs";
@@ -731,12 +731,15 @@ function rowFor(i) {
   return { ...withGuess(row, classState.guesses[i], blairScores(classState.answers)[i]), name: teamLabel(classState, i) };
 }
 
-function currentTotals() {
-  const reached = classState.guesses.map((guess, i) => {
+function reachedNow() {
+  return classState.guesses.map((guess, i) => {
     if (guess == null || !classState.spots[i]) return null;
     return rowFor(i)?.run.reached ?? null;
   });
-  return scoreTotals(classState, reached);
+}
+
+function currentTotals() {
+  return scoreTotals(classState, reachedNow());
 }
 
 function drawCard(t, id) {
@@ -1666,13 +1669,12 @@ function classFrame(now) {
     const row = rowFor(stage.team);
     if (!row) text(`Place ${names[stage.team]} first`, 120, 180, { font: "400 48px Didot, Georgia, serif", c: GOLD });
     else {
-      const scores = scorePair(stage.team);
       if (classState.guesses[stage.team] == null) {
         drawLookup(t, row, stage.team);
       } else if (chapter < 1) {
         drawEnding(t, row, "hundred");
       } else if (chapter === 1) {
-        drawComparison(t, row, scores);
+        drawComparison(t, row, comparisonScore(classState, reachedNow(), stage.team));
       } else {
         const phase = LIFE_PHASES[Math.min(LIFE_PHASES.length - 1, chapter - 1)];
         const others = [];
