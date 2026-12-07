@@ -9,7 +9,8 @@ import {
   teamLabel, teamSeed, timerCue, timerLeft, timerStarted, withGuess,
 } from "../src/class.mjs";
 import { DEMO_SPOTS } from "../src/span.mjs";
-import { successRule } from "../src/success.mjs";
+import { livesAtLeast } from "../src/ending.mjs";
+import { GOAL_FLASH, GOAL_OPENING, successRule } from "../src/success.mjs";
 
 const spec = JSON.parse(readFileSync(new URL("../spec/accumulation.json", import.meta.url), "utf8"));
 
@@ -115,6 +116,20 @@ test("the success rule is one function of the dot", () => {
   const prestige = successRule({ h: 0, w: 1, f: 0 });
   assert.equal(prestige.clear({ dead: true, ratio: 0, startPay: 100, spendPV: 2000 }), true);
   assert.equal(prestige.clear({ dead: false, ratio: 40, startPay: 100, spendPV: 1999 }), false);
+});
+
+test("the main game states the three goals, and the lookup counts a life that clears", () => {
+  assert.equal(GOAL_OPENING[0], "Practice is done. Each group gets 100 lives with the goal and starting values set to your success.");
+  assert.equal(GOAL_OPENING[1], "The closest count of successful lives out of 100 wins.");
+  assert.match(GOAL_FLASH[0].join(" "), /10× starting salary/);
+  assert.match(GOAL_FLASH[1].join(" "), /3× starting income/);
+  assert.match(GOAL_FLASH[2].join(" "), /20× starting salary/);
+  assert.equal(livesAtLeast("health", [{ startPay: 100, reached68: true, cashAt68: 1000 }], 10), 1);
+  assert.equal(livesAtLeast("health", [{ startPay: 100, reached68: true, cashAt68: 999 }], 10), 0);
+  assert.equal(livesAtLeast("frugality", [{ startPay: 100, cash: 300 }], 3), 1);
+  assert.equal(livesAtLeast("frugality", [{ startPay: 100, cash: 299 }], 3), 0);
+  assert.equal(livesAtLeast("prestige", [{ startPay: 100, spendPV: 2000 }], 20), 1);
+  assert.equal(livesAtLeast("prestige", [{ startPay: 100, spendPV: 1999 }], 20), 0);
 });
 
 test("the timer beeps once at 1:00, twice at 0:30, three times at 0:10", () => {

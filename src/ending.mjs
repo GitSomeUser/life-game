@@ -79,45 +79,58 @@ export function choiceAverages(lives) {
   ];
 }
 
+export function lifeMultiple(sector, life) {
+  const start = life?.startPay || 0;
+  if (!(start > 0)) return 0;
+  if (sector === "health") return life.reached68 ? (life.cashAt68 || 0) / start : 0;
+  if (sector === "frugality") return (life.cash || 0) / start;
+  return (life.spendPV || 0) / start;
+}
+
+export function livesAtLeast(sector, lives, multiple) {
+  return (lives || []).filter((life) => lifeMultiple(sector, life) >= multiple - 1e-9).length;
+}
+
+export const GOAL_MARK = { health: 10, frugality: 3, prestige: 20 };
+
 export function studentCalc(sector, run) {
   const lives = run?.lives || [];
   const n = lives.length || 1;
   const reached = lives.filter((life) => life.clear).length;
   if (sector === "health") {
     const alive = lives.filter((life) => life.reached68);
-    const times = medianOf(alive, (life) => (life.salary > 0 ? life.cashAt68 / life.salary : 0));
+    const times = medianOf(alive, (life) => lifeMultiple("health", life));
     const cash = medianOf(alive, (life) => life.cashAt68);
     return {
       title: "The count",
       lines: [
-        "A life succeeds when it is alive at 68 and accumulated savings that year are at least 10 times pay.",
-        `Among those alive at 68, median accumulated savings were ${dollars(cash)}.`,
-        `The median is ${times.toFixed(1)} times pay. The bar is 10.`,
+        "A life succeeds when it is alive at 68 and savings then are at least 10 times starting salary.",
+        `Among those alive at 68, median savings were ${dollars(cash)}.`,
+        `The median is ${times.toFixed(1)} times starting salary. The bar is 10.`,
         `${reached} of ${n} cleared it.`,
       ],
     };
   }
   if (sector === "frugality") {
-    const times = medianOf(lives, (life) => (life.salary > 0 ? life.cash / life.salary : 0));
+    const times = medianOf(lives, (life) => lifeMultiple("frugality", life));
     const cash = medianOf(lives, (life) => life.cash);
     return {
       title: "The count",
       lines: [
-        "A life succeeds when accumulated savings at death are at least 3 times that year's pay.",
+        "A life succeeds when accumulated savings at death are at least 3 times starting income.",
         `Median accumulated savings at death were ${dollars(cash)}.`,
-        `The median is ${times.toFixed(1)} times pay. The bar is 3.`,
+        `The median is ${times.toFixed(1)} times starting income. The bar is 3.`,
         `${reached} of ${n} cleared it.`,
       ],
     };
   }
-  const multiple = medianOf(lives, (life) => life.spendMultiple);
+  const multiple = medianOf(lives, (life) => lifeMultiple("prestige", life));
   return {
     title: "The count",
     lines: [
-      "Count half of each year's spending, and any market win that was spent.",
-      "Discount that to age 18 at 4% a year. Divide by average yearly pay.",
-      "A life succeeds at 13 times or more.",
-      `The median multiple was ${multiple.toFixed(1)}. ${reached} of ${n} cleared 13.`,
+      "Count lifetime spending, discounted to age 18.",
+      "Divide by starting salary. A life succeeds at 20 times or more.",
+      `The median multiple was ${multiple.toFixed(1)}. ${reached} of ${n} cleared 20.`,
     ],
   };
 }

@@ -7,9 +7,10 @@ import { titleWalker } from "./blair-v2.mjs";
 import { drawMascot, mascotHref, mascotImage } from "./mascot.mjs";
 import { buildRound, FOCUS } from "./span.mjs";
 import { drawEnding, drawPodium, drawRun, frameCamera, toStage, WALK_AT, SCORE_AT } from "./lives-draw.mjs";
-import { LIFE_PHASES, averageCurve, dollars as sheetDollars, teamSheet } from "./ending.mjs";
-import { pillarProfile } from "./pillar.mjs";
-import { successRule } from "./success.mjs";
+import { LIFE_PHASES, GOAL_MARK, averageCurve, dollars as sheetDollars, lifeMultiple, livesAtLeast, teamSheet } from "./ending.mjs";
+import { expectedAge, pillarProfile } from "./pillar.mjs";
+import { choicePlan } from "./policy.mjs";
+import { GOAL_FLASH, GOAL_OPENING, successRule } from "./success.mjs";
 import {
   NAME_MAX,
   anotherRound, blankClass, blankTimer, blairScores, breakdownSteps, cleanName, cleanOrder,
@@ -770,14 +771,181 @@ function drawCard(t, id) {
   return null;
 }
 
+function grownVert(p) {
+  const cx = 560;
+  const cy = 590;
+  const s = 1.32;
+  return [cx + (p[0] - 653) * s, cy + (p[1] - 553) * s];
+}
+
+function drawGoal(t) {
+  const a = sstep(0.1, 0.6, t);
+  text(GOAL_OPENING[0], 72, 64, { font: "400 28px Didot, Georgia, serif", c: INK, alpha: a });
+  text(GOAL_OPENING[1], 72, 108, { font: "400 28px Didot, Georgia, serif", c: GOLD, alpha: a });
+  const H = grownVert(HX);
+  const W = grownVert(WX);
+  const F = grownVert(FX);
+  stroke([H, W, F, H], { w: 2.4, c: INK, a: 1.2, seed: 21, alpha: a });
+  iconHeart(H[0], H[1] - 78, a, 1 + 0.08 * Math.sin(t * 4));
+  iconMedal(W[0] + 78, W[1] - 36, a, Math.sin(t * 2.2) * 0.18);
+  iconBank(F[0] - 78, F[1] - 36, a, (t % 1.8) / 1.8);
+  text("Health", H[0], 852, { font: "400 32px Didot, Georgia, serif", c: INK, align: "center", alpha: a });
+  text("Frugality", F[0], 852, { font: "400 32px Didot, Georgia, serif", c: INK, align: "center", alpha: a });
+  text("Prestige", W[0], 852, { font: "400 32px Didot, Georgia, serif", c: INK, align: "center", alpha: a });
+  const lit = Math.floor(t / 2.2) % 3;
+  GOAL_FLASH.forEach((row, i) => {
+    const on = i === lit;
+    const y = 200 + i * 180;
+    text(row[0], 1080, y, {
+      font: "400 32px Didot, Georgia, serif", c: on ? GOLD : DIM, alpha: on ? 1 : 0.45,
+    });
+    text(row[1], 1080, y + 44, {
+      font: "400 22px Didot, Georgia, serif", c: INK, alpha: on ? 1 : 0.4,
+    });
+    text(row[2], 1080, y + 76, {
+      font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: on ? INK : DIM, alpha: on ? 1 : 0.4,
+    });
+  });
+  for (let i = 0; i < classState.teams; i += 1) {
+    const spot = classState.spots[i];
+    if (!spot) continue;
+    const p = grownVert(xy(spot));
+    circ(p[0], p[1], 6, { c: GOLD, fill: GOLD, w: 1.2, a: 0.4, seed: 40 + i, alpha: a });
+    fitLabel(teamLabel(classState, i), p[0], p[1] - 28, 140, 16, { c: INK, align: "center", alpha: a });
+  }
+}
+
+function drawAttributes(t, names) {
+  const a = sstep(0.1, 0.55, t);
+  text("Each group, from its place in the triangle", 72, 72, {
+    font: "400 32px Didot, Georgia, serif", c: INK, alpha: a,
+  });
+  const heads = ["GROUP", "HEALTH", "FRUGALITY", "PRESTIGE", "SAVINGS", "SPENDING", "INSURANCE", "LIFE"];
+  const xs = [72, 300, 460, 660, 860, 1040, 1240, 1440];
+  heads.forEach((label, i) => {
+    text(label, xs[i], 140, {
+      font: '400 14px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a, track: "0.08em",
+    });
+  });
+  stroke([[64, 156], [1560, 156]], { w: 1.2, c: FAINT, a: 0.3, seed: 4, alpha: a });
+  const n = classState.teams;
+  const pitch = n > 8 ? 58 : 72;
+  for (let i = 0; i < n; i += 1) {
+    const y = 210 + i * pitch;
+    const spot = classState.spots[i];
+    fitLabel(names[i], xs[0], y, 200, 28, { c: GOLD, alpha: a });
+    if (!spot) continue;
+    const profile = pillarProfile(spot);
+    const plan = choicePlan(spot);
+    const pct = (v) => `${Math.round(v * 100)}%`;
+    const cells = [
+      pct(spot.h || 0),
+      pct(spot.f || 0),
+      pct(spot.w || 0),
+      pct(profile.savingsRate),
+      pct(profile.spendRate),
+      pct(plan.healthCover),
+      String(Math.round(expectedAge(spot))),
+    ];
+    cells.forEach((value, k) => {
+      text(value, xs[k + 1], y, { font: "400 28px Didot, Georgia, serif", c: INK, alpha: a });
+    });
+  }
+}
+
+function drawLookup(t, row, ask) {
+  const a = sstep(0.08, 0.45, t);
+  const sector = row.rule?.pillar || "health";
+  const mark = GOAL_MARK[sector] || 10;
+  const flash = GOAL_FLASH.find((row) => row[0].toLowerCase() === sector) || GOAL_FLASH[0];
+  text(ask, 72, 72, { font: "400 40px Didot, Georgia, serif", c: GOLD, alpha: a });
+  text(`${flash[1]} ${flash[2]}`, 72, 120, {
+    font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a,
+  });
+  const lives = row.run?.lives || [];
+  const samples = lives.map((life) => lifeMultiple(sector, life));
+  const xmax = Math.max(mark * 2.4, ...samples, 1);
+  const x0 = 760;
+  const x1 = 1500;
+  const y0 = 640;
+  const y1 = 200;
+  const xOf = (m) => x0 + (x1 - x0) * (m / xmax);
+  const yOf = (count) => y0 - (y0 - y1) * (count / 100);
+  stroke([[x0, y0], [x1, y0]], { w: 1.4, c: FAINT, seed: 3, a: 0.4, alpha: a });
+  stroke([[x0, y0], [x0, y1]], { w: 1.4, c: FAINT, seed: 5, a: 0.4, alpha: a });
+  [0, 25, 50, 75, 100].forEach((tick) => {
+    text(String(tick), x0 - 16, yOf(tick) + 6, {
+      font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "right", alpha: a,
+    });
+  });
+  const steps = 40;
+  const line = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const m = (xmax * i) / steps;
+    line.push([xOf(m), yOf(livesAtLeast(sector, lives, m))]);
+  }
+  stroke(line, { w: 2.4, c: GOLD, seed: 8, a: 0.5, alpha: a, smooth: true });
+  const at = xOf(mark);
+  stroke([[at, y0], [at, y1]], { w: 1.4, c: INK, seed: 9, a: 0.35, alpha: a });
+  text(`${mark}×`, at, y0 + 28, {
+    font: "400 22px Didot, Georgia, serif", c: GOLD, align: "center", alpha: a,
+  });
+  text("How many of the 100 are at least this high.", 760, 168, {
+    font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a,
+  });
+}
+
+function drawComparison(t, row, scores) {
+  const a = sstep(0.1, 0.5, t);
+  const actual = row.run?.reached ?? 0;
+  const guess = row.guess;
+  const hit = row.points === 1;
+  text(`${row.name || "Group"}`, 72, 80, { font: "400 40px Didot, Georgia, serif", c: GOLD, alpha: a });
+  text(hit ? "Within 5. That scores." : "More than 5 away.", 72, 128, {
+    font: "400 28px Didot, Georgia, serif", c: hit ? GOLD : INK, alpha: a,
+  });
+  const ground = 640;
+  const scale = 360 / 100;
+  const bars = [
+    ["YOUR COUNT", guess ?? 0, 520],
+    ["THE HUNDRED", actual, 860],
+  ];
+  bars.forEach(([label, value, x], i) => {
+    const h = Math.max(0, Math.min(100, value)) * scale;
+    stroke([[x, ground], [x + 120, ground], [x + 120, ground - h], [x, ground - h], [x, ground]], {
+      w: 1.6, c: GOLD, seed: 12 + i, a: 0.35, alpha: a, fill: i === 1 ? "rgba(212,171,82,.75)" : "rgba(212,171,82,.28)", close: true,
+    });
+    text(String(value), x + 60, ground - h - 16, {
+      font: "400 36px Didot, Georgia, serif", c: GOLD, align: "center", alpha: a,
+    });
+    text(label, x + 60, ground + 32, {
+      font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "center", alpha: a,
+    });
+  });
+  text(`This round  ${scores.current}`, 1200, 280, { font: "400 32px Didot, Georgia, serif", c: INK, alpha: a });
+  text(`Total  ${scores.total}`, 1200, 340, { font: "400 32px Didot, Georgia, serif", c: GOLD, alpha: a });
+}
+
 function drawRound(t, names) {
   const a = sstep(0.15, 0.7, t);
   const totals = currentTotals();
-  text("Total score", 120, 140, { font: "400 56px Didot, Georgia, serif", c: INK, alpha: a });
+  text("Who was within 5", 72, 80, { font: "400 40px Didot, Georgia, serif", c: INK, alpha: a });
+  ["GROUP", "GUESS", "ACTUAL", "ROUND", "TOTAL"].forEach((label, i) => {
+    text(label, [72, 420, 640, 900, 1140][i], 150, {
+      font: '400 14px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a, track: "0.08em",
+    });
+  });
   totals.forEach((total, i) => {
-    const y = 230 + i * 56;
-    fitLabel(names[i], 160, y, 520, 36, { c: GOLD, alpha: a });
-    text(String(total), 900, y, { font: "400 36px Didot, Georgia, serif", c: INK, alpha: a });
+    const y = 210 + i * 56;
+    const row = rowFor(i);
+    const guess = classState.guesses[i];
+    const actual = row?.run?.reached;
+    const hit = row?.points === 1;
+    fitLabel(names[i], 72, y, 300, 28, { c: GOLD, alpha: a });
+    text(guess == null ? "—" : String(guess), 420, y, { font: "400 28px Didot, Georgia, serif", c: INK, alpha: a });
+    text(actual == null ? "—" : String(actual), 640, y, { font: "400 28px Didot, Georgia, serif", c: INK, alpha: a });
+    text(hit ? "1" : "0", 900, y, { font: "400 28px Didot, Georgia, serif", c: hit ? GOLD : DIM, alpha: a });
+    text(String(total), 1140, y, { font: "400 28px Didot, Georgia, serif", c: GOLD, alpha: a });
   });
   const again = (classState.round || 1) < 3;
   text(again ? "Play another round, or end the game." : "That was the last round.", 120, 820, {
@@ -1060,7 +1228,7 @@ function classForward() {
   }
   if (stage.kind === "lives") {
     if (!classState.spots[stage.team] || classState.guesses[stage.team] == null) return;
-    if (chapter < LIFE_PHASES.length) {
+    if (chapter < 1) {
       chapter += 1;
       restart(0);
       return;
@@ -1359,7 +1527,7 @@ function classFrame(now) {
   ctx.fillRect(0, 0, W, H);
   wash();
   let chest = null;
-  const paper = ["title", "problem", "scoreboard", "chart", "card", "round", "summary"].includes(stage.kind);
+  const paper = ["title", "problem", "scoreboard", "chart", "card", "round", "summary", "goal", "attributes"].includes(stage.kind);
   const running = stage.kind === "lives" || stage.kind === "podium";
   document.body.classList.toggle("blair", paper);
   document.body.classList.toggle("lives", running);
@@ -1382,6 +1550,10 @@ function classFrame(now) {
     drawBlair(t, "scoreboard", { live: true, names, totals: currentTotals(), v2: true });
   } else if (stage.kind === "summary") {
     drawClassSummary(t);
+  } else if (stage.kind === "goal") {
+    drawGoal(t);
+  } else if (stage.kind === "attributes") {
+    drawAttributes(t, names);
   } else if (stage.kind === "place") {
     const who = Math.min(teams - 1, classState.beat | 0);
     active = who;
@@ -1403,14 +1575,11 @@ function classFrame(now) {
       const ask = CORNER_ASK[strongestCorner(classState.spots[stage.team])] || "How many succeed?";
       const scores = scorePair(stage.team);
       if (classState.guesses[stage.team] == null) {
-        const fade = sstep(0, 0.4, t);
-        fitLabel(names[stage.team], 120, 180, 640, 56, { c: GOLD, alpha: fade });
-        text(ask, 120, 300, { font: "400 44px Didot, Georgia, serif", c: INK, alpha: fade });
+        drawLookup(t, row, ask);
       } else if (chapter < 1) {
-        drawRun(Math.min(t, 1), {
-          ...row, ask, hideAsk: true, holdScore: true,
-          sheet: teamSheet(row.run), current: scores.current, total: scores.total,
-        });
+        drawEnding(t, row, "hundred");
+      } else if (chapter === 1) {
+        drawComparison(t, row, scores);
       } else {
         const phase = LIFE_PHASES[Math.min(LIFE_PHASES.length - 1, chapter - 1)];
         const others = [];
@@ -1472,6 +1641,7 @@ function startClass(params) {
     classState.stage = Math.max(0, Math.min(list().length - 1, +params.get("stage") || 0));
   }
   if (params.get("beat") != null && params.get("view") !== "lives") classState.beat = +params.get("beat") || 0;
+  if (params.get("chapter") != null) chapter = Math.max(0, +params.get("chapter") || 0);
   if (params.get("detail") === "1") detailOpen = true;
   if (params.get("timer") != null) {
     const seconds = Math.max(1, +params.get("timer") || 60);

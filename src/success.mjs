@@ -3,24 +3,35 @@ import { lifeClears, pillarProfile } from "./pillar.mjs";
 export const DEFAULT_MULTIPLE = 10;
 export const GOAL_AGE = 68;
 
+export const GOAL_OPENING = [
+  "Practice is done. Each group gets 100 lives with the goal and starting values set to your success.",
+  "The closest count of successful lives out of 100 wins.",
+];
+
+export const GOAL_FLASH = [
+  ["Health", "How many were able to retire.", "Reached age 68 with savings at retirement ≥ 10× starting salary."],
+  ["Frugality", "How many saved enough.", "Accumulated savings at death ≥ 3× starting income."],
+  ["Prestige", "How many earned recognition.", "Present value of lifetime spending ≥ 20× starting salary."],
+];
+
 const COPY = {
   health: {
-    short: "10× pay at 68",
-    lines: ["10× pay", "at 68"],
-    label: "10× pay at 68",
-    card: "10× pay at 68",
+    short: "10× starting salary at 68",
+    lines: ["10× starting", "salary at 68"],
+    label: "10× starting salary at 68",
+    card: "Reached 68 with savings ≥ 10× starting salary",
   },
   frugality: {
-    short: "3× pay at death",
-    lines: ["3× pay", "at death"],
-    label: "3× pay at death",
-    card: "3× pay at death",
+    short: "3× starting income at death",
+    lines: ["3× starting", "income at death"],
+    label: "3× starting income at death",
+    card: "Savings at death ≥ 3× starting income",
   },
   prestige: {
-    short: "a $135,000-a-year life",
-    lines: ["A $135,000-a-year", "life"],
-    label: "A $135,000-a-year life",
-    card: "A $135,000-a-year life",
+    short: "20× starting salary spent",
+    lines: ["20× starting", "salary spent"],
+    label: "20× starting salary",
+    card: "Spending present value ≥ 20× starting salary",
   },
 };
 
@@ -32,7 +43,7 @@ export function successRule(point) {
     age: GOAL_AGE,
     pillar: profile.sector,
     profile,
-    multiple: profile.sector === "health" ? 10 : profile.sector === "frugality" ? 3 : 135000,
+    multiple: profile.sector === "health" ? 10 : profile.sector === "frugality" ? 3 : 20,
     short: copy.short,
     lines: copy.lines,
     label: copy.label,

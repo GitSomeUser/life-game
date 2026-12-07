@@ -752,10 +752,10 @@ export function drawEnding(t, row, phase, options = {}) {
   const shown = lives.slice(0, take);
   const line = averageCurve(lives);
   const own = shown.map((life) => life.curve || []);
-  const faint = phase === "hundred" ? lives.slice(0, 10).map((life) => life.curve || []) : [];
+  const faint = phase === "hundred" ? lives.map((life) => life.curve || []) : [];
   // Ten and hundred both fit the tallest of the ten, so a life cannot leave the frame.
   let scaleOn = phase === "one" ? own : [line, ...own.slice(0, 10)];
-  if (phase === "hundred") scaleOn = [line, ...faint];
+  if (phase === "hundred") scaleOn = [line, ...faint.slice(0, 12)];
   const { xOf, yOf } = layoutOf(scaleOn);
   fitName(row.name || `Group ${row.team}`, 72, 72, 520, 44, { c: GOLD, alpha: a });
   const title = phase === "one" ? "One life" : phase === "ten" ? "Ten lives" : phase === "hundred" ? "One hundred lives" : "";
@@ -763,6 +763,15 @@ export function drawEnding(t, row, phase, options = {}) {
     text(title, 72, 112, {
       font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a, track: "0.14em",
     });
+  }
+  if (phase === "hundred" && lives.length) {
+    const n = lives.length;
+    const pct = (key) => `${Math.round(lives.filter((life) => life[key]).length / n * 100)}%`;
+    text(
+      `Health insurance ${pct("healthCover")}    Property ${pct("propertyCover")}    Market bets ${pct("bet")}    Lending ${pct("lend")}    Homes ${pct("own")}`,
+      72, 146,
+      { font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a },
+    );
   }
   if (phase === "averages" || phase === "calc" || phase === "close") {
     drawStory(t, row, phase, sector, lives);
@@ -834,9 +843,10 @@ export function drawEnding(t, row, phase, options = {}) {
     }
     const onLabel = [18, 40, 68, 100].some((age) => Math.abs(xOf(age) - x) < 36);
     if (life.clear) {
-      drawProp("flower", x, y - 8, show, grow, phase === "hundred" ? 16 : 28);
+      drawProp("flower", x, y - 8, show, grow, phase === "hundred" ? 18 : 28);
     } else if (!onLabel) {
-      drawGrass(x, 700, show, phase === "hundred" ? 1.15 : 1.2, i + 3);
+      const faded = phase === "hundred";
+      drawGrass(x, 700, show * (faded ? 0.28 : 1), faded ? 0.42 : 1.2, i + 3);
     }
   });
   drawAxisLabels(xOf, a);
