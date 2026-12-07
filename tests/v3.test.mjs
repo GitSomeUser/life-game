@@ -4,22 +4,31 @@ import {
   anotherRound, blankClass, blankTimer, pressStart, rewindTimer, stageAt, timerLeft,
 } from "../src/class.mjs";
 import {
-  VERTS, closestAwards, commitNumber, cornerAt, cornerPoint, onEnter,
+  VERTS, barycentricWeights, closestAwards, commitNumber, cornerAt, cornerPoint, onEnter, strongestCorner,
 } from "../src/v3.mjs";
 
-test("a corner click locks to that corner, and the center does nothing", () => {
+test("a click anywhere inside keeps its barycentric weights", () => {
   assert.equal(cornerAt(640, 300), "health");
   assert.equal(cornerAt(340, 680), "frugality");
   assert.equal(cornerAt(980, 680), "prestige");
-  assert.equal(cornerAt(653, 553), null);
   assert.equal(cornerAt(800, 200), null);
-  const health = cornerPoint(cornerAt(...VERTS.health));
-  assert.deepEqual({ h: health.h, w: health.w, f: health.f }, { h: 1, w: 0, f: 0 });
-  assert.equal(cornerAt(...VERTS.health, ["health"]), null);
-  assert.equal(cornerAt(...VERTS.frugality, ["health"]), "frugality");
+  const health = barycentricWeights(...VERTS.health);
+  assert.ok(Math.abs(health.h - 1) < 1e-9);
+  assert.ok(health.w < 1e-9 && health.f < 1e-9);
+  const center = barycentricWeights(653.333, 553.333);
+  assert.ok(center);
+  const sum = center.h + center.w + center.f;
+  assert.ok(Math.abs(sum - 1) < 1e-9);
+  assert.ok(Math.abs(center.h - 1 / 3) < 0.02);
+  assert.equal(strongestCorner(center), "health");
+  const interior = barycentricWeights(700, 560);
+  assert.ok(interior.h > 0.05 && interior.w > 0.05 && interior.f > 0.05);
+  assert.ok(Math.abs(interior.h + interior.w + interior.f - 1) < 1e-9);
+  assert.equal(strongestCorner(interior), cornerAt(700, 560));
+  assert.equal(cornerPoint("health").h, 1);
 });
 
-test("a later round blocks the corner a group already used", () => {
+test("a later round remembers the corner and still allows that click", () => {
   let state = blankClass(1);
   state.spots[0] = cornerPoint("health");
   state.guesses[0] = 40;
@@ -28,15 +37,12 @@ test("a later round blocks the corner a group already used", () => {
   assert.equal(stageAt(state).kind, "place");
   assert.deepEqual(state.used[0], ["health"]);
   assert.equal(state.spots[0], null);
-  assert.equal(cornerAt(...VERTS.health, state.used[0]), null);
-  assert.equal(cornerAt(...VERTS.prestige, state.used[0]), "prestige");
-  state.spots[0] = cornerPoint("frugality");
+  assert.equal(cornerAt(...VERTS.health), "health");
+  state.spots[0] = { h: 0.2, w: 0.5, f: 0.3 };
   state.guesses[0] = 10;
   state = anotherRound(state, [10]);
   assert.equal(state.round, 3);
-  assert.deepEqual(state.used[0], ["health", "frugality"]);
-  assert.equal(cornerAt(...VERTS.prestige, state.used[0]), "prestige");
-  assert.equal(cornerAt(...VERTS.health, state.used[0]), null);
+  assert.deepEqual(state.used[0], ["health", "prestige"]);
   assert.equal(state.awards[0], 2);
 });
 

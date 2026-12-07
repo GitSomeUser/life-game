@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  CORNER_RETURNS, PRESTIGE, PRESTIGE_MULTIPLE, RETURN_FLOOR, SAVE, compoundRate, lifeClears, survivalTarget, yearReturn,
+  CORNER_RETURNS, FRUGALITY_MULTIPLE, HEALTH_MULTIPLE, LIFE_EXPECTANCY, PRESTIGE, PRESTIGE_MULTIPLE, RETURN_FLOOR, SAVE,
+  compoundRate, expectedAge, lifeClears, yearReturn,
 } from "../src/pillar.mjs";
 
 const CORNERS = {
@@ -37,24 +38,31 @@ test("the compound rate is the geometric mean of the yearly rates", () => {
 });
 
 test("half of level prestige spending sits under 13 times pay", () => {
-  assert.equal(PRESTIGE.share, 0.5);
-  assert.equal(SAVE.prestige, 0.12);
+  assert.equal(PRESTIGE.share, 0.515);
+  assert.equal(SAVE.prestige, 0.04);
   assert.ok(SAVE.prestige < SAVE.health && SAVE.prestige < SAVE.frugality);
   const spend = 1 - SAVE.prestige;
   const years = 50;
   const factor = (1 - 1.04 ** -years) / 0.04;
   const multiple = spend * PRESTIGE.share * factor;
-  assert.ok(multiple > 9 && multiple < 11, multiple);
-  assert.ok(multiple < PRESTIGE_MULTIPLE);
+  assert.ok(multiple > 5 && multiple < PRESTIGE_MULTIPLE, multiple);
 });
 
-test("survival targets are 92, 85, and 78, and prestige clears at 13 times", () => {
-  assert.ok(Math.abs(survivalTarget(CORNERS.health) - 0.92) < 1e-12);
-  assert.ok(Math.abs(survivalTarget(CORNERS.frugality) - 0.85) < 1e-12);
-  assert.ok(Math.abs(survivalTarget(CORNERS.prestige) - 0.78) < 1e-12);
-  assert.equal(PRESTIGE_MULTIPLE, 13);
-  assert.equal(lifeClears("prestige", { spendMultiple: 13 }), true);
-  assert.equal(lifeClears("prestige", { spendMultiple: 12.9, spendDollars: 1e9, years: 10 }), false);
-  assert.equal(lifeClears("health", { reached68: true, ratioAt68: 10 }), true);
-  assert.equal(lifeClears("frugality", { ratio: 3 }), true);
+test("life expectancy is 95, 80, and 75, and the thresholds are 10, 3, and 20 times starting salary", () => {
+  assert.equal(LIFE_EXPECTANCY.health, 95);
+  assert.equal(LIFE_EXPECTANCY.frugality, 80);
+  assert.equal(LIFE_EXPECTANCY.prestige, 75);
+  assert.ok(Math.abs(expectedAge(CORNERS.health) - 95) < 0.4);
+  assert.ok(Math.abs(expectedAge(CORNERS.frugality) - 80) < 0.4);
+  assert.ok(Math.abs(expectedAge(CORNERS.prestige) - 75) < 0.4);
+  assert.equal(HEALTH_MULTIPLE, 10);
+  assert.equal(FRUGALITY_MULTIPLE, 3);
+  assert.equal(PRESTIGE_MULTIPLE, 20);
+  assert.equal(lifeClears("health", { reached68: true, startPay: 100, cashAt68: 1000 }), true);
+  assert.equal(lifeClears("health", { reached68: true, startPay: 100, cashAt68: 999 }), false);
+  assert.equal(lifeClears("frugality", { startPay: 100, cash: 300 }), true);
+  assert.equal(lifeClears("frugality", { startPay: 100, cash: 299 }), false);
+  assert.equal(lifeClears("prestige", { startPay: 100, spendPV: 2000 }), true);
+  assert.equal(lifeClears("prestige", { startPay: 100, spendPV: 1999 }), false);
+  assert.equal(lifeClears("prestige", { spendMultiple: 13 }), false);
 });

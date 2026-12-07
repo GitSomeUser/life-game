@@ -133,12 +133,33 @@ function savingsFutureValue() {
   return { full, year5, half, grown, chance, likely: full - chance };
 }
 
+function savingsYearRows() {
+  const rows = [];
+  let running = 0;
+  for (let year = 1; year <= 10; year += 1) {
+    const grownRaw = 10000 * growth(10 - year);
+    const kept = year <= 5 ? grownRaw * 0.85 : grownRaw;
+    running += kept;
+    rows.push({
+      year,
+      deposit: 10000,
+      uncut: dollars(grownRaw),
+      grown: dollars(kept),
+      total: dollars(running),
+      touched: year <= 5,
+    });
+  }
+  return rows;
+}
+
+export const INSURANCE_PAYOUT = 1000000;
 export const ANNUITY_ROWS = annuityRows();
 export const SAVINGS_STEPS = savingsFutureValue();
-export const INSURANCE_DISCOUNT = dollars(1000000 / growth(30));
+export const SAVINGS_ROWS = savingsYearRows();
+export const INSURANCE_DISCOUNT = dollars(INSURANCE_PAYOUT / growth(30));
 
 export const PRACTICE = {
-  insurance: dollars((1000000 * 0.1) / growth(30)),
+  insurance: dollars((INSURANCE_PAYOUT * 0.1) / growth(30)),
   insuranceDiscount: INSURANCE_DISCOUNT,
   savingsFull: SAVINGS_STEPS.full,
   savingsFuture: SAVINGS_STEPS.likely,
@@ -150,29 +171,34 @@ export const PRACTICE = {
 export const V2_PROBLEMS = [
   {
     id: "insurance",
-    kicker: "Insurance",
+    kicker: "Insurance — one payment",
     lines: [
-      "A 90% chance you live 30 more years, and a 10% chance you don’t.",
-      "The policy pays $1,000,000 at the end of the 30 years.",
-      "Interest is 5%. What is the fair price today?",
+      "90% chance you'll live 30 more years.",
+      "10% chance you don't.",
+      `Policy pays $${money(INSURANCE_PAYOUT)} at the end of 30 years.`,
+      "Interest is 5%.",
+      "What's a fair price to pay the insurance company?",
     ],
   },
   {
     id: "savings",
-    kicker: "Savings",
+    kicker: "Savings — a deposit every year",
     lines: [
       "Set aside $10,000 at the end of every year for 10 years.",
-      "A 30% chance that at the end of year 5 you lose half the accumulated savings. Otherwise it earns 5% throughout.",
+      "A 30% chance that at the end of year 5 you lose half the accumulated savings.",
+      "Otherwise it earns 5% throughout.",
       "What are the likely accumulated savings at the end of 10 years?",
     ],
   },
   {
     id: "annuity",
-    kicker: "Annuity",
+    kicker: "Annuity — a payment every year",
     lines: [
-      "You pay $1,000,000. You receive $100,000 at the end of each year. Interest is 5%. No fees.",
-      "Half survive year 5. Half survive year 10. Nobody survives year 11.",
-      "Is $1,000,000 a good deal or a bad deal? What is the fair price?",
+      "This is not one payment.",
+      "The company pays $100,000 at the end of every year you are alive.",
+      "Half are alive after year 5. Half after year 10. Nobody after year 11.",
+      "Interest is 5%. The company asks $1,000,000 today.",
+      "Is that a good deal or a bad deal, and what is the fair price?",
     ],
   },
 ];

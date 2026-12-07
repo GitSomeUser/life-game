@@ -17,7 +17,7 @@ import {
   pressStart, resetProgress, resize, rewindTimer, runForTeam, saveState, scoreTotals,
   stageAt, stages, startTimer, teamLabel, timerCue, timerLeft, timerStarted, withGuess,
 } from "./class.mjs";
-import { CORNER_ASK, cornerAt, cornerId, cornerPoint } from "./v3.mjs";
+import { CORNER_ASK, barycentricWeights, strongestCorner } from "./v3.mjs";
 import {
   W, H, INK, DIM, GOLD, BG, FILL, MONEYC,
   useContext, setClock, ambient, grain, wash,
@@ -251,13 +251,18 @@ function iconHeart(x, y, alpha, pulse = 1) {
 
 function iconBank(x, y, alpha, slide = 0) {
   stroke([
-    [x - 36, y - 8], [x, y - 28], [x + 36, y - 8],
+    [x - 40, y - 6], [x, y - 30], [x + 40, y - 6],
   ], { w: 2, c: INK, seed: 31, a: 0.5, alpha, fill: FILL });
-  stroke([
-    [x - 32, y - 8], [x + 32, y - 8], [x + 32, y + 28], [x - 32, y + 28],
-  ], { close: true, w: 2, c: GOLD, seed: 32, a: 0.5, alpha, fill: "rgba(212,171,82,.16)" });
-  stroke([[x - 6, y + 6], [x + 6, y + 6], [x + 6, y + 28], [x - 6, y + 28]], {
-    w: 1.4, c: INK, seed: 34, a: 0.4, alpha,
+  stroke([[x - 38, y - 6], [x + 38, y - 6], [x + 38, y + 2], [x - 38, y + 2]], {
+    close: true, w: 1.6, c: GOLD, seed: 32, a: 0.4, alpha, fill: "rgba(212,171,82,.2)",
+  });
+  for (const dx of [-27, -9, 9, 27]) {
+    stroke([[x + dx - 4, y + 2], [x + dx + 4, y + 2], [x + dx + 4, y + 30], [x + dx - 4, y + 30]], {
+      close: true, w: 1.5, c: INK, seed: 33 + dx, a: 0.35, alpha, fill: FILL,
+    });
+  }
+  stroke([[x - 40, y + 30], [x + 40, y + 30], [x + 40, y + 36], [x - 40, y + 36]], {
+    close: true, w: 1.6, c: GOLD, seed: 39, a: 0.4, alpha, fill: "rgba(212,171,82,.18)",
   });
   for (let i = 0; i < 3; i += 1) {
     const p = (slide + i * 0.33) % 1;
@@ -315,90 +320,53 @@ function drawTriangle(t) {
   const react = scripted ? beat(t).react : 0;
   if (react > 0.02) stroke(tri, { w: 2.6, c: GOLD, a: 1.3, seed: 22, alpha: react * (0.45 + 0.25 * Math.sin(t * 6)) });
   const label = sstep(0.4, 1.3, t);
-  const who = classOn ? (classState.beat | 0) : -1;
-  const blocked = classOn && who >= 0 ? (classState.used?.[who] || []) : [];
   const heart = 1 + 0.08 * Math.sin(t * 4);
-  const dimCorner = (id) => (blocked.includes(id) ? 0.28 : label);
-  if (!classOn) {
-    iconHeart(HX[0], HX[1] - 118, dimCorner("health"), heart);
+  iconHeart(HX[0], HX[1] - 78, label, heart);
+  iconMedal(WX[0] + 78, WX[1] - 36, label, Math.sin(t * 2.2) * 0.18);
+  iconBank(FX[0] - 78, FX[1] - 36, label, (t % 1.8) / 1.8);
+  if (classOn) {
+    const words = [["Health", HX[0]], ["Frugality", FX[0]], ["Prestige", WX[0]]];
+    words.forEach(([word, x]) => {
+      text(word, x, 852, {
+        font: "400 36px Didot, Georgia, serif", c: INK, align: "center", alpha: label,
+      });
+    });
+  } else {
+    text("Health", HX[0], HX[1] - 64, { font: "400 48px Didot, Georgia, serif", c: INK, align: "center", alpha: label });
+    text("Prestige", WX[0] - 8, WX[1] + 36, { font: "400 44px Didot, Georgia, serif", c: INK, align: "right", alpha: label });
+    text("Frugality", FX[0] - 8, FX[1] + 36, { font: "400 44px Didot, Georgia, serif", c: INK, align: "right", alpha: label });
   }
-  text("Health", HX[0], classOn ? 168 : HX[1] - 64, {
-    font: "400 48px Didot, Georgia, serif", c: blocked.includes("health") ? DIM : INK, align: "center", alpha: dimCorner("health"),
-  });
-  if (blocked.includes("health")) text("used", HX[0], classOn ? 206 : HX[1] - 28, { font: "400 22px Didot, Georgia, serif", c: DIM, align: "center" });
-  if (!classOn) iconMedal(WX[0] + 36, WX[1] - 78, dimCorner("prestige"));
-  text("Prestige", classOn ? 1040 : WX[0] - 8, classOn ? 400 : WX[1] + 36, {
-    font: "400 44px Didot, Georgia, serif", c: blocked.includes("prestige") ? DIM : INK, align: classOn ? "left" : "right", alpha: dimCorner("prestige"),
-  });
-  if (blocked.includes("prestige")) text("used", classOn ? 1040 : WX[0] - 8, classOn ? 432 : WX[1] + 68, { font: "400 22px Didot, Georgia, serif", c: DIM, align: classOn ? "left" : "right" });
-  if (!classOn) iconBank(FX[0] - 78, FX[1] - 78, dimCorner("frugality"), (t % 1.8) / 1.8);
-  text("Frugality", classOn ? 36 : FX[0] - 8, classOn ? 620 : FX[1] + 36, {
-    font: "400 44px Didot, Georgia, serif", c: blocked.includes("frugality") ? DIM : INK, align: classOn ? "left" : "right", alpha: dimCorner("frugality"),
-  });
-  if (blocked.includes("frugality")) text("used", classOn ? 36 : FX[0] - 8, classOn ? 652 : FX[1] + 68, { font: "400 22px Didot, Georgia, serif", c: DIM, align: classOn ? "left" : "right" });
-  if (classOn && classState.spots.some((spot) => !spot)) {
-    const span = 2.2;
-    const turn = (t / span) % 4;
-    const index = Math.floor(turn) % 4;
-    const frac = turn - Math.floor(turn);
-    const fade = frac < 0.08 ? frac / 0.08 : frac > 0.92 ? (1 - frac) / 0.08 : 1;
-    const x = 1430;
-    const y = 280;
-    if (index === 0) iconUmbrella(x, y, fade, 1.05, (t % 1.1) / 1.1);
-    else if (index === 1) iconHeart(x, y, fade, 1.08 + 0.24 * Math.sin(t * 6));
-    else if (index === 2) iconBank(x, y, fade, (t % 1.3) / 1.3);
-    else iconMedal(x, y - 8, fade, Math.sin(t * 2.4) * 0.42);
-  }
-  const groups = classOn ? cornerGroups() : null;
+  const placed = [];
   for (let i = 0; i < teams; i += 1) {
     if (classOn && !classState.spots[i]) continue;
     const p = xy(spotNow(i, t));
     const on = i === (scripted ? Math.max(beat(t).who, 0) : active) && (scripted ? beat(t).who === i : true);
     const show = sstep(0.6 + i * 0.05, 1.3 + i * 0.05, t);
-    let x = p[0];
-    let y = p[1];
-    if (groups) {
-      const id = cornerId(classState.spots[i]);
-      const mates = groups[id] || [];
-      x += (mates.indexOf(i) - (mates.length - 1) / 2) * 18;
-    }
-    circ(x, y, on ? 8 : 5, { c: on ? GOLD : INK, fill: on ? GOLD : FILL, w: 1.5, a: 0.55, seed: 40 + i, alpha: show });
-    if (!classOn) {
+    const mid = xy({ h: 1 / 3, w: 1 / 3, f: 1 / 3 });
+    const towardX = mid[0] - p[0];
+    const towardY = mid[1] - p[1];
+    const pull = Math.hypot(towardX, towardY) || 1;
+    const ux = towardX / pull;
+    const uy = towardY / pull;
+    const share = classOn
+      ? placed.filter((other) => Math.hypot(other.dx - p[0], other.dy - p[1]) < 16).length
+      : 0;
+    const align = Math.abs(ux) > Math.abs(uy) ? (ux > 0 ? "left" : "right") : "center";
+    const gap = (align === "center" ? 36 : 22) + share * 26;
+    const nameX = p[0] + ux * gap;
+    const nameY = p[1] + uy * gap;
+    if (classOn) placed.push({ dx: p[0], dy: p[1] });
+    circ(p[0], p[1], on ? 8 : 5, { c: on ? GOLD : INK, fill: on ? GOLD : FILL, w: 1.5, a: 0.55, seed: 40 + i, alpha: show });
+    if (classOn) {
+      fitLabel(teamLabel(classState, i), nameX, nameY, 150, on ? 22 : 18, {
+        c: on ? GOLD : INK, align, alpha: show,
+      });
+    } else {
       text(String(i + 1), p[0] + 16, p[1] - 14, {
         font: "400 26px Didot, Georgia, serif", c: on ? GOLD : DIM, align: "left", alpha: show,
       });
     }
   }
-  if (groups) drawCornerNames(groups);
-}
-
-// One name per team, in a column beside the corner word. The team whose turn it is is gold.
-function cornerGroups() {
-  const who = classState.beat | 0;
-  const groups = { health: [], frugality: [], prestige: [] };
-  for (let i = 0; i < teams; i += 1) {
-    const id = cornerId(classState.spots[i]);
-    if (id && groups[id]) groups[id].push(i);
-  }
-  for (const id of Object.keys(groups)) {
-    groups[id].sort((a, b) => ((b === who) - (a === who)) || a - b);
-  }
-  return groups;
-}
-
-function drawCornerNames(groups) {
-  const who = classState.beat | 0;
-  const column = (id, x, y, step) => {
-    groups[id].forEach((i, k) => {
-      const now = i === who;
-      fitLabel(teamLabel(classState, i), x, y + k * step, 210, now ? 26 : 22, {
-        c: now ? GOLD : INK, align: "left",
-      });
-    });
-  };
-  column("health", 800, 150, 30);
-  column("frugality", 36, 692, 28);
-  column("prestige", 1040, 468, 30);
 }
 
 function drawReadout(t) {
@@ -886,6 +854,7 @@ function printAll() {
   page.print();
 }
 
+let typingGroup = -1;
 const entryEl = document.getElementById("class-entry");
 const setupEl = document.getElementById("setup-entry");
 const guessEl = document.getElementById("guess-entry");
@@ -955,7 +924,7 @@ function paintGuess(stage) {
     guessEl.dataset.armed = "1";
     const ask = document.getElementById("guess-ask");
     if (ask) {
-      const id = cornerId(classState.spots[stage.team]);
+      const id = strongestCorner(classState.spots[stage.team]);
       ask.textContent = CORNER_ASK[id] || "How many succeed?";
     }
     guessInput.focus();
@@ -995,7 +964,7 @@ function beep(count) {
 
 let lastLeft = null;
 function paintTimer(stage) {
-  const shown = stage.kind === "summary" || stage.kind === "problem";
+  const shown = stage.kind === "problem" && classState.beat === 0;
   const timer = classState.timer;
   const left = timerLeft(timer, Date.now());
   document.body.classList.toggle("timer-on", shown);
@@ -1258,6 +1227,7 @@ function drawBattle(t) {
   }
   const role = Array.from({ length: n }, () => null);
   let focus = null;
+  let locked = null;
   for (let i = 0; i + 1 < n; i += 2) {
     if (spots[i].row !== spots[i + 1].row) continue;
     const purse = Math.floor(i / 2) % 2 === 1;
@@ -1281,6 +1251,7 @@ function drawBattle(t) {
       if (snatched && part.purse) money = false;
       if (snatched && !part.purse) umbrella = false;
     }
+    const named = typingGroup === i;
     fig({
       x: spot.x,
       y: spot.y,
@@ -1289,22 +1260,24 @@ function drawBattle(t) {
       u: t * 0.35 + i * 0.2,
       st: pointAt ? 0.42 : 0.12,
       seed: 3 + i,
-      band: i === 0 ? GOLD : INK,
+      band: named ? GOLD : INK,
       fill: FILL,
+      alpha: typingGroup >= 0 && !named ? 0.28 : 1,
       umbrella,
       money,
-      pointAt,
-      lean: pointAt ? 0.14 : 0,
+      pointAt: named ? null : pointAt,
+      lean: pointAt && !named ? 0.14 : 0,
     });
     const chest = [spot.x, spot.y - lay.s * 0.42];
-    if (part?.kind === "attack" && reaching) focus = chest;
+    if (named) locked = chest;
+    else if (part?.kind === "attack" && reaching) focus = chest;
     else if (!focus) focus = chest;
     const label = teamLabel(classState, i);
     fitLabel(label === `Team ${i + 1}` ? `Group ${i + 1}` : label, spot.x, spot.y + 40, Math.max(96, lay.pitchX - 24), 26, {
       c: GOLD, align: "center", alpha: sstep(0.2 + i * 0.04, 0.8 + i * 0.04, t),
     });
   }
-  return focus;
+  return locked || focus;
 }
 
 function drawSetup(t) {
@@ -1418,13 +1391,7 @@ function classFrame(now) {
     carried = blairScores(classState.answers);
     showBlair = indexOfKind(classState.teams, "scoreboard", classState.order) < stage.index;
     drawTriangle(t);
-    drawTeams(t);
-    const coat = coatAt(who, t);
-    chest = [coat.x, coat.y - coat.s * 0.42];
-    fitLabel(names[who], 1140, 120, 420, 52, { c: GOLD });
-    text(classState.spots[who] ? "Click again to move it" : "Pick one corner", 1140, 176, {
-      font: "400 28px Didot, Georgia, serif", c: DIM,
-    });
+    fitLabel(`${names[who]}, click in the triangle.`, 980, 150, 580, 36, { c: INK });
   } else if (stage.kind === "card") {
     chest = drawCard(t, stage.id);
   } else if (stage.kind === "round") {
@@ -1433,7 +1400,7 @@ function classFrame(now) {
     const row = rowFor(stage.team);
     if (!row) text(`Place ${names[stage.team]} first`, 120, 180, { font: "400 48px Didot, Georgia, serif", c: GOLD });
     else {
-      const ask = CORNER_ASK[cornerId(classState.spots[stage.team])] || "How many succeed?";
+      const ask = CORNER_ASK[strongestCorner(classState.spots[stage.team])] || "How many succeed?";
       const scores = scorePair(stage.team);
       if (classState.guesses[stage.team] == null) {
         const fade = sstep(0, 0.4, t);
@@ -1467,6 +1434,9 @@ function classFrame(now) {
   aimWalker(chest, sstep(0.2, 0.8, t));
   ambient();
   grain();
+  if (stage.kind === "problem" && classState.beat === 0 && classState.timer.minutes !== 1 && !classState.timer.running) {
+    classState.timer = blankTimer(1);
+  }
   paintSetup(stage);
   paintEntry(stage);
   paintGuess(stage);
@@ -1555,6 +1525,13 @@ function startClass(params) {
     jumpTo(podium < 0 ? 999 : podium);
   });
   mascotImage();
+  setupEl.addEventListener("focusin", (ev) => {
+    const el = ev.target;
+    typingGroup = el?.dataset?.name == null ? -1 : +el.dataset.name;
+  });
+  setupEl.addEventListener("focusout", () => {
+    typingGroup = -1;
+  });
   setupEl.addEventListener("input", (ev) => {
     const el = ev.target;
     if (!el.dataset || el.dataset.name == null) return;
@@ -1632,9 +1609,9 @@ function startClass(params) {
     if (stage.kind !== "place") return;
     const who = classState.beat | 0;
     const p = stagePoint(ev);
-    const id = cornerAt(p[0], p[1], classState.used?.[who] || []);
-    if (!id) return;
-    classState.spots[who] = cornerPoint(id);
+    const spot = barycentricWeights(p[0], p[1]);
+    if (!spot) return;
+    classState.spots[who] = spot;
     homeSpots[who] = classState.spots[who];
     rowFor(who);
     saveClass();

@@ -1,5 +1,6 @@
 import {
-  ANNUITY_ROWS, PRACTICE, SAVINGS_STEPS, V2_PROBLEMS, money, practiceScore, roundPoints,
+  ANNUITY_ROWS, INSURANCE_PAYOUT, PRACTICE, SAVINGS_ROWS, SAVINGS_STEPS, V2_PROBLEMS,
+  money, practiceScore, roundPoints,
 } from "./blair.mjs";
 import { drawMascot } from "./mascot.mjs";
 import {
@@ -203,19 +204,18 @@ function drawAnnuityArt(t) {
 function drawQuestion(t, problem, box) {
   const head = sstep(0.1, 0.6, t);
   const x = box?.x ?? 90;
-  const y0 = box?.y ?? 58;
+  const y0 = box?.y ?? 88;
+  const size = box?.size ?? 56;
+  const gap = Math.round(size * 1.28);
   caps(problem.kicker.toUpperCase(), x, y0, { alpha: head, c: "#e9c98a" });
   problem.lines.forEach((row, i) => {
-    const y = y0 + 42 + i * (box ? 36 : 32);
-    const alpha = sstep(0.2, 0.9, t);
-    if (box) fit(row, x, y, box.w, 24, { c: "#d6d1c6", alpha });
-    else {
-      text(row, x, y, {
-        font: '400 24px "Avenir Next", "Helvetica Neue", sans-serif',
-        c: "#d6d1c6",
-        alpha,
-      });
-    }
+    const y = y0 + 64 + i * gap;
+    const alpha = sstep(0.15, 0.7, t);
+    text(row, x, y, {
+      font: `400 ${size}px Didot, Georgia, serif`,
+      c: INK,
+      alpha,
+    });
   });
 }
 
@@ -223,35 +223,47 @@ function dollar(n) {
   return n == null ? "—" : money(n);
 }
 
+function scoreHead(deal) {
+  if (deal === "insurance") return `Insurance: fair price $${money(PRACTICE.insurance)} (within 1%)`;
+  if (deal === "savings") return `Savings: likely accumulated savings $${money(PRACTICE.savingsFuture)} (within 3%)`;
+  if (deal === "annuity") return `Annuity: bad deal. Fair price $${money(PRACTICE.annuityWorth)} (within 1%)`;
+  return "Practice";
+}
+
 function drawScores(t, deal, teams, names) {
   const reveal = sstep(0.2, 0.8, t);
   const n = Math.max(1, teams.length);
   const pitch = n > 8 ? 28 : n > 6 ? 32 : 36;
-  const block = 48 + n * pitch;
-  const y0 = deal == null
-    ? Math.round(250 + Math.max(0, (620 - block) / 2))
-    : Math.min(560, 840 - block);
   const wide = deal == null;
+  const span = wide ? 1360 : 1240;
+  const left = Math.round((1600 - span) / 2);
+  const y0 = 300;
+  if (deal) {
+    text(scoreHead(deal), 800, 180, {
+      font: "400 40px Didot, Georgia, serif", c: INK, align: "center", alpha: reveal,
+    });
+  }
   const cols = wide
-    ? { name: 64, a: 250, b: 460, c: 680, d: 900, round: 1120, total: 1380 }
-    : { name: 72, a: 340, b: 620, round: 960, total: 1260 };
+    ? { name: left, a: left + 190, b: left + 400, c: left + 620, d: left + 840, round: left + 1040, total: left + 1220 }
+    : { name: left, a: left + 280, b: left + 540, round: left + 820, total: left + 1080 };
   caps("TEAM", cols.name, y0, { alpha: reveal });
   if (deal === "insurance") {
     caps("FAIR PRICE", cols.a, y0, { alpha: reveal });
-    caps("DEAL", cols.b, y0, { alpha: reveal });
+    caps("CORRECT", cols.b, y0, { alpha: reveal });
   } else if (deal === "savings") {
     caps("ACCUMULATED", cols.a, y0, { alpha: reveal });
-    caps("TODAY", cols.b, y0, { alpha: reveal });
+    caps("CORRECT", cols.b, y0, { alpha: reveal });
   } else if (deal === "annuity") {
     caps("DEAL", cols.a, y0, { alpha: reveal });
+    caps("FAIR PRICE", cols.b, y0, { alpha: reveal });
   } else {
     caps("INSURANCE", cols.a, y0, { alpha: reveal });
     caps("LATER", cols.b, y0, { alpha: reveal });
     caps("TODAY", cols.c, y0, { alpha: reveal });
     caps("ANNUITY", cols.d, y0, { alpha: reveal });
   }
-  caps(deal == null ? "PRACTICE ROUND" : "SCORED THIS ROUND", cols.round, y0, { alpha: reveal, track: "0.06em" });
-  caps("TOTAL SCORE", cols.total, y0, { alpha: reveal, track: "0.08em" });
+  caps(deal == null ? "PRACTICE" : "ROUND", cols.round, y0, { alpha: reveal });
+  caps("TOTAL", cols.total, y0, { alpha: reveal });
   stroke([[64, y0 + 12], [1560, y0 + 12]], { w: 1.2, c: FAINT, a: 0.3, seed: 8, alpha: reveal });
   const num = n > 8 ? 22 : 28;
   teams.forEach((team, i) => {
@@ -264,14 +276,16 @@ function drawScores(t, deal, teams, names) {
       font: `400 ${num}px Didot, Georgia, serif`, c: color, alpha: reveal,
     });
     if (deal === "insurance") {
-      cell(dollar(team.insurance), cols.a);
-      cell(team.insuranceDeal || "—", cols.b, DIM);
+      cell(dollar(team.insurance), cols.a, scored.insurance ? GOLD : INK);
+      cell(scored.insurance ? "yes" : "no", cols.b, scored.insurance ? GOLD : DIM);
     } else if (deal === "savings") {
-      cell(dollar(team.savingsFuture), cols.a);
-      cell(dollar(team.savingsPresent), cols.b);
+      cell(dollar(team.savingsFuture), cols.a, scored.later ? GOLD : INK);
+      cell(scored.later ? "yes" : "no", cols.b, scored.later ? GOLD : DIM);
     } else if (deal === "annuity") {
       const word = team.annuity || "—";
-      cell(word, cols.a, word === "bad" ? BAD : word === "good" ? GOOD : DIM);
+      const priced = scored.bonus ? GOLD : INK;
+      cell(word, cols.a, scored.deal ? GOLD : DIM);
+      cell(dollar(team.annuityPrice), cols.b, priced);
     } else {
       cell(dollar(team.insurance), cols.a);
       cell(dollar(team.savingsFuture), cols.b);
@@ -404,6 +418,160 @@ export function titleWalker(t) {
   return { x: w.x, y: w.y, s: 148 };
 }
 
+function drawInsuranceDiscount(t) {
+  const payout = INSURANCE_PAYOUT;
+  const discounted = PRACTICE.insuranceDiscount;
+  const fair = PRACTICE.insurance;
+  const steps = [
+    { r: 72, title: `$${money(payout)}`, sub: "promise" },
+    { r: 54, title: `$${money(discounted)}`, sub: "shrink for TIME" },
+    { r: 38, title: `$${money(fair)}`, sub: "shrink for CHANCE" },
+    { r: 30, title: "PRICE", sub: "what it's worth today", gold: true },
+  ];
+  const shown = Math.min(steps.length, 1 + Math.floor(Math.max(0, t) / 0.55));
+  steps.forEach((step, i) => {
+    if (i >= shown) return;
+    const grow = eout(Math.min(1, (t - i * 0.55) / 0.45));
+    const x = 200 + i * 360;
+    const y = 118;
+    const r = step.r * (0.72 + 0.28 * grow);
+    circ(x, y, r, {
+      w: 2.4,
+      c: GOLD,
+      fill: step.gold ? "rgba(212,171,82,.85)" : "rgba(212,171,82,.12)",
+      seed: 60 + i,
+      a: 0.4,
+      alpha: grow,
+    });
+    text(step.title, x, y + r + 28, {
+      font: "400 26px Didot, Georgia, serif", c: step.gold ? GOLD : INK, align: "center", alpha: grow,
+    });
+    text(step.sub, x, y + r + 52, {
+      font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "center", alpha: grow,
+    });
+    if (i < shown - 1) {
+      text("→", x + 180, y + 8, { font: "400 36px Didot, Georgia, serif", c: DIM, align: "center", alpha: grow });
+    }
+  });
+  const a = eout(sstep(1.6, 2.4, t));
+  if (a < 0.02) return;
+  const x0 = 160;
+  const x1 = 1480;
+  const axis = 760;
+  const top = 430;
+  const xOf = (year) => x0 + (x1 - x0) * (year / 30);
+  const yOf = (dollars) => axis - (dollars / payout) * (axis - top);
+  yearAxis(t, axis, x0, x1, 30, 5);
+  const barX = xOf(30);
+  const barTop = yOf(payout);
+  stroke([[barX - 16, axis], [barX + 16, axis], [barX + 16, barTop], [barX - 16, barTop], [barX - 16, axis]], {
+    w: 2, c: GOLD, seed: 40, a: 0.4, alpha: a, fill: "rgba(212,171,82,.35)",
+  });
+  text(`$${money(payout)}`, barX - 28, barTop + 8, {
+    font: "400 26px Didot, Georgia, serif", c: GOLD, align: "right", alpha: a,
+  });
+  const landY = yOf(discounted);
+  stroke([[barX, barTop], [x0 + 16, landY]], { w: 2.2, c: INK, seed: 41, a: 0.5, alpha: a });
+  stroke([[x0, landY], [x0 + 18, landY - 7], [x0 + 14, landY + 12]], {
+    w: 2, c: INK, seed: 44, a: 0.4, alpha: a, fill: INK, close: true,
+  });
+  text("÷ (1.05)³⁰", (barX + x0) / 2, (barTop + landY) / 2 - 18, {
+    font: "400 26px Didot, Georgia, serif", c: INK, align: "center", alpha: a,
+  });
+  text("× 0.10", x0 + 36, landY + 18, {
+    font: "400 22px Didot, Georgia, serif", c: DIM, alpha: a,
+  });
+  text(`$${money(fair)}`, x0 + 120, landY + 4, {
+    font: "400 32px Didot, Georgia, serif", c: GOLD, align: "left", alpha: a,
+  });
+  caps("FAIR PRICE", x0 + 120, landY + 26, { alpha: a, c: GOLD });
+}
+
+function bar(x, ground, w, h, alpha, fill, seed) {
+  if (h < 1 || alpha < 0.02) return;
+  stroke([[x, ground], [x + w, ground], [x + w, ground - h], [x, ground - h], [x, ground]], {
+    w: 1.4, c: GOLD, seed, a: 0.3, alpha, fill, close: true,
+  });
+}
+
+function drawSavingsYears(t) {
+  const a = sstep(0.05, 0.4, t);
+  caps("TIME MACHINE. EACH DEPOSIT GROWS, THEN THEY ADD", 80, 78, { alpha: a, c: "#e9c98a" });
+  const ground = 560;
+  const maxUncut = Math.max(...SAVINGS_ROWS.map((row) => row.uncut));
+  const scale = 250 / maxUncut;
+  const x0 = 90;
+  const gap = 62;
+  SAVINGS_ROWS.forEach((row, i) => {
+    const show = eout(sstep(0.15 + i * 0.12, 0.55 + i * 0.12, t));
+    const x = x0 + i * gap;
+    const full = row.uncut * scale * show;
+    const kept = row.grown * scale * show;
+    if (row.touched) {
+      bar(x, ground, 36, full, show * 0.45, "rgba(243,239,230,.08)", 80 + i);
+      stroke([[x, ground - kept], [x + 36, ground - kept]], { w: 1.6, c: "#e0604f", seed: 90 + i, a: 0.3, alpha: show });
+    }
+    bar(x, ground, 36, kept, show, "rgba(212,171,82,.8)", 100 + i);
+    text(String(row.year), x + 18, ground + 24, {
+      font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "center", alpha: show,
+    });
+  });
+  const last = SAVINGS_ROWS[SAVINGS_ROWS.length - 1];
+  const stack = eout(sstep(1.3, 2.2, t));
+  const totalH = 280 * stack;
+  let y = ground;
+  SAVINGS_ROWS.forEach((row, i) => {
+    const h = totalH * (row.grown / last.total);
+    bar(860, y, 70, h, stack, i < 5 ? "rgba(212,171,82,.45)" : "rgba(212,171,82,.85)", 120 + i);
+    y -= h;
+  });
+  text(`$${money(last.total)}`, 895, ground - totalH - 16, {
+    font: "400 40px Didot, Georgia, serif", c: GOLD, align: "center", alpha: stack,
+  });
+  caps("ADDED UP", 895, ground + 24, { alpha: stack, c: GOLD, align: "center" });
+  const cols = [1080, 1180, 1320];
+  ["YR", "GROWN", "SUM"].forEach((label, i) => caps(label, cols[i], 150, { alpha: a }));
+  SAVINGS_ROWS.forEach((row, i) => {
+    const show = sstep(0.2 + i * 0.08, 0.5 + i * 0.08, t);
+    const y = 178 + i * 28;
+    text(String(row.year), cols[0], y, { font: "400 18px Didot, Georgia, serif", c: INK, alpha: show });
+    text(`$${money(row.grown)}`, cols[1], y, { font: "400 18px Didot, Georgia, serif", c: row.touched ? "#e7b2ab" : GOLD, alpha: show });
+    text(`$${money(row.total)}`, cols[2], y, { font: "400 18px Didot, Georgia, serif", c: GOLD, alpha: show });
+  });
+  text("Years 1–5 show the cut from the year-5 loss.", 80, 640, {
+    font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a,
+  });
+}
+
+function drawAnnuityYears(t, step) {
+  const a = sstep(0, 0.4, t);
+  caps("EVERY YEAR YOU ARE ALIVE, THEN ADD THEM UP", 90, 78, { alpha: a, c: "#e9c98a" });
+  text("Bad deal. $1,000,000 is more than the stream is worth.", 90, 118, {
+    font: '400 28px "Avenir Next", "Helvetica Neue", sans-serif', c: "#ffc9c0", alpha: a,
+  });
+  caps("YEAR", 90, 168, { alpha: a });
+  caps("PAID TO", 240, 168, { alpha: a });
+  caps("PAYMENT", 480, 168, { alpha: a });
+  caps("WORTH TODAY, SO FAR", 760, 168, { alpha: a });
+  const rows = Math.max(0, Math.min(10, step | 0));
+  for (let i = 0; i < rows; i += 1) {
+    const row = ANNUITY_ROWS[i];
+    const y = 210 + i * 48;
+    const show = sstep(0.04 * i, 0.28 + 0.04 * i, t);
+    text(String(row.year), 90, y, { font: "400 32px Didot, Georgia, serif", c: INK, alpha: show });
+    text(row.who, 240, y, { font: "400 32px Didot, Georgia, serif", c: INK, alpha: show });
+    text(`$${money(row.pay)}`, 480, y, { font: "400 32px Didot, Georgia, serif", c: GOLD, alpha: show });
+    text(`$${money(row.total)}`, 760, y, { font: "400 32px Didot, Georgia, serif", c: GOLD, alpha: show });
+  }
+  if (rows >= 10) {
+    const big = eout(sstep(0.2, 0.8, t));
+    text(`$${money(PRACTICE.annuityWorth)}`, 1280, 520, {
+      font: "400 64px Didot, Georgia, serif", c: GOLD, align: "center", alpha: big,
+    });
+    caps("ADD THEM UP", 1280, 570, { alpha: big, c: GOLD, align: "center" });
+  }
+}
+
 export function drawBlairV2(t, deal, options = {}) {
   const teams = options.teams || [];
   const names = options.names || null;
@@ -417,15 +585,20 @@ export function drawBlairV2(t, deal, options = {}) {
   }
   const problem = V2_PROBLEMS.find((item) => item.id === deal) || V2_PROBLEMS[0];
   const step = options.breakdown | 0;
+  const answersAt = deal === "annuity" ? 11 : 2;
+  if (step >= answersAt) {
+    drawScores(t, deal, teams, names);
+    return;
+  }
   if (step <= 0) {
-    drawQuestion(t, problem, problem.id === "insurance" ? { x: 80, y: 70, w: 760 } : null);
-    if (problem.id === "insurance") promptWalker(t, 1180, 640);
-    if (problem.id === "savings") drawBag(1100, 520, 160, { alpha: sstep(0.2, 0.8, t), seed: 11 });
+    drawQuestion(t, problem, { x: 80, y: 88, size: 48 });
+    if (problem.id === "insurance") drawBag(1380, 640, 90, { alpha: sstep(0.3, 0.9, t), seed: 8 });
     if (problem.id === "annuity") {
-      drawBag(1240, 520, 140, { alpha: sstep(0.2, 0.8, t), seed: 14 });
+      for (let i = 0; i < 6; i += 1) drawBag(980 + i * 90, 700, 48, { alpha: sstep(0.2 + i * 0.05, 0.7, t), seed: 20 + i });
     }
     return;
   }
-  drawQuestion(Math.min(t, 2), problem, { x: 80, y: 28, w: 1400 });
-  drawDeck(problem.id, t, step);
+  if (deal === "insurance") drawInsuranceDiscount(t);
+  else if (deal === "savings") drawSavingsYears(t);
+  else drawAnnuityYears(t, step);
 }

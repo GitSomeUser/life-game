@@ -22,12 +22,15 @@ export const CORNER_RETURNS = {
   frugality: { mean: 0.02, sd: 0.06 },
 };
 export const RETURN_FLOOR = -0.5;
-export const PRESTIGE_MULTIPLE = 13;
+export const PRESTIGE_MULTIPLE = 20;
+export const HEALTH_MULTIPLE = 10;
+export const FRUGALITY_MULTIPLE = 3;
+export const LIFE_EXPECTANCY = { health: 95, frugality: 80, prestige: 75 };
 export const SPEND_DISCOUNT = 0.04;
-// Half of each year's spending counts as status spending. A market win is spent in full.
-// These three are the knobs that put about 25 of 100 prestige lives over 13×.
+// The same share of spending counts for every group, so a pure prestige life,
+// which spends the most, still leads an interior blend. Tuned so about 24 of 100 clear 20×.
 export const PRESTIGE = {
-  share: 0.5,
+  share: 0.515,
   payout: 2.7,
   betYears: 1.65,
 };
@@ -88,7 +91,7 @@ export function pillarProfile(point) {
   return {
     sector,
     extremity: t,
-    survival: mix(MILD.survival, corner.survival),
+    survival: survivalTarget(point),
     savingsRate: savings,
     income: Math.round(mix(MILD.income, corner.income)),
     spendRate: 1 - savings,
@@ -96,13 +99,18 @@ export function pillarProfile(point) {
 }
 
 export function lifeClears(sector, life) {
-  const goals = spec.meta.goals;
   if (sector === "health") {
     const alive = life.reached68 != null ? life.reached68 : !life.dead;
+    if (!alive) return false;
+    if (life.startPay > 0) return (life.cashAt68 ?? 0) >= HEALTH_MULTIPLE * life.startPay - 1e-6;
     const ratio = life.ratioAt68 != null ? life.ratioAt68 : life.ratio;
-    return Boolean(alive) && ratio >= goals.healthMultiple - 1e-9;
+    return (ratio || 0) >= HEALTH_MULTIPLE - 1e-9;
   }
-  if (sector === "frugality") return (life.ratio || 0) >= goals.frugalityMultiple - 1e-9;
+  if (sector === "frugality") {
+    if (life.startPay > 0) return (life.cash || 0) >= FRUGALITY_MULTIPLE * life.startPay - 1e-6;
+    return (life.ratio || 0) >= FRUGALITY_MULTIPLE - 1e-9;
+  }
+  if (life.startPay > 0) return (life.spendPV || 0) >= PRESTIGE_MULTIPLE * life.startPay - 1e-6;
   return (life.spendMultiple || 0) >= PRESTIGE_MULTIPLE - 1e-9;
 }
 
@@ -126,8 +134,6 @@ function lifeSeed(seed, index) {
   return (Math.imul((seed | 0) ^ 0x9e3779b9, index + 1) ^ 0x85ebca6b) >>> 0 || 1;
 }
 
-const LIVE = { health: 0.92, frugality: 0.85, prestige: 0.78 };
-
 function dotWeights(point) {
   const h = Math.max(0, point?.h || 0);
   const w = Math.max(0, point?.w || 0);
@@ -136,9 +142,71 @@ function dotWeights(point) {
   return { h: h / sum, w: w / sum, f: f / sum };
 }
 
-export function survivalTarget(point) {
+export function expectancyTarget(point) {
   const { h, w, f } = dotWeights(point);
-  return LIVE.health * h + LIVE.prestige * w + LIVE.frugality * f;
+  return LIFE_EXPECTANCY.health * h + LIFE_EXPECTANCY.prestige * w + LIFE_EXPECTANCY.frugality * f;
+}
+
+function rawQ(point, age) {
+  const start = spec.meta.ageStart;
+  if (age < start || age >= 100) return age >= 100 ? 1 : 0;
+  if (age < spec.meta.ageEnd) {
+    const i = age - start;
+    const share = annuityShare(point);
+    const life = spec.mortality.life.q[i] || 0;
+    const annuity = spec.mortality.annuity.q[i] || 0;
+    return Math.min(0.999, Math.max(0, (1 - share) * life + share * annuity));
+  }
+  return Math.min(0.95, laterHazard(age) * retireScale(point));
+}
+
+function scaledQ(q, k) {
+  if (!(q > 0)) return 0;
+  return Math.min(0.999, 1 - (1 - Math.min(0.999, q)) ** k);
+}
+
+function meanAge(point, k) {
+  let alive = 1;
+  let mean = 0;
+  for (let age = spec.meta.ageStart; age < 100; age += 1) {
+    const q = scaledQ(rawQ(point, age), k);
+    mean += age * alive * q;
+    alive *= 1 - q;
+  }
+  return mean + 100 * alive;
+}
+
+const scaleCache = new Map();
+
+export function mortalityScale(point) {
+  const { h, w, f } = dotWeights(point);
+  const key = `${h.toFixed(5)}:${w.toFixed(5)}:${f.toFixed(5)}`;
+  const hit = scaleCache.get(key);
+  if (hit != null) return hit;
+  const target = expectancyTarget(point);
+  let lo = 0.01;
+  let hi = 20;
+  for (let i = 0; i < 32; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (meanAge(point, mid) > target) lo = mid;
+    else hi = mid;
+  }
+  const k = (lo + hi) / 2;
+  scaleCache.set(key, k);
+  return k;
+}
+
+export function expectedAge(point) {
+  return meanAge(point, mortalityScale(point));
+}
+
+export function survivalTarget(point) {
+  const k = mortalityScale(point);
+  let alive = 1;
+  for (let age = spec.meta.ageStart; age < spec.meta.ageEnd; age += 1) {
+    alive *= 1 - scaledQ(rawQ(point, age), k);
+  }
+  return alive;
 }
 
 function annuityShare(point) {
@@ -146,40 +214,16 @@ function annuityShare(point) {
   return h + 0.5 * f;
 }
 
-const hazardCache = new Map();
-
 export function hazardTable(point) {
-  const { h, w, f } = dotWeights(point);
-  const key = `${h.toFixed(6)}:${w.toFixed(6)}:${f.toFixed(6)}`;
-  const cached = hazardCache.get(key);
-  if (cached) return cached;
-  const share = annuityShare(point);
-  const target = survivalTarget(point);
   const start = spec.meta.ageStart;
-  const life = spec.mortality.life.q;
-  const annuity = spec.mortality.annuity.q;
-  const raw = [];
-  let logS = 0;
-  for (let age = start; age < spec.meta.ageEnd; age += 1) {
-    const i = age - start;
-    const q = (1 - share) * life[i] + share * annuity[i];
-    raw.push(Math.min(0.999, Math.max(0, q)));
-    logS += Math.log(1 - raw[raw.length - 1]);
-  }
-  const k = logS === 0 ? 1 : Math.log(target) / logS;
-  const table = {
-    start,
-    q: raw.map((q) => 1 - (1 - q) ** k),
-  };
-  hazardCache.set(key, table);
-  return table;
+  const q = [];
+  for (let age = start; age < spec.meta.ageEnd; age += 1) q.push(yearHazard(point, age));
+  return { start, q };
 }
 
 export function yearHazard(point, age) {
-  const table = hazardTable(point);
-  const i = age - table.start;
-  if (i < 0 || i >= table.q.length) return 0;
-  return table.q[i];
+  if (age >= 100) return 1;
+  return scaledQ(rawQ(point, age), mortalityScale(point));
 }
 
 function agesEntered(state, roll) {
@@ -276,7 +320,7 @@ function advance(point, state, rng) {
   return { ...lived, phase: "ended", death: { age: deathAge, q } };
 }
 
-export const SAVE = { health: 0.19, prestige: 0.12, frugality: 0.26 };
+export const SAVE = { health: 0.081, prestige: 0.04, frugality: 0.058 };
 
 // One heavy bet, around age 42. Prestige takes it most of the time. A win is spent.
 function careerStake(point, rng, age, pay, cash) {
@@ -294,9 +338,8 @@ function careerBetAge(age) {
   return age >= 42 && age < 50 ? age : null;
 }
 
-function countedShare(point) {
-  const { w } = dotWeights(point);
-  return 1 - w * (1 - PRESTIGE.share);
+function countedShare() {
+  return PRESTIGE.share;
 }
 
 // A winning stake is spent, not added to accumulated savings. The payout is the
@@ -404,7 +447,7 @@ function retireScale(point) {
 
 // Each retirement year spends a slice of the pile. The slice is above that corner's
 // typical return, so the average line falls. Prestige's slice is wider.
-export const RETIRE_SPEND = { health: 0.13, frugality: 0.063, prestige: 0.18 };
+export const RETIRE_SPEND = { health: 0.20, frugality: 0.045, prestige: 0.16 };
 
 function retirementDraw(point, cash) {
   const { h, w, f } = dotWeights(point);
@@ -431,7 +474,7 @@ function drawRetirement(point, state, rng) {
     death: { age, q, retired: true },
   });
   while (age < 100) {
-    const q = Math.min(0.95, laterHazard(age) * retireScale(point));
+    const q = yearHazard(point, age);
     if (rng() < q) return finish(q, careSpell(age, rng));
     const rate = yearReturn(point, rng);
     const grown = cash * (1 + rate);

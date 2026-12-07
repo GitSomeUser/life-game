@@ -1,7 +1,7 @@
 import { cleanDeal, practiceScore } from "./blair.mjs";
 import { guessPoint, pillarProfile, runPillar } from "./pillar.mjs";
 import { successRule } from "./success.mjs";
-import { closestAwards, cornerId } from "./v3.mjs";
+import { strongestCorner } from "./v3.mjs";
 
 // A separate key, so a class saved by the earlier build in this browser is left alone.
 export const STORAGE_KEY = "lifespan-plus-class-2";
@@ -99,24 +99,19 @@ export function blankClass(count = 6, order = "triangle") {
   };
 }
 
-// Round 1 is names, one corner each, the summary, the three problems, the scoreboard, then three cards.
-// A later round skips practice and opens on the triangle, then the summary.
+// Round 1 is names, a click anywhere in the triangle, then practice, then the game.
+// A later round skips practice and opens on the triangle.
 export function stages(count, _order = "triangle", round = 1) {
   const n = clampCount(count);
   const lives = Array.from({ length: n }, (_, i) => ({ kind: "lives", team: i }));
-  const tail = [...lives, { kind: "round" }, { kind: "podium" }];
-  if ((round | 0) > 1) return [{ kind: "place" }, { kind: "summary" }, ...tail];
+  const tail = [{ kind: "goal" }, { kind: "attributes" }, ...lives, { kind: "round" }, { kind: "podium" }];
+  if ((round | 0) > 1) return [{ kind: "place" }, ...tail];
   return [
     { kind: "setup" },
     { kind: "place" },
-    { kind: "summary" },
     { kind: "problem", deal: "insurance" },
     { kind: "problem", deal: "savings" },
     { kind: "problem", deal: "annuity" },
-    { kind: "scoreboard" },
-    { kind: "card", id: "warm" },
-    { kind: "card", id: "hundred" },
-    { kind: "card", id: "game" },
     ...tail,
   ];
 }
@@ -190,8 +185,13 @@ export function blairScores(answers) {
   return answers.map((row) => practiceScore(numericAnswer(row)).total);
 }
 
+// Question, then the chart, then the answers. Annuity lists ten years before the answers.
 export function breakdownSteps(deal) {
-  return deal === "annuity" ? 10 : 1;
+  return deal === "annuity" ? 11 : 2;
+}
+
+function bandAwards(guesses, reached) {
+  return (guesses || []).map((guess, i) => (guess == null || reached?.[i] == null ? 0 : guessPoint(guess, reached[i])));
 }
 
 // Start arms the countdown and leaves the stage where it is.
@@ -219,16 +219,16 @@ export function resetProgress(state) {
 
 export function scoreTotals(state, reached) {
   const practice = blairScores(state.answers || []);
-  const now = closestAwards(state.guesses, reached);
+  const now = bandAwards(state.guesses, reached);
   return practice.map((p, i) => p + (state.awards?.[i] || 0) + (now[i] || 0));
 }
 
 export function anotherRound(state, reached) {
-  const now = closestAwards(state.guesses, reached);
+  const now = bandAwards(state.guesses, reached);
   const awards = (state.spots || []).map((_, i) => (state.awards?.[i] || 0) + (now[i] || 0));
   const used = (state.spots || []).map((spot, i) => {
     const prev = Array.isArray(state.used?.[i]) ? state.used[i].slice() : [];
-    const id = cornerId(spot);
+    const id = strongestCorner(spot);
     if (id && !prev.includes(id)) prev.push(id);
     return prev;
   });

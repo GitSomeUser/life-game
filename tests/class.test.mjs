@@ -41,26 +41,26 @@ test("team count runs from 1 to 10", () => {
   assert.equal(clampCount(14), 10);
   assert.equal(clampCount("x"), 6);
   assert.equal(blankClass(1).answers.length, 1);
-  assert.equal(stages(1).length, 13);
-  assert.equal(stages(10).length, 22);
+  assert.equal(stages(1).length, 10);
+  assert.equal(stages(10).length, 19);
   const grown = resize(blankClass(2), 5);
   assert.equal(grown.names.length, 5);
   assert.equal(grown.spots.length, 5);
 });
 
-test("round one is names, one corner, practice, then the lives", () => {
+test("round one is names, a click in the triangle, practice, then the lives", () => {
   const tri = stages(6).map((s) => s.kind);
-  assert.deepEqual(tri.slice(0, 10), ["setup", "place", "summary", "problem", "problem", "problem", "scoreboard", "card", "card", "card"]);
-  assert.deepEqual(tri.slice(10), ["lives", "lives", "lives", "lives", "lives", "lives", "round", "podium"]);
+  assert.deepEqual(tri.slice(0, 7), ["setup", "place", "problem", "problem", "problem", "goal", "attributes"]);
+  assert.deepEqual(tri.slice(7), ["lives", "lives", "lives", "lives", "lives", "lives", "round", "podium"]);
   assert.deepEqual(stages(6, "blair").map((s) => s.kind), tri);
   const later = stages(6, "triangle", 2).map((s) => s.kind);
   assert.equal(later[0], "place");
-  assert.equal(later[1], "summary");
+  assert.equal(later[1], "goal");
   assert.equal(later.filter((kind) => kind === "problem").length, 0);
-  assert.equal(indexOfKind(6, "scoreboard"), 6);
-  assert.equal(indexOfLives(6, 0), 10);
-  assert.equal(indexOfLives(6, 5), 15);
-  assert.equal(indexOfLives(6, 0, "triangle", 2), 2);
+  assert.equal(indexOfKind(6, "goal"), 5);
+  assert.equal(indexOfLives(6, 0), 7);
+  assert.equal(indexOfLives(6, 5), 12);
+  assert.equal(indexOfLives(6, 0, "triangle", 2), 3);
   assert.equal(stageAt({ ...blankClass(6), stage: 1 }).kind, "place");
   assert.equal(blankClass(6, "nonsense").order, "triangle");
 });
@@ -113,8 +113,8 @@ test("the success rule is one function of the dot", () => {
   assert.equal(frugal.pillar, "frugality");
   assert.equal(frugal.clear({ dead: true, ratio: 3, spent: 0 }), true);
   const prestige = successRule({ h: 0, w: 1, f: 0 });
-  assert.equal(prestige.clear({ dead: true, ratio: 0, spendMultiple: 13 }), true);
-  assert.equal(prestige.clear({ dead: false, ratio: 40, spendMultiple: 12.99 }), false);
+  assert.equal(prestige.clear({ dead: true, ratio: 0, startPay: 100, spendPV: 2000 }), true);
+  assert.equal(prestige.clear({ dead: false, ratio: 40, startPay: 100, spendPV: 1999 }), false);
 });
 
 test("the timer beeps once at 1:00, twice at 0:30, three times at 0:10", () => {

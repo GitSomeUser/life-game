@@ -6,8 +6,8 @@ export const VERTS = {
   frugality: [340, 680],
 };
 
-// Far enough to catch a click on a corner, short of the dead center.
-export const CORNER_REACH = 170;
+// A click a hair outside the stroke still counts. Farther out is a miss.
+export const BARY_SLACK = 0.02;
 
 export const CORNER_ASK = {
   health: "How many were able to retire?",
@@ -31,20 +31,44 @@ export function cornerId(spot) {
   return null;
 }
 
-// A click counts only when it lands on one corner. The center, and a corner already used, return null.
-export function cornerAt(x, y, blocked = []) {
-  let best = null;
-  let bestD = Infinity;
-  for (const [id, p] of Object.entries(VERTS)) {
-    const d = Math.hypot(x - p[0], y - p[1]);
-    if (d < bestD) {
-      bestD = d;
-      best = id;
-    }
-  }
-  if (best == null || bestD > CORNER_REACH) return null;
-  if (blocked.includes(best)) return null;
-  return best;
+function triArea(a, b, c) {
+  return (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+}
+
+// Weights sum to 1 inside the triangle. Outside, including a used corner, is not special: null.
+export function barycentricWeights(x, y) {
+  const H = VERTS.health;
+  const P = VERTS.prestige;
+  const F = VERTS.frugality;
+  const den = triArea(H, P, F);
+  if (!den) return null;
+  const p = [x, y];
+  let h = triArea(p, P, F) / den;
+  let w = triArea(H, p, F) / den;
+  let f = triArea(H, P, p) / den;
+  if (h < -BARY_SLACK || w < -BARY_SLACK || f < -BARY_SLACK) return null;
+  h = Math.max(0, h);
+  w = Math.max(0, w);
+  f = Math.max(0, f);
+  const sum = h + w + f || 1;
+  return { h: h / sum, w: w / sum, f: f / sum };
+}
+
+// The success question follows the heaviest corner. A tie keeps the earlier name.
+export function strongestCorner(point) {
+  if (!point) return null;
+  const ranked = [
+    ["health", point.h || 0],
+    ["frugality", point.f || 0],
+    ["prestige", point.w || 0],
+  ];
+  ranked.sort((a, b) => b[1] - a[1]);
+  return ranked[0][1] > 0 ? ranked[0][0] : null;
+}
+
+// Inside the triangle, the click is that point's strongest corner. Outside is null.
+export function cornerAt(x, y) {
+  return strongestCorner(barycentricWeights(x, y));
 }
 
 export function withinPct(guess, anchor, pct) {

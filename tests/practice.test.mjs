@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ANNUITY_ROWS, PRACTICE, SAVINGS_STEPS, V2_PROBLEMS, practiceScore, roundPoints } from "../src/blair.mjs";
+import { ANNUITY_ROWS, PRACTICE, SAVINGS_ROWS, SAVINGS_STEPS, V2_PROBLEMS, practiceScore, roundPoints } from "../src/blair.mjs";
 import { numericAnswer } from "../src/class.mjs";
 
 test("the practice anchors are the rounded expected values", () => {
@@ -46,6 +46,20 @@ test("tolerances score 1 inside the band and 0 outside it", () => {
   assert.equal(practiceScore({ annuity: "bad" }).annuity, 1);
   assert.equal(practiceScore({ annuityPrice: Math.round(PRACTICE.annuityWorth * 1.02) }).bonus, 0);
   assert.equal(practiceScore({}).total, 0);
+});
+
+test("both practice answers are the closed form, and the questions name the product", () => {
+  const insurance = V2_PROBLEMS.find((problem) => problem.id === "insurance").lines.join(" ");
+  const annuity = V2_PROBLEMS.find((problem) => problem.id === "annuity").lines.join(" ");
+  assert.match(insurance, /Policy pays \$1,000,000 at the end of 30 years/);
+  assert.match(insurance, /What's a fair price to pay the insurance company\?/);
+  assert.equal(PRACTICE.insurance, 23138);
+  assert.match(annuity, /\$100,000 at the end of every year/);
+  assert.match(annuity, /asks \$1,000,000/);
+  assert.equal(PRACTICE.annuityDeal, "bad");
+  assert.equal(SAVINGS_ROWS.length, 10);
+  assert.equal(SAVINGS_ROWS[0].deposit, 10000);
+  assert.equal(SAVINGS_ROWS.at(-1).total, PRACTICE.savingsFuture);
 });
 
 test("students are not shown a formula", () => {

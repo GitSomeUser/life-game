@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  assignSector, calibrate, extremity, guessPoint, hazardTable, pillarProfile, playLife, runPillar, survivalTarget,
+  assignSector, calibrate, expectedAge, extremity, guessPoint, hazardTable, pillarProfile, playLife, runPillar, survivalTarget,
 } from "../src/pillar.mjs";
 import { choicePlan, STUDY } from "../src/policy.mjs";
 
@@ -28,21 +28,21 @@ test("corner stats are the targets, and a nearer dot is more extreme", () => {
   const health = pillarProfile(CORNERS.health);
   const frugal = pillarProfile(CORNERS.frugality);
   const prestige = pillarProfile(CORNERS.prestige);
-  assert.ok(Math.abs(health.survival - 0.92) < 1e-9);
-  assert.ok(Math.abs(health.savingsRate - 0.19) < 1e-9);
+  assert.ok(Math.abs(expectedAge(CORNERS.health) - 95) < 0.4);
+  assert.ok(Math.abs(health.savingsRate - 0.081) < 1e-9);
   assert.equal(health.income, 75000);
-  assert.ok(Math.abs(frugal.survival - 0.85) < 1e-9);
-  assert.ok(Math.abs(frugal.savingsRate - 0.26) < 1e-9);
+  assert.ok(Math.abs(expectedAge(CORNERS.frugality) - 80) < 0.4);
+  assert.ok(Math.abs(frugal.savingsRate - 0.058) < 1e-9);
   assert.equal(frugal.income, 74000);
-  assert.ok(Math.abs(prestige.survival - 0.78) < 1e-9);
-  assert.ok(Math.abs(prestige.savingsRate - 0.12) < 1e-9);
+  assert.ok(Math.abs(expectedAge(CORNERS.prestige) - 75) < 0.4);
+  assert.ok(Math.abs(prestige.savingsRate - 0.04) < 1e-9);
   assert.ok(prestige.spendRate > health.spendRate && prestige.spendRate > frugal.spendRate);
-  assert.ok(prestige.spendRate > 0.85 && prestige.spendRate < 0.91);
+  assert.ok(prestige.spendRate > 0.9);
   assert.equal(prestige.income, 114000);
   assert.ok(prestige.income > health.income);
   const mid = pillarProfile({ h: 0.6, w: 0.2, f: 0.2 });
   assert.equal(mid.sector, "health");
-  assert.ok(mid.survival > 0.78 && mid.survival < 0.92);
+  assert.ok(expectedAge({ h: 0.6, w: 0.2, f: 0.2 }) > 75 && expectedAge({ h: 0.6, w: 0.2, f: 0.2 }) < 95);
   const low = Math.min(health.savingsRate, frugal.savingsRate, prestige.savingsRate);
   const high = Math.max(health.savingsRate, frugal.savingsRate, prestige.savingsRate);
   assert.ok(mid.savingsRate > low && mid.savingsRate < high);
@@ -80,28 +80,23 @@ test("a corner's choices are the stated habits, and an interior dot blends them"
   assert.ok(Math.abs(mid.healthCover - 0.5) < 1e-9);
 });
 
-test("sector survival follows the tables, and the chart rates add to one", () => {
-  const expect = {
-    health: 0.92,
-    frugality: 0.85,
-    prestige: 0.78,
-  };
+test("life expectancy is 95, 80, and 75, and the hazard table matches it", () => {
+  const expect = { health: 95, frugality: 80, prestige: 75 };
   for (const [name, point] of Object.entries(CORNERS)) {
     const table = hazardTable(point);
     const product = table.q.reduce((s, q) => s * (1 - q), 1);
-    assert.ok(Math.abs(product - expect[name]) < 1e-9, `${name} ${product}`);
-    assert.ok(Math.abs(survivalTarget(point) - expect[name]) < 1e-9);
+    assert.ok(Math.abs(product - survivalTarget(point)) < 1e-9, `${name} ${product}`);
+    assert.ok(Math.abs(expectedAge(point) - expect[name]) < 0.4, `${name} ${expectedAge(point)}`);
   }
   const center = { h: 1 / 3, w: 1 / 3, f: 1 / 3 };
-  const centerProduct = hazardTable(center).q.reduce((s, q) => s * (1 - q), 1);
-  assert.ok(Math.abs(centerProduct - (0.92 + 0.85 + 0.78) / 3) < 1e-9, centerProduct);
+  assert.ok(Math.abs(expectedAge(center) - (95 + 80 + 75) / 3) < 0.4);
   const life = playLife(CORNERS.frugality, 42);
   if (life.pay > 0) assert.ok(Math.abs(life.savingsRate + life.spendRate - 1) < 1e-9);
   const run = runPillar(CORNERS.prestige, 80, 9000);
   assert.ok(Math.abs(run.realized.savingsRate + run.realized.spendRate - 1) < 1e-9);
   const deadAges = run.lives.filter((row) => row.dead).map((row) => row.age);
   assert.ok(new Set(deadAges).size >= 5, `deaths should spread, saw ${deadAges.join(",")}`);
-  assert.ok(run.realized.survival < 0.92 && run.realized.survival > 0.5);
+  assert.ok(run.realized.survival > 0.25 && run.realized.survival < 0.98);
 });
 
 test("the same seed replays, and health wins are not survival", () => {
