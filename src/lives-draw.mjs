@@ -694,37 +694,27 @@ export function drawPodium(t, rows) {
 }
 
 function curvePoints(curve, xOf, yOf) {
-  return curveSegments(curve, xOf, yOf, 0).runs.flat();
+  return traceCurve(curve, xOf, yOf, 0).pts;
 }
 
-// A career bet can zero the pile in one year. Drawing that cliff, many times
-// at the same age, paints a solid wedge. Break the line and mark a capped peak.
-function curveSegments(curve, xOf, yOf, cap) {
-  const runs = [[]];
+// One continuous stroke. Cash above the cap rides the top edge, and the first
+// year of each excursion is a tick for the off-chart legend.
+function traceCurve(curve, xOf, yOf, cap) {
+  const pts = [];
   const marks = [];
   let lastAge = -1;
-  let marked = false;
+  let riding = false;
   for (const point of curve || []) {
     if (point.age < 18 || point.age > 100) continue;
     if (point.age === lastAge) continue;
     lastAge = point.age;
-    const cash = point.cash || 0;
-    const over = cap > 0 && cash > cap + 1;
-    if (over) {
-      if (!marked) marks.push(xOf(point.age));
-      marked = true;
-      if (runs[runs.length - 1].length) runs.push([]);
-      continue;
-    }
-    marked = false;
-    const pt = [xOf(point.age), yOf(cash)];
-    const run = runs[runs.length - 1];
-    const prev = run[run.length - 1];
-    // A career bet that empties the pile is a gap, not a solid vertical.
-    if (prev && Math.abs(pt[1] - prev[1]) > 56) runs.push([pt]);
-    else run.push(pt);
+    const cash = Math.max(0, point.cash || 0);
+    const over = cap > 0 && cash > cap;
+    pts.push([xOf(point.age), yOf(over ? cap : cash)]);
+    if (over && !riding) marks.push(xOf(point.age));
+    riding = over;
   }
-  return { runs: runs.filter((run) => run.length > 1), marks };
+  return { pts, marks };
 }
 
 function peakCap(curves) {
@@ -732,13 +722,12 @@ function peakCap(curves) {
   for (const curve of curves) {
     let peak = 0;
     for (const point of curve || []) peak = Math.max(peak, point.cash || 0);
-    peaks.push(peak);
+    if (peak > 0) peaks.push(peak);
   }
   if (!peaks.length) return 1;
   const sorted = peaks.slice().sort((a, b) => a - b);
-  const tallest = sorted[sorted.length - 1];
-  const typical = sorted[Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * 0.92))];
-  return tallest <= typical * 1.12 ? Math.max(tallest, 1) : Math.max(typical, 1);
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * 0.95) - 1));
+  return Math.max(sorted[idx], 1);
 }
 
 function drawAxisLabels(xOf, alpha) {
@@ -819,24 +808,24 @@ export function drawEnding(t, row, phase, options = {}) {
     return;
   }
   stroke([[120, 700], [1520, 700]], { w: 1.4, c: FAINT, a: 0.8, seed: 2, alpha: a });
-  const plotTop = 248;
+  const plotTop = cap > 0 ? yOf(cap) : 260;
   if (phase === "hundred") {
     const drawn = eout(sstep(0.15, 2.4, t));
     const marks = [];
     ctx.save();
     ctx.beginPath();
-    ctx.rect(100, plotTop, 1440, 460);
+    ctx.rect(100, plotTop - 6, 1440, 720 - (plotTop - 6));
     ctx.clip();
     faint.forEach((curve, i) => {
-      const parts = curveSegments(curve, xOf, yOf, cap);
-      parts.runs.forEach((pts, k) => {
-        stroke(pts, {
-          w: 1.25, c: INK, a: 0.15, seed: 60 + i * 3 + k, alpha: sstep(0.05, 0.35, t), f: drawn,
+      const traced = traceCurve(curve, xOf, yOf, cap);
+      if (traced.pts.length > 1) {
+        stroke(traced.pts, {
+          w: 1.25, c: INK, a: 0.35, seed: 60 + i, alpha: sstep(0.05, 0.35, t), f: drawn,
         });
-      });
-      marks.push(...parts.marks);
+      }
+      marks.push(...traced.marks);
     });
-    const avg = curvePoints(line, xOf, yOf);
+    const avg = traceCurve(line, xOf, yOf, cap).pts;
     const avgDrawn = eout(sstep(0.3, 2.2, t));
     if (avg.length > 1) {
       stroke(avg, { w: 2.4, c: GOLD, a: 0.4, seed: 4, alpha: sstep(0.05, 0.35, t), f: avgDrawn });

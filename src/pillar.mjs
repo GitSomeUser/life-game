@@ -293,7 +293,7 @@ function tally(state) {
     propertyCover: Boolean(state.propertyCover),
     bet: Boolean(state.careerBet) || (state.log || []).some((entry) => entry.t === "decision" && entry.choice === "market" && entry.value === "yes"),
     lend: (state.log || []).some((entry) => entry.t === "decision" && entry.choice === "venture" && entry.value === "yes"),
-    own: (state.log || []).some((entry) => entry.t === "decision" && entry.choice === "home" && entry.value === "yes"),
+    own: Boolean(state.ownedHome) || (state.log || []).some((entry) => entry.t === "decision" && entry.choice === "home" && entry.value === "yes"),
     bills: state.bills || 0,
     careYears: state.careYears || 0,
   };
@@ -329,10 +329,27 @@ export const ANNUAL_PREMIUM = { health: 0.035, property: 0.022 };
 // Uninsured health and property losses use the board amount, scaled so a high
 // saver still feels the hit. A covered life pays none of it.
 export const UNINSURED = 1.5;
-// One uninsured loss in the early 40s, in years of that year's pay.
-// Covered lives skip it, and a prestige-led life skips it so the bet is unchanged.
-// It is why a frugal death in the 40s can leave little behind.
-export const UNINSURED_SHOCK = 5;
+// An uninsured life may take one loss. The age is spread from 30 to 65 and the
+// size varies, so the hundred does not drop on the same year. Covered lives skip
+// it, and a prestige-led life skips it so the bet is unchanged.
+export const SHOCK_CHANCE = 0.54;
+export const SHOCK_AGE = { min: 30, max: 65 };
+export const SHOCK_YEARS = { min: 8, max: 22 };
+
+function shockPlan(state) {
+  const rng = mulberry(((state.housingState || 1) ^ 0x27d4eb2f) | 0);
+  const span = SHOCK_AGE.max - SHOCK_AGE.min + 1;
+  return {
+    hit: rng() < SHOCK_CHANCE,
+    age: SHOCK_AGE.min + Math.floor(rng() * span),
+    years: SHOCK_YEARS.min + rng() * (SHOCK_YEARS.max - SHOCK_YEARS.min),
+  };
+}
+
+function homeUnit(state) {
+  const rng = mulberry(((state.housingState || 1) ^ 0x51a7c3) | 0);
+  return rng();
+}
 
 // One heavy bet, around age 42. Prestige takes it most of the time. A win is spent.
 function careerStake(point, rng, age, pay, cash) {
@@ -529,6 +546,12 @@ function bank(state, cashBefore, logFrom, rate, point, rng) {
   let careerBet = Boolean(state.careerBet);
   let betResolved = Boolean(state.betResolved);
   let shockTaken = Boolean(state.shockTaken);
+  let shockPlanned = Boolean(state.shockPlanned);
+  let shockHit = Boolean(state.shockHit);
+  let shockAge = state.shockAge || 0;
+  let shockYears = state.shockYears || 0;
+  let homeDecided = Boolean(state.homeDecided);
+  let ownedHome = Boolean(state.ownedHome);
   for (const year of years) {
     const drawn = yearReturn(point, rng);
     cash *= 1 + drawn;
@@ -567,9 +590,22 @@ function bank(state, cashBefore, logFrom, rate, point, rng) {
     }
     const ageNow = year.age ?? 0;
     const prestigeLed = (point.w || 0) > (point.h || 0) && (point.w || 0) > (point.f || 0);
-    if (!shockTaken && !state.healthCover && !prestigeLed && ageNow >= 40 && ageNow <= 43 && pay > 0) {
-      cash = Math.max(0, cash - pay * UNINSURED_SHOCK);
+    const exposed = !state.healthCover && !prestigeLed;
+    if (!shockPlanned && exposed && ageNow >= SHOCK_AGE.min) {
+      const plan = shockPlan(state);
+      shockPlanned = true;
+      shockHit = plan.hit;
+      shockAge = plan.age;
+      shockYears = plan.years;
+    }
+    if (shockHit && !shockTaken && ageNow >= shockAge && pay > 0) {
+      cash = Math.max(0, cash - pay * shockYears);
       shockTaken = true;
+    }
+    if (!homeDecided && ageNow >= 34) {
+      homeDecided = true;
+      const p = choicePlan(point).own;
+      ownedHome = p >= 1 || (p > 0 && homeUnit(state) < p);
     }
     spendPV += spend / (1 + SPEND_DISCOUNT) ** k;
     spendDollars += spend;
@@ -618,6 +654,12 @@ function bank(state, cashBefore, logFrom, rate, point, rng) {
     careerBet,
     betResolved,
     shockTaken,
+    shockPlanned,
+    shockHit,
+    shockAge,
+    shockYears,
+    homeDecided,
+    ownedHome,
     contributed: (state.contributed || 0) + contribution,
     notesBanked,
     premiumBanked: true,

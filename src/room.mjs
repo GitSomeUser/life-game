@@ -865,16 +865,22 @@ function drawAttributes(t, names) {
       pct(profile.savingsRate),
       pct(plan.healthCover),
       pct(plan.stock),
-      pct(plan.own),
+      pct(ownedShare(i)),
       String(Math.round(expectedAge(spot))),
     ];
     cells.forEach((value, k) => {
       text(value, xs[k + 1], y, { font: "400 26px Didot, Georgia, serif", c: INK, alpha: a });
     });
   }
-  text("Save is the share of pay set aside from age 25.", 64, Math.min(820, 230 + n * pitch + 40), {
+  text("Save is the share of pay set aside from age 25. Home is the share of the hundred who owned one.", 64, Math.min(820, 230 + n * pitch + 40), {
     font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a,
   });
+}
+
+function ownedShare(team) {
+  const lives = rowFor(team)?.run?.lives || [];
+  if (!lives.length) return 0;
+  return lives.filter((life) => life.own).length / lives.length;
 }
 
 function drawLookup(t, row, team) {
@@ -894,11 +900,11 @@ function drawLookup(t, row, team) {
     [sheet.kind === "spending" ? "Pay growth, discount" : "Interest", sheet.kind === "spending" ? "2%, 4%" : `${(sheet.interest * 100).toFixed(1)}%`],
   ];
   facts.forEach((pair, i) => {
-    const y = 140 + i * 52;
+    const y = 132 + i * 78;
     text(pair[0], 64, y, {
       font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a,
     });
-    text(pair[1], 64, y + 28, { font: "400 28px Didot, Georgia, serif", c: INK, alpha: a });
+    text(pair[1], 64, y + 36, { font: "400 28px Didot, Georgia, serif", c: INK, alpha: a });
   });
   const formula = sheet.kind === "spending"
     ? [
@@ -914,7 +920,7 @@ function drawLookup(t, row, team) {
       "÷ interest",
     ];
   formula.forEach((line, i) => {
-    text(line, 64, 400 + i * 34, {
+    text(line, 64, 460 + i * 34, {
       font: i < 2 ? "400 22px Didot, Georgia, serif" : '400 22px "Avenir Next", "Helvetica Neue", sans-serif',
       c: INK, alpha: a,
     });
@@ -951,8 +957,9 @@ function drawLookup(t, row, team) {
   stroke(line, { w: 2.4, c: GOLD, seed: 8, a: 0.5, alpha: a, smooth: true });
   const at = xOf(Math.min(mark, xmax));
   stroke([[at, y0], [at, y1]], { w: 1.2, c: INK, seed: 9, a: 0.45, alpha: a });
-  text(`bar ${mark}×`, at, y1 + 22, {
-    font: "400 20px Didot, Georgia, serif", c: INK, align: "center", alpha: a,
+  const barPast = at + 150 > x1;
+  text(`bar ${mark}×`, barPast ? at - 14 : at + 14, y1 + 22, {
+    font: "400 20px Didot, Georgia, serif", c: INK, align: barPast ? "right" : "left", alpha: a,
   });
   const entered = classState.worked?.[team];
   if (entered != null && Number.isFinite(Number(entered))) {
