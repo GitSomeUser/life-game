@@ -7,7 +7,8 @@ import { titleWalker } from "./blair-v2.mjs";
 import { drawMascot, mascotHref, mascotImage } from "./mascot.mjs";
 import { buildRound, FOCUS } from "./span.mjs";
 import { drawEnding, drawPodium, drawRun, frameCamera, toStage, WALK_AT, SCORE_AT } from "./lives-draw.mjs";
-import { LIFE_PHASES, GOAL_MARK, averageCurve, dollars as sheetDollars, lifeMultiple, livesAtLeast, teamSheet } from "./ending.mjs";
+import { LIFE_PHASES, GOAL_MARK, averageCurve, dollars as sheetDollars, teamSheet } from "./ending.mjs";
+import { referenceCount, referenceMax, worksheet } from "./reference.mjs";
 import { expectedAge, pillarProfile } from "./pillar.mjs";
 import { choicePlan } from "./policy.mjs";
 import { GOAL_FLASH, GOAL_OPENING, successRule } from "./success.mjs";
@@ -820,8 +821,8 @@ function drawAttributes(t, names) {
   text("Each group, from its place in the triangle", 72, 72, {
     font: "400 32px Didot, Georgia, serif", c: INK, alpha: a,
   });
-  const heads = ["GROUP", "HEALTH", "FRUGALITY", "PRESTIGE", "SAVINGS", "SPENDING", "INSURANCE", "LIFE"];
-  const xs = [72, 300, 460, 660, 860, 1040, 1240, 1440];
+  const heads = ["GROUP", "HEALTH", "FRUGALITY", "PRESTIGE", "SAVE", "INSURE", "MARKET", "HOME", "LIFE"];
+  const xs = [64, 250, 400, 580, 760, 900, 1060, 1240, 1400];
   heads.forEach((label, i) => {
     text(label, xs[i], 140, {
       font: '400 14px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a, track: "0.08em",
@@ -843,56 +844,108 @@ function drawAttributes(t, names) {
       pct(spot.f || 0),
       pct(spot.w || 0),
       pct(profile.savingsRate),
-      pct(profile.spendRate),
       pct(plan.healthCover),
+      pct(plan.stock),
+      pct(plan.own),
       String(Math.round(expectedAge(spot))),
     ];
     cells.forEach((value, k) => {
-      text(value, xs[k + 1], y, { font: "400 28px Didot, Georgia, serif", c: INK, alpha: a });
+      text(value, xs[k + 1], y, { font: "400 26px Didot, Georgia, serif", c: INK, alpha: a });
     });
   }
+  text("Save is the share of pay set aside from age 25.", 64, Math.min(820, 230 + n * pitch + 36), {
+    font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a,
+  });
 }
 
-function drawLookup(t, row, ask) {
+function drawLookup(t, row, team) {
   const a = sstep(0.08, 0.45, t);
-  const sector = row.rule?.pillar || "health";
-  const mark = GOAL_MARK[sector] || 10;
-  const flash = GOAL_FLASH.find((row) => row[0].toLowerCase() === sector) || GOAL_FLASH[0];
-  text(ask, 72, 72, { font: "400 40px Didot, Georgia, serif", c: GOLD, alpha: a });
-  text(`${flash[1]} ${flash[2]}`, 72, 120, {
-    font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a,
+  const sheet = worksheet(row.point);
+  const sector = sheet.sector;
+  const mark = GOAL_MARK[sector] || sheet.bar;
+  const money = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
+  const rate = sheet.kind === "spending" ? sheet.spendingRate : sheet.savingsRate;
+  text("Work out your multiple, then read the chart.", 64, 72, {
+    font: "400 28px Didot, Georgia, serif", c: GOLD, alpha: a,
   });
-  const lives = row.run?.lives || [];
-  const samples = lives.map((life) => lifeMultiple(sector, life));
-  const xmax = Math.max(mark * 2.4, ...samples, 1);
-  const x0 = 760;
+  const facts = [
+    ["Starting salary", money(sheet.startSalary)],
+    [sheet.kind === "spending" ? "Spending rate" : "Savings rate", `${(rate * 100).toFixed(1)}%`],
+    ["Years", String(sheet.years)],
+    [sheet.kind === "spending" ? "Pay growth, discount" : "Interest", sheet.kind === "spending" ? "2%, 4%" : `${(sheet.interest * 100).toFixed(1)}%`],
+  ];
+  facts.forEach((pair, i) => {
+    const y = 140 + i * 52;
+    text(pair[0], 64, y, {
+      font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a,
+    });
+    text(pair[1], 64, y + 26, { font: "400 28px Didot, Georgia, serif", c: INK, alpha: a });
+  });
+  const formula = sheet.kind === "spending"
+    ? [
+      "Present value of spending at 18,",
+      "divided by the starting salary.",
+      "spending × (1 − (1.02 ÷ 1.04)^years)",
+      "÷ (1 − 1.02 ÷ 1.04)",
+    ]
+    : [
+      "Accumulated value of the savings,",
+      "divided by the starting salary.",
+      "savings rate × ((1 + interest)^years − 1)",
+      "÷ interest",
+    ];
+  formula.forEach((line, i) => {
+    text(line, 64, 390 + i * 32, {
+      font: i < 2 ? "400 20px Didot, Georgia, serif" : '400 18px "Avenir Next", "Helvetica Neue", sans-serif',
+      c: i < 2 ? INK : DIM, alpha: a,
+    });
+  });
+  const xmax = Math.max(referenceMax(sector), mark, 1);
+  const x0 = 820;
   const x1 = 1500;
   const y0 = 640;
-  const y1 = 200;
-  const xOf = (m) => x0 + (x1 - x0) * (m / xmax);
-  const yOf = (count) => y0 - (y0 - y1) * (count / 100);
+  const y1 = 180;
+  const xOf = (m) => x0 + (x1 - x0) * (Math.max(0, m) / xmax);
+  const yOf = (count) => y0 - (y0 - y1) * (Math.max(0, Math.min(100, count)) / 100);
   stroke([[x0, y0], [x1, y0]], { w: 1.4, c: FAINT, seed: 3, a: 0.4, alpha: a });
   stroke([[x0, y0], [x0, y1]], { w: 1.4, c: FAINT, seed: 5, a: 0.4, alpha: a });
+  text("of 100", x0 - 18, y1 - 16, {
+    font: '400 14px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "right", alpha: a,
+  });
   [0, 25, 50, 75, 100].forEach((tick) => {
     text(String(tick), x0 - 16, yOf(tick) + 6, {
       font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "right", alpha: a,
     });
   });
-  const steps = 40;
-  const line = [];
-  for (let i = 0; i <= steps; i += 1) {
-    const m = (xmax * i) / steps;
-    line.push([xOf(m), yOf(livesAtLeast(sector, lives, m))]);
+  for (let tick = 0; tick <= xmax; tick += 5) {
+    const x = xOf(tick);
+    stroke([[x, y0], [x, y0 + 8]], { w: 1.2, c: FAINT, seed: 20 + tick, a: 0.5, alpha: a });
+    text(`${tick}×`, x, y0 + 28, {
+      font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "center", alpha: a,
+    });
   }
+  text("× starting salary", (x0 + x1) / 2, y0 + 56, {
+    font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "center", alpha: a,
+  });
+  const line = [];
+  for (let m = 0; m <= xmax; m += 1) line.push([xOf(m), yOf(referenceCount(sector, m))]);
   stroke(line, { w: 2.4, c: GOLD, seed: 8, a: 0.5, alpha: a, smooth: true });
-  const at = xOf(mark);
-  stroke([[at, y0], [at, y1]], { w: 1.4, c: INK, seed: 9, a: 0.35, alpha: a });
-  text(`${mark}×`, at, y0 + 28, {
-    font: "400 22px Didot, Georgia, serif", c: GOLD, align: "center", alpha: a,
+  const at = xOf(Math.min(mark, xmax));
+  stroke([[at, y0], [at, y1]], { w: 1.2, c: INK, seed: 9, a: 0.45, alpha: a });
+  text(`bar ${mark}×`, at, y1 + 18, {
+    font: "400 18px Didot, Georgia, serif", c: INK, align: "center", alpha: a,
   });
-  text("How many of the 100 are at least this high.", 760, 168, {
-    font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a,
-  });
+  const entered = classState.worked?.[team];
+  if (entered != null && Number.isFinite(Number(entered))) {
+    const multiple = Number(entered);
+    const x = xOf(Math.min(multiple, xmax));
+    const y = yOf(referenceCount(sector, multiple));
+    stroke([[x, y0], [x, y]], { w: 1.4, c: GOLD, seed: 11, a: 0.7, alpha: a });
+    circ(x, y, 7, { c: GOLD, fill: GOLD, w: 1.2, seed: 12, a: 0.4, alpha: a });
+    text(`${multiple.toFixed(1)}×`, x + 10, Math.max(y1 + 40, y - 18), {
+      font: "400 16px Didot, Georgia, serif", c: GOLD, align: "left", alpha: a,
+    });
+  }
 }
 
 function drawComparison(t, row, scores) {
@@ -929,9 +982,9 @@ function drawComparison(t, row, scores) {
 function drawRound(t, names) {
   const a = sstep(0.15, 0.7, t);
   const totals = currentTotals();
-  text("Who was within 5", 72, 80, { font: "400 40px Didot, Georgia, serif", c: INK, alpha: a });
-  ["GROUP", "GUESS", "ACTUAL", "ROUND", "TOTAL"].forEach((label, i) => {
-    text(label, [72, 420, 640, 900, 1140][i], 150, {
+  text("This round", 72, 80, { font: "400 40px Didot, Georgia, serif", c: INK, alpha: a });
+  ["GROUP", "COUNT", "ACTUAL", "WITHIN 5", "ROUND", "TOTAL"].forEach((label, i) => {
+    text(label, [72, 380, 560, 760, 1020, 1220][i], 150, {
       font: '400 14px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a, track: "0.08em",
     });
   });
@@ -940,12 +993,17 @@ function drawRound(t, names) {
     const row = rowFor(i);
     const guess = classState.guesses[i];
     const actual = row?.run?.reached;
-    const hit = row?.points === 1;
-    fitLabel(names[i], 72, y, 300, 28, { c: GOLD, alpha: a });
-    text(guess == null ? "—" : String(guess), 420, y, { font: "400 28px Didot, Georgia, serif", c: INK, alpha: a });
-    text(actual == null ? "—" : String(actual), 640, y, { font: "400 28px Didot, Georgia, serif", c: INK, alpha: a });
-    text(hit ? "1" : "0", 900, y, { font: "400 28px Didot, Georgia, serif", c: hit ? GOLD : DIM, alpha: a });
-    text(String(total), 1140, y, { font: "400 28px Didot, Georgia, serif", c: GOLD, alpha: a });
+    const hit = guess != null && row?.points === 1;
+    fitLabel(names[i], 72, y, 280, 28, { c: GOLD, alpha: a });
+    text(guess == null ? "—" : String(guess), 380, y, { font: "400 28px Didot, Georgia, serif", c: INK, alpha: a });
+    text(actual == null ? "—" : String(actual), 560, y, { font: "400 28px Didot, Georgia, serif", c: INK, alpha: a });
+    text(guess == null ? "—" : hit ? "yes" : "no", 760, y, {
+      font: "400 28px Didot, Georgia, serif", c: hit ? GOLD : DIM, alpha: a,
+    });
+    text(guess == null ? "—" : hit ? "1" : "0", 1020, y, {
+      font: "400 28px Didot, Georgia, serif", c: hit ? GOLD : DIM, alpha: a,
+    });
+    text(String(total), 1220, y, { font: "400 28px Didot, Georgia, serif", c: GOLD, alpha: a });
   });
   const again = (classState.round || 1) < 3;
   text(again ? "Play another round, or end the game." : "That was the last round.", 120, 820, {
@@ -1087,16 +1145,20 @@ function paintGuess(stage) {
   if (!wait) {
     guessEl.dataset.armed = "";
     if (document.activeElement === guessInput) guessInput.blur();
+    return;
   }
-  else if (!guessEl.dataset.armed) {
-    guessEl.dataset.armed = "1";
-    const ask = document.getElementById("guess-ask");
-    if (ask) {
-      const id = strongestCorner(classState.spots[stage.team]);
-      ask.textContent = CORNER_ASK[id] || "How many succeed?";
-    }
-    guessInput.focus();
+  const worked = classState.worked?.[stage.team];
+  const sig = worked == null ? "multiple" : "count";
+  if (guessEl.dataset.armed === sig) return;
+  guessEl.dataset.armed = sig;
+  const ask = document.getElementById("guess-ask");
+  if (ask) {
+    ask.textContent = worked == null
+      ? "Your multiple, in times starting salary."
+      : "How many of the 100 succeed?";
   }
+  guessInput.value = "";
+  guessInput.focus();
 }
 
 let audio = null;
@@ -1264,8 +1326,14 @@ function classBack() {
     saveClass();
     return;
   }
-  if (stage.kind === "lives" && chapter === 0 && classState.guesses[stage.team] != null) {
+  if (stage.kind === "lives" && classState.guesses[stage.team] != null) {
     classState.guesses[stage.team] = null;
+    restart(0);
+    saveClass();
+    return;
+  }
+  if (stage.kind === "lives" && classState.worked?.[stage.team] != null) {
+    classState.worked[stage.team] = null;
     restart(0);
     saveClass();
     return;
@@ -1572,10 +1640,9 @@ function classFrame(now) {
     const row = rowFor(stage.team);
     if (!row) text(`Place ${names[stage.team]} first`, 120, 180, { font: "400 48px Didot, Georgia, serif", c: GOLD });
     else {
-      const ask = CORNER_ASK[strongestCorner(classState.spots[stage.team])] || "How many succeed?";
       const scores = scorePair(stage.team);
       if (classState.guesses[stage.team] == null) {
-        drawLookup(t, row, ask);
+        drawLookup(t, row, stage.team);
       } else if (chapter < 1) {
         drawEnding(t, row, "hundred");
       } else if (chapter === 1) {
@@ -1749,12 +1816,19 @@ function startClass(params) {
     ev.preventDefault();
     const stage = stageAt(classState);
     if (stage.kind !== "lives") return;
-    const n = Number(String(guessInput.value).replace(/[$,\s]/g, ""));
+    const n = Number(String(guessInput.value).replace(/[$,\s×x]/g, ""));
     if (!Number.isFinite(n)) return;
-    classState.guesses[stage.team] = Math.max(0, Math.round(n));
-    guessInput.value = "";
-    guessInput.blur();
-    guessEl.classList.remove("open");
+    if (!Array.isArray(classState.worked)) classState.worked = Array.from({ length: classState.teams }, () => null);
+    if (classState.worked[stage.team] == null) {
+      classState.worked[stage.team] = Math.max(0, Math.round(n * 10) / 10);
+      guessInput.value = "";
+      guessEl.dataset.armed = "";
+    } else {
+      classState.guesses[stage.team] = Math.max(0, Math.min(100, Math.round(n)));
+      guessInput.value = "";
+      guessInput.blur();
+      guessEl.classList.remove("open");
+    }
     restart(0);
     saveClass();
   });

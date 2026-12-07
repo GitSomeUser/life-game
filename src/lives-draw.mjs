@@ -694,17 +694,51 @@ export function drawPodium(t, rows) {
 }
 
 function curvePoints(curve, xOf, yOf) {
-  const pts = [];
+  return curveSegments(curve, xOf, yOf, 0).runs.flat();
+}
+
+// A career bet can zero the pile in one year. Drawing that cliff, many times
+// at the same age, paints a solid wedge. Break the line and mark a capped peak.
+function curveSegments(curve, xOf, yOf, cap) {
+  const runs = [[]];
+  const marks = [];
   let lastAge = -1;
+  let marked = false;
   for (const point of curve || []) {
     if (point.age < 18 || point.age > 100) continue;
-    // Retirement records a second balance at 68. Keep the first so the line
-    // slopes into the next year instead of dropping straight down.
     if (point.age === lastAge) continue;
     lastAge = point.age;
-    pts.push([xOf(point.age), yOf(point.cash)]);
+    const cash = point.cash || 0;
+    const over = cap > 0 && cash > cap + 1;
+    if (over) {
+      if (!marked) marks.push(xOf(point.age));
+      marked = true;
+      if (runs[runs.length - 1].length) runs.push([]);
+      continue;
+    }
+    marked = false;
+    const pt = [xOf(point.age), yOf(cash)];
+    const run = runs[runs.length - 1];
+    const prev = run[run.length - 1];
+    // A career bet that empties the pile is a gap, not a solid vertical.
+    if (prev && Math.abs(pt[1] - prev[1]) > 56) runs.push([pt]);
+    else run.push(pt);
   }
-  return pts;
+  return { runs: runs.filter((run) => run.length > 1), marks };
+}
+
+function peakCap(curves) {
+  const peaks = [];
+  for (const curve of curves) {
+    let peak = 0;
+    for (const point of curve || []) peak = Math.max(peak, point.cash || 0);
+    peaks.push(peak);
+  }
+  if (!peaks.length) return 1;
+  const sorted = peaks.slice().sort((a, b) => a - b);
+  const tallest = sorted[sorted.length - 1];
+  const typical = sorted[Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * 0.92))];
+  return tallest <= typical * 1.12 ? Math.max(tallest, 1) : Math.max(typical, 1);
 }
 
 function drawAxisLabels(xOf, alpha) {
@@ -725,14 +759,16 @@ function drawAxisLabels(xOf, alpha) {
   });
 }
 
-function layoutOf(curves) {
-  let maxCash = 1;
-  for (const curve of curves) {
-    for (const point of curve || []) maxCash = Math.max(maxCash, point.cash || 0);
+function layoutOf(curves, cap) {
+  let maxCash = cap || 1;
+  if (!cap) {
+    for (const curve of curves) {
+      for (const point of curve || []) maxCash = Math.max(maxCash, point.cash || 0);
+    }
   }
   const xOf = (age) => 140 + ((age - 18) / 82) * 1240;
-  const yOf = (cash) => 690 - (Math.max(0, cash) / maxCash) * 430;
-  return { xOf, yOf };
+  const yOf = (cash) => 690 - (Math.min(maxCash, Math.max(0, cash)) / maxCash) * 430;
+  return { xOf, yOf, maxCash };
 }
 
 function pointAt(curve, age) {
@@ -755,8 +791,12 @@ export function drawEnding(t, row, phase, options = {}) {
   const faint = phase === "hundred" ? lives.map((life) => life.curve || []) : [];
   // Ten and hundred both fit the tallest of the ten, so a life cannot leave the frame.
   let scaleOn = phase === "one" ? own : [line, ...own.slice(0, 10)];
-  if (phase === "hundred") scaleOn = [line, ...faint.slice(0, 12)];
-  const { xOf, yOf } = layoutOf(scaleOn);
+  let cap = 0;
+  if (phase === "hundred") {
+    scaleOn = faint.length ? faint : [line];
+    cap = peakCap(scaleOn);
+  }
+  const { xOf, yOf } = layoutOf(scaleOn, cap || undefined);
   fitName(row.name || `Group ${row.team}`, 72, 72, 520, 44, { c: GOLD, alpha: a });
   const title = phase === "one" ? "One life" : phase === "ten" ? "Ten lives" : phase === "hundred" ? "One hundred lives" : "";
   if (title) {
@@ -769,7 +809,7 @@ export function drawEnding(t, row, phase, options = {}) {
     const pct = (key) => `${Math.round(lives.filter((life) => life[key]).length / n * 100)}%`;
     text(
       `Health insurance ${pct("healthCover")}    Property ${pct("propertyCover")}    Market bets ${pct("bet")}    Lending ${pct("lend")}    Homes ${pct("own")}`,
-      72, 146,
+      72, 188,
       { font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a },
     );
   }
@@ -781,14 +821,30 @@ export function drawEnding(t, row, phase, options = {}) {
   stroke([[120, 700], [1520, 700]], { w: 1.4, c: FAINT, a: 0.8, seed: 2, alpha: a });
   if (phase === "hundred") {
     const drawn = eout(sstep(0.15, 2.4, t));
+    const marks = [];
     faint.forEach((curve, i) => {
-      const pts = curvePoints(curve, xOf, yOf);
-      if (pts.length > 1) {
+      const parts = curveSegments(curve, xOf, yOf, cap);
+      parts.runs.forEach((pts, k) => {
         stroke(pts, {
-          w: 1.25, c: INK, a: 0.22, seed: 60 + i, alpha: sstep(0.05, 0.35, t), f: drawn,
+          w: 1.25, c: INK, a: 0.22, seed: 60 + i * 3 + k, alpha: sstep(0.05, 0.35, t), f: drawn,
         });
-      }
+      });
+      marks.push(...parts.marks);
     });
+    marks.sort((p, q) => p - q);
+    let lastMark = -999;
+    let offChart = false;
+    marks.forEach((x, i) => {
+      if (x - lastMark < 22) return;
+      lastMark = x;
+      offChart = true;
+      stroke([[x, 258], [x, 248]], { w: 1.5, c: GOLD, seed: 90 + i, a: 0.7, alpha: a });
+    });
+    if (offChart) {
+      text("off chart", 150, 230, {
+        font: '400 14px "Avenir Next", "Helvetica Neue", sans-serif', c: GOLD, alpha: a,
+      });
+    }
   }
   if (phase === "ten") {
     shown.forEach((life, i) => {
@@ -806,19 +862,18 @@ export function drawEnding(t, row, phase, options = {}) {
   }
   if (phase === "hundred") {
     const cash68 = pointAt(line, 68);
-    const tallest = Math.max(cash68, ...faint.map((curve) => pointAt(curve, 68)));
     const label = dollars(cash68);
-    const x = xOf(68);
-    const y = Math.max(150, Math.min(yOf(cash68), yOf(tallest)) - 34);
+    const x = Math.min(1080, xOf(68) + 18);
+    const y = 214;
     ctx.save();
     ctx.font = "400 20px Didot, Georgia, serif";
     const width = ctx.measureText(label).width;
     ctx.globalAlpha *= a;
     ctx.fillStyle = "rgba(8,8,10,0.92)";
-    ctx.fillRect(x - width / 2 - 12, y - 22, width + 24, 30);
+    ctx.fillRect(x - 8, y - 22, width + 16, 30);
     ctx.restore();
     text(label, x, y, {
-      font: "400 20px Didot, Georgia, serif", c: GOLD, align: "center", alpha: a,
+      font: "400 20px Didot, Georgia, serif", c: GOLD, align: "left", alpha: a,
     });
   }
   const grow = eout(sstep(0.2, 1.4, t));
