@@ -16,11 +16,15 @@ test("the practice anchors are the rounded expected values", () => {
   assert.ok(PRACTICE.savingsFull > PRACTICE.savingsFuture);
   assert.equal(PRACTICE.annuityDeal, "bad");
   assert.equal(PRACTICE.annuityWorth, 619395);
-  assert.equal(ANNUITY_ROWS.length, 10);
+  assert.equal(ANNUITY_ROWS.length, 11);
   assert.equal(ANNUITY_ROWS[0].chance, 1);
   assert.equal(ANNUITY_ROWS[4].chance, 0.75);
   assert.equal(ANNUITY_ROWS[7].chance, 0.5);
   assert.equal(ANNUITY_ROWS[9].total, PRACTICE.annuityWorth);
+  assert.equal(ANNUITY_ROWS[10].year, 11);
+  assert.equal(ANNUITY_ROWS[10].chance, 0);
+  assert.equal(ANNUITY_ROWS[10].pv, 0);
+  assert.equal(ANNUITY_ROWS[10].total, PRACTICE.annuityWorth);
   assert.equal(ANNUITY_ROWS.reduce((sum, row) => sum + row.pv, 0), 619395);
 });
 
@@ -51,6 +55,10 @@ test("tolerances score 1 inside the band and 0 outside it", () => {
 });
 
 test("both practice answers are the closed form, and the questions name the product", () => {
+  const savings = V2_PROBLEMS.find((problem) => problem.id === "savings").lines.join(" ");
+  assert.match(savings, /lose half of what you've saved; otherwise it keeps growing/);
+  assert.match(savings, /Interest is 5%/);
+  assert.equal(/Otherwise it earns 5% throughout/.test(savings), false);
   const insurance = V2_PROBLEMS.find((problem) => problem.id === "insurance").lines.join(" ");
   const annuity = V2_PROBLEMS.find((problem) => problem.id === "annuity").lines.join(" ");
   assert.match(insurance, /Policy pays \$1,000,000 at the end of 30 years/);

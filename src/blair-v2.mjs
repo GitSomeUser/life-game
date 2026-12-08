@@ -520,15 +520,15 @@ function bar(x, ground, w, h, alpha, fill, seed) {
   });
 }
 
-function withPow(prefix, exp, x, y, alpha) {
+function withPow(prefix, exp, x, y, alpha, color = INK) {
   const font = "400 22px Didot, Georgia, serif";
-  text(prefix, x, y, { font, c: INK, alpha });
+  text(prefix, x, y, { font, c: color, alpha });
   if (!exp) return;
   ctx.save();
   ctx.font = font;
   const w = ctx.measureText(prefix).width;
   ctx.restore();
-  text(String(exp), x + w + 2, y - 10, { font: "400 14px Didot, Georgia, serif", c: INK, alpha });
+  text(String(exp), x + w + 2, y - 10, { font: "400 14px Didot, Georgia, serif", c: color, alpha });
 }
 
 function drawSolutionGrid(t, { kicker, headers, rows, total, note }) {
@@ -540,19 +540,21 @@ function drawSolutionGrid(t, { kicker, headers, rows, total, note }) {
   });
   const x0 = headers[0].x;
   const x1 = headers[headers.length - 1].x + 180;
+  const pitch = rows.length > 10 ? 40 : 46;
   stroke([[x0, 122], [x1, 122]], { w: 1.2, c: FAINT, seed: 4, a: 0.3, alpha: a });
   rows.forEach((row, i) => {
-    const y = 156 + i * 46;
+    const y = 156 + i * pitch;
     row.forEach((cell, k) => {
-      if (cell.pow != null) withPow(cell.text, cell.pow, headers[k].x, y, a);
+      const color = cell.color || (cell.gold ? GOLD : INK);
+      if (cell.pow != null) withPow(cell.text, cell.pow, headers[k].x, y, a, color);
       else {
         text(cell.text, headers[k].x, y, {
-          font: "400 24px Didot, Georgia, serif", c: cell.gold ? GOLD : INK, alpha: a,
+          font: "400 24px Didot, Georgia, serif", c: color, alpha: a,
         });
       }
     });
   });
-  const sumY = 156 + rows.length * 46 + 16;
+  const sumY = 156 + rows.length * pitch + 16;
   stroke([[x0, sumY - 42], [x1, sumY - 42]], { w: 1.8, c: GOLD, seed: 5, a: 0.3, alpha: a });
   text("Add them up", x0, sumY, { font: "400 28px Didot, Georgia, serif", c: INK, alpha: a });
   text(`$${money(total)}`, headers[headers.length - 1].x, sumY, {
@@ -608,19 +610,22 @@ function drawAnnuityYears(t) {
     { label: "DISCOUNT TO TODAY", x: 800 },
     { label: "WORTH TODAY", x: 1180 },
   ];
-  const rows = ANNUITY_ROWS.map((row) => [
-    { text: String(row.year) },
-    { text: `$${money(row.pay)}` },
-    { text: `${Math.round(row.chance * 100)}%` },
-    { text: "÷ 1.05", pow: row.year },
-    { text: `$${money(row.pv)}`, gold: true },
-  ]);
+  const rows = ANNUITY_ROWS.map((row) => {
+    const tint = row.chance <= 0 ? "#c97a6a" : row.chance < 1 ? GOLD : null;
+    return [
+      { text: String(row.year), color: tint },
+      { text: `$${money(row.pay)}`, color: tint },
+      { text: `${Math.round(row.chance * 100)}%`, color: tint },
+      { text: "÷ 1.05", pow: row.year, color: tint },
+      { text: `$${money(row.pv)}`, gold: true, color: tint },
+    ];
+  });
   drawSolutionGrid(t, {
     kicker: "ANNUITY — ONE LIFE, THEN ADD",
     headers,
     rows,
     total: PRACTICE.annuityWorth,
-    note: "Bad deal. The chances do not compound, and $1,000,000 is more than the payments are worth today.",
+    note: "Bad deal: the payments are worth $619,395 today, less than the $1,000,000 price.",
   });
 }
 

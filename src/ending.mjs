@@ -79,6 +79,12 @@ export function choiceAverages(lives) {
   ];
 }
 
+export function meanMultiple(sector, lives) {
+  const rows = lives || [];
+  if (!rows.length) return 0;
+  return rows.reduce((sum, life) => sum + lifeMultiple(sector, life), 0) / rows.length;
+}
+
 export function lifeMultiple(sector, life) {
   const start = life?.startPay || 0;
   if (!(start > 0)) return 0;

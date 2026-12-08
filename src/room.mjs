@@ -7,19 +7,20 @@ import { titleWalker } from "./blair-v2.mjs";
 import { drawMascot, mascotHref, mascotImage } from "./mascot.mjs";
 import { buildRound, FOCUS } from "./span.mjs";
 import { drawEnding, drawPodium, drawRun, frameCamera, toStage, WALK_AT, SCORE_AT } from "./lives-draw.mjs";
-import { LIFE_PHASES, GOAL_MARK, averageCurve, dollars as sheetDollars, teamSheet } from "./ending.mjs";
+import { calcSheet, formatRate, metricName } from "./calc.mjs";
+import { LIFE_PHASES, GOAL_MARK, averageCurve, choiceAverages, dollars as sheetDollars, teamSheet } from "./ending.mjs";
 import { referenceCount, referenceMax, worksheet } from "./reference.mjs";
 import { expectedAge, pillarProfile } from "./pillar.mjs";
 import { choicePlan } from "./policy.mjs";
 import { GOAL_FLASH, GOAL_OPENING, successRule } from "./success.mjs";
 import {
-  NAME_MAX,
+  DEFAULT_MINUTES, NAME_MAX,
   anotherRound, blankClass, blankTimer, blairScores, breakdownSteps, cleanName, cleanOrder,
   clearState, clockText, go, indexOfKind, indexOfLives, loadState, numericAnswer, pauseTimer,
   comparisonScore, pressStart, resetProgress, resize, rewindTimer, runForTeam, saveState, scoreTotals,
   stageAt, stages, startTimer, teamLabel, timerCue, timerLeft, timerStarted, withGuess,
 } from "./class.mjs";
-import { CORNER_ASK, VERTS, barycentricWeights, strongestCorner } from "./v3.mjs";
+import { CORNER_ASK, VERTS, barycentricWeights, cornerPoint, strongestCorner } from "./v3.mjs";
 import {
   W, H, INK, DIM, GOLD, BG, FILL, MONEYC,
   useContext, setClock, ambient, grain, wash,
@@ -240,8 +241,8 @@ function iconUmbrella(x, y, alpha, scale = 1, rain = 0) {
   }
 }
 
-function iconHeart(x, y, alpha, pulse = 1) {
-  const s = pulse;
+function iconHeart(x, y, alpha, pulse = 1, scale = 1) {
+  const s = pulse * scale;
   const pts = [];
   for (let i = 0; i <= 32; i += 1) {
     const th = (i / 32) * Math.PI * 2;
@@ -250,7 +251,7 @@ function iconHeart(x, y, alpha, pulse = 1) {
     pts.push([x + hx * s, y + hy * s]);
   }
   stroke(pts, {
-    w: 2.2, c: "#e0604f", seed: 14, a: 0.45, alpha, fill: "rgba(224,96,79,.45)", close: true, smooth: true,
+    w: 1.5 + scale, c: "#e0604f", seed: 14, a: 0.45, alpha, fill: "rgba(224,96,79,.45)", close: true, smooth: true,
   });
 }
 
@@ -327,12 +328,12 @@ function drawTriangle(t) {
   const label = sstep(0.4, 1.3, t);
   const heart = 1 + 0.08 * Math.sin(t * 4);
   const nameFont = "400 32px Didot, Georgia, serif";
-  iconHeart(HX[0], HX[1] - 72, label, heart);
-  text("health", HX[0], HX[1] - 36, { font: nameFont, c: INK, align: "center", alpha: label });
+  iconHeart(HX[0], HX[1] - 92, label, heart, 2.6);
+  text("health", HX[0], HX[1] - 28, { font: nameFont, c: INK, align: "center", alpha: label });
   iconBank(FX[0], FX[1] + 6, label, (t % 1.8) / 1.8);
   text("frugality", FX[0], FX[1] + 64, { font: nameFont, c: INK, align: "center", alpha: label });
   iconMedal(WX[0], WX[1] - 4, label, Math.sin(t * 2.2) * 0.18);
-  text("prestige", WX[0], WX[1] + 68, { font: nameFont, c: INK, align: "center", alpha: label });
+  text("prestige", WX[0] - 18, WX[1] + 40, { font: nameFont, c: INK, align: "right", alpha: label });
   const placed = [];
   for (let i = 0; i < teams; i += 1) {
     if (classOn && !classState.spots[i]) continue;
@@ -723,7 +724,14 @@ function rowFor(i) {
     row = runForTeam(spec, { point: spot, lives: count, guess: 0, index: i, blair: 0 });
     runCache.set(key, row);
   }
-  return { ...withGuess(row, classState.guesses[i], blairScores(classState.answers)[i]), name: teamLabel(classState, i) };
+  return {
+    ...withGuess(row, classState.guesses[i], blairScores(classState.answers)[i], classState.worked?.[i]),
+    name: teamLabel(classState, i),
+  };
+}
+
+function metricsNow() {
+  return classState.spots.map((spot, i) => (spot ? rowFor(i)?.metric ?? null : null));
 }
 
 function reachedNow() {
@@ -734,7 +742,7 @@ function reachedNow() {
 }
 
 function currentTotals() {
-  return scoreTotals(classState, reachedNow());
+  return scoreTotals(classState, reachedNow(), metricsNow());
 }
 
 function drawCard(t, id) {
@@ -790,8 +798,26 @@ function grownVert(p) {
 
 function drawGoal(t) {
   const a = sstep(0.1, 0.6, t);
-  text(GOAL_OPENING[0], 72, 64, { font: "400 28px Didot, Georgia, serif", c: INK, alpha: a });
-  text(GOAL_OPENING[1], 72, 108, { font: "400 28px Didot, Georgia, serif", c: GOLD, alpha: a });
+  const headline = GOAL_OPENING[0].split(". ").filter(Boolean);
+  headline.forEach((line, i) => {
+    const sentence = line.endsWith(".") ? line : `${line}.`;
+    text(sentence, 72, 56 + i * 36, { font: "400 26px Didot, Georgia, serif", c: INK, alpha: a });
+  });
+  const winFont = "400 24px Didot, Georgia, serif";
+  ctx.save();
+  ctx.font = winFont;
+  let win = "";
+  let winY = 56 + headline.length * 36;
+  for (const word of GOAL_OPENING[1].split(" ")) {
+    const next = win ? `${win} ${word}` : word;
+    if (ctx.measureText(next).width > 460 && win) {
+      text(win, 72, winY, { font: winFont, c: GOLD, alpha: a });
+      winY += 32;
+      win = word;
+    } else win = next;
+  }
+  ctx.restore();
+  if (win) text(win, 72, winY, { font: winFont, c: GOLD, alpha: a });
   const H = grownVert(GOAL_HX);
   const W = grownVert(GOAL_WX);
   const F = grownVert(GOAL_FX);
@@ -884,6 +910,97 @@ function drawAttributes(t, names) {
   text("Save is the share of pay set aside from age 25. Home is the share of the hundred who owned one.", 64, Math.min(820, 230 + n * pitch + 40), {
     font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a,
   });
+}
+
+function drawCalc(t) {
+  const a = sstep(0.1, 0.5, t);
+  text("Work from these inputs.", 72, 64, { font: "400 36px Didot, Georgia, serif", c: INK, alpha: a });
+  text("Retirement age 68. Years to retirement, from 18 to 68, are 50.", 72, 108, {
+    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a,
+  });
+  text("Health uses those 50 years of saving. Frugality and Prestige use the years to death.", 72, 140, {
+    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a,
+  });
+  text("Prestige discounts spending, which is 1 minus the savings rate. The rate already includes the raises.", 72, 172, {
+    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a,
+  });
+  const heads = ["GROUP", "STARTING INCOME", "SAVINGS", "RATE", "LIFE", "YEARS TO DEATH"];
+  const xs = [64, 340, 640, 860, 1060, 1240];
+  heads.forEach((label, i) => {
+    text(label, xs[i], 230, {
+      font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a, track: "0.04em",
+    });
+  });
+  stroke([[64, 246], [1520, 246]], { w: 1.2, c: FAINT, a: 0.3, seed: 4, alpha: a });
+  const n = classState.teams;
+  const pitch = n > 8 ? 52 : 64;
+  for (let i = 0; i < n; i += 1) {
+    const y = 292 + i * pitch;
+    const spot = classState.spots[i];
+    fitLabel(teamLabel(classState, i), xs[0], y, 240, 26, { c: GOLD, alpha: a });
+    if (!spot) continue;
+    const sheet = calcSheet(spot);
+    const cells = [
+      `$${Math.round(sheet.start).toLocaleString("en-US")}`,
+      `${(sheet.savingsRate * 100).toFixed(1)}%`,
+      formatRate(sheet.rate),
+      String(Math.round(sheet.age)),
+      String(sheet.yearsToDeath),
+    ];
+    cells.forEach((value, k) => {
+      text(value, xs[k + 1], y, { font: "400 26px Didot, Georgia, serif", c: INK, alpha: a });
+    });
+  }
+}
+
+function drawMetricPrompt(t, row) {
+  const a = sstep(0.1, 0.5, t);
+  const sheet = calcSheet(row.point);
+  const name = metricName(sheet.sector);
+  text(row.name || "Group", 90, 220, { font: "400 48px Didot, Georgia, serif", c: GOLD, alpha: a });
+  text(`Type your calculated ${name},`, 90, 300, { font: "400 36px Didot, Georgia, serif", c: INK, alpha: a });
+  text("in times starting income.", 90, 352, { font: "400 36px Didot, Georgia, serif", c: INK, alpha: a });
+  text(goalMemoryLine(sheet.sector), 90, 430, {
+    font: '400 24px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a,
+  });
+}
+
+function goalMemoryLine(sector) {
+  const mark = sector === "frugality" ? 3 : sector === "prestige" ? 20 : 10;
+  return `The goal is ${mark} times starting income.`;
+}
+
+function drawKeptDetail(t) {
+  const a = sstep(0.08, 0.4, t);
+  text("The worksheet and the stories.", 64, 56, { font: "400 32px Didot, Georgia, serif", c: GOLD, alpha: a });
+  const n = classState.teams;
+  const pitch = n > 8 ? 72 : n > 5 ? 100 : 120;
+  for (let i = 0; i < n; i += 1) {
+    const y = 110 + i * pitch;
+    const spot = classState.spots[i];
+    fitLabel(teamLabel(classState, i), 64, y, 220, 24, { c: GOLD, alpha: a });
+    if (!spot) continue;
+    const profile = pillarProfile(spot);
+    const plan = choicePlan(spot);
+    const pct = (v) => `${Math.round(v * 100)}%`;
+    const sheet = worksheet(spot);
+    const rate = sheet.kind === "spending" ? sheet.spendingRate : sheet.savingsRate;
+    text(
+      `Save ${pct(profile.savingsRate)}   Insure ${pct(plan.healthCover)}   Market ${pct(plan.stock)}   Home ${pct(ownedShare(i))}   Life ${Math.round(expectedAge(spot))}`,
+      300, y,
+      { font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a },
+    );
+    text(
+      `Worksheet ${sheet.multiple.toFixed(1)}× from $${Math.round(sheet.startSalary).toLocaleString("en-US")}, ${(rate * 100).toFixed(1)}% for ${sheet.years} years at ${(sheet.interest * 100).toFixed(1)}%.`,
+      300, y + 28,
+      { font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a },
+    );
+    const lives = rowFor(i)?.run?.lives || [];
+    const story = choiceAverages(lives).slice(0, 6).join("   ");
+    text(story, 300, y + 54, {
+      font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a,
+    });
+  }
 }
 
 function ownedShare(team) {
@@ -1028,15 +1145,16 @@ function drawRound(t, names) {
     const row = rowFor(i);
     const guess = classState.guesses[i];
     const actual = row?.run?.reached;
-    const hit = guess != null && row?.points === 1;
+    const hit = guess != null && (row?.bonus === 5);
     fitLabel(names[i], 72, y, 280, 28, { c: GOLD, alpha: a });
     text(guess == null ? "—" : String(guess), 380, y, { font: "400 32px Didot, Georgia, serif", c: INK, alpha: a });
     text(actual == null ? "—" : String(actual), 560, y, { font: "400 32px Didot, Georgia, serif", c: INK, alpha: a });
-    text(guess == null ? "—" : hit ? "yes" : "no", 760, y, {
+    text(guess == null ? "—" : hit ? "5" : "0", 760, y, {
       font: "400 32px Didot, Georgia, serif", c: hit ? GOLD : INK, alpha: a,
     });
-    text(guess == null ? "—" : hit ? "1" : "0", 1020, y, {
-      font: "400 32px Didot, Georgia, serif", c: hit ? GOLD : INK, alpha: a,
+    const roundPts = guess == null ? null : (row?.points ?? 0);
+    text(roundPts == null ? "—" : String(roundPts), 1020, y, {
+      font: "400 32px Didot, Georgia, serif", c: roundPts ? GOLD : INK, alpha: a,
     });
     text(String(total), 1220, y, { font: "400 28px Didot, Georgia, serif", c: GOLD, alpha: a });
   });
@@ -1175,22 +1293,26 @@ function paintSetup(stage) {
 }
 
 function paintGuess(stage) {
-  const wait = stage.kind === "lives" && chapter < 1 && classState.spots[stage.team] && classState.guesses[stage.team] == null;
+  const spot = stage.kind === "lives" && classState.spots[stage.team];
+  const worked = classState.worked?.[stage.team];
+  const metricOpen = spot && chapter === 0 && worked == null;
+  const countOpen = spot && chapter === 2 && classState.guesses[stage.team] == null;
+  const wait = metricOpen || countOpen;
   guessEl.classList.toggle("open", !!wait);
   if (!wait) {
     guessEl.dataset.armed = "";
     if (document.activeElement === guessInput) guessInput.blur();
     return;
   }
-  const worked = classState.worked?.[stage.team];
-  const sig = worked == null ? "multiple" : "count";
+  const sig = metricOpen ? "metric" : "count";
   if (guessEl.dataset.armed === sig) return;
   guessEl.dataset.armed = sig;
   const ask = document.getElementById("guess-ask");
   if (ask) {
-    ask.textContent = worked == null
-      ? "Your multiple, in times starting salary."
-      : "How many of the 100 succeed?";
+    const sector = strongestCorner(classState.spots[stage.team]) || "health";
+    ask.textContent = metricOpen
+      ? `Your calculated ${metricName(sector)}, in times starting income.`
+      : "How many of the 100 succeeded?";
   }
   guessInput.value = "";
   guessInput.focus();
@@ -1229,7 +1351,7 @@ function beep(count) {
 
 let lastLeft = null;
 function paintTimer(stage) {
-  const shown = stage.kind === "problem" && classState.beat === 0;
+  const shown = (stage.kind === "problem" && classState.beat === 0) || stage.kind === "calc";
   const timer = classState.timer;
   const left = timerLeft(timer, Date.now());
   document.body.classList.toggle("timer-on", shown);
@@ -1275,7 +1397,8 @@ function setTimerMinutes(value) {
 
 let problemClock = -1;
 function holdProblemClock(stage) {
-  if (stage.kind !== "problem" || (classState.beat | 0) !== 0) {
+  const timed = (stage.kind === "problem" && (classState.beat | 0) === 0) || stage.kind === "calc";
+  if (!timed) {
     if (stage.kind !== "problem") problemClock = -1;
     return;
   }
@@ -1283,7 +1406,7 @@ function holdProblemClock(stage) {
   problemClock = stage.index;
   if (classState.timer?.running) return;
   const set = !!classState.timer?.set;
-  const minutes = set ? classState.timer.minutes : 1;
+  const minutes = set ? classState.timer.minutes : (stage.kind === "calc" ? DEFAULT_MINUTES : 1);
   classState.timer = { ...blankTimer(minutes), set };
   lastLeft = null;
 }
@@ -1339,12 +1462,12 @@ function classForward() {
     }
   }
   if (stage.kind === "lives") {
-    if (!classState.spots[stage.team] || classState.guesses[stage.team] == null) return;
-    if (chapter < 1) {
-      chapter += 1;
-      restart(0);
+    if (!classState.spots[stage.team] || classState.worked?.[stage.team] == null) return;
+    if (chapter === 1) {
+      chapter = 2;
       return;
     }
+    if (chapter < 3) return;
   }
   classState = go(classState, 1);
   chapter = 0;
@@ -1370,8 +1493,14 @@ function classBack() {
     return;
   }
   if (stage.kind === "lives" && chapter > 0) {
-    chapter -= 1;
-    if (chapter === 0) classState.guesses[stage.team] = null;
+    if (chapter >= 3) {
+      chapter = 2;
+      classState.guesses[stage.team] = null;
+    } else if (chapter === 2) chapter = 1;
+    else {
+      chapter = 0;
+      if (Array.isArray(classState.worked)) classState.worked[stage.team] = null;
+    }
     restart(0);
     saveClass();
     return;
@@ -1621,9 +1750,9 @@ function drawClassSummary(t) {
 function paintDetail(stage) {
   const btn = document.getElementById("more-detail");
   if (!btn) return;
-  const show = stage.kind === "summary" || (stage.kind === "lives" && classState.guesses[stage.team] != null && chapter >= 1);
+  const show = stage.kind === "podium" || stage.kind === "round";
   btn.hidden = !show;
-  btn.textContent = detailOpen ? "hide detail" : "more detail";
+  btn.textContent = detailOpen ? "hide detail" : "click for more detail";
   if (!show) detailOpen = false;
 }
 
@@ -1645,7 +1774,7 @@ function classFrame(now) {
   ctx.fillRect(0, 0, W, H);
   wash();
   let chest = null;
-  const paper = ["title", "problem", "scoreboard", "chart", "card", "round", "summary", "goal", "attributes"].includes(stage.kind);
+  const paper = ["title", "problem", "scoreboard", "chart", "card", "round", "summary", "goal", "calc"].includes(stage.kind);
   const running = stage.kind === "lives" || stage.kind === "podium";
   document.body.classList.toggle("blair", paper);
   document.body.classList.toggle("lives", running);
@@ -1670,8 +1799,8 @@ function classFrame(now) {
     drawClassSummary(t);
   } else if (stage.kind === "goal") {
     drawGoal(t);
-  } else if (stage.kind === "attributes") {
-    drawAttributes(t, names);
+  } else if (stage.kind === "calc") {
+    drawCalc(t);
   } else if (stage.kind === "place") {
     const who = Math.min(teams - 1, classState.beat | 0);
     active = who;
@@ -1685,40 +1814,39 @@ function classFrame(now) {
   } else if (stage.kind === "card") {
     chest = drawCard(t, stage.id);
   } else if (stage.kind === "round") {
-    chest = drawRound(t, names);
+    if (detailOpen) drawKeptDetail(t);
+    else chest = drawRound(t, names);
   } else if (stage.kind === "lives") {
     const row = rowFor(stage.team);
     if (!row) text(`Place ${names[stage.team]} first`, 120, 180, { font: "400 48px Didot, Georgia, serif", c: GOLD });
+    else if (chapter === 0) drawMetricPrompt(t, row);
     else {
-      if (classState.guesses[stage.team] == null) {
-        drawLookup(t, row, stage.team);
-      } else if (chapter < 1) {
-        drawEnding(t, row, "hundred");
-      } else if (chapter === 1) {
-        drawComparison(t, row, comparisonScore(classState, reachedNow(), stage.team));
-      } else {
-        const phase = LIFE_PHASES[Math.min(LIFE_PHASES.length - 1, chapter - 1)];
-        const others = [];
-        for (let i = 0; i < classState.teams; i += 1) {
-          if (i === stage.team) continue;
-          const other = rowFor(i);
-          if (other) others.push({ name: teamLabel(classState, i), curve: averageCurve(other.run.lives) });
-        }
-        drawEnding(t, row, phase, { detail: detailOpen, others });
-      }
+      const scores = comparisonScore(classState, reachedNow(), stage.team, metricsNow());
+      const scene = chapter === 1 ? "flash" : chapter === 2 ? "hold" : "reveal";
+      drawEnding(t, row, "hundred", { scene, scores });
     }
+  } else if (detailOpen) {
+    drawKeptDetail(t);
   } else {
     const totals = currentTotals();
+    const reached = reachedNow();
     const focus = drawPodium(t, Array.from({ length: classState.teams }, (_, i) => {
       const row = rowFor(i);
       const base = row || { team: i + 1, name: names[i] };
-      return { ...base, name: names[i], total: totals[i] || 0 };
+      const guess = classState.guesses[i];
+      const actual = reached[i];
+      const closeness = guess == null || actual == null ? Infinity : Math.abs(guess - actual);
+      return { ...base, name: names[i], total: totals[i] || 0, closeness };
     }));
     if (focus) chest = [focus.x, focus.y];
   }
   aimWalker(chest, sstep(0.2, 0.8, t));
   ambient();
   grain();
+  if (stage.kind === "lives" && chapter === 1 && forcedT == null && clock >= 12.4) {
+    chapter = 2;
+    saveClass();
+  }
   holdProblemClock(stage);
   paintSetup(stage);
   paintEntry(stage);
@@ -1756,6 +1884,19 @@ function startClass(params) {
   }
   if (params.get("beat") != null && params.get("view") !== "lives") classState.beat = +params.get("beat") || 0;
   if (params.get("chapter") != null) chapter = Math.max(0, +params.get("chapter") || 0);
+  const cornerList = params.get("corners") || params.get("corner");
+  if (cornerList) {
+    const names = cornerList.split(",");
+    classState.spots = classState.spots.map((s, i) => s || cornerPoint(names[i] || names[names.length - 1]));
+  }
+  if (params.get("worked") != null && Number.isFinite(+params.get("worked"))) {
+    const n = +params.get("worked");
+    classState.worked = classState.worked.map(() => n);
+  }
+  if (params.get("count") != null && Number.isFinite(+params.get("count"))) {
+    const n = Math.round(+params.get("count"));
+    classState.guesses = classState.guesses.map(() => n);
+  }
   if (params.get("detail") === "1") detailOpen = true;
   if (params.get("timer") != null) {
     const seconds = Math.max(1, +params.get("timer") || 60);
@@ -1805,7 +1946,7 @@ function startClass(params) {
     const reached = classState.guesses.map((guess, i) => (
       guess == null ? null : rowFor(i)?.run.reached ?? null
     ));
-    classState = anotherRound(classState, reached);
+    classState = anotherRound(classState, reached, metricsNow());
     runCache.clear();
     chapter = 0;
     entryEl.dataset.sig = "";
@@ -1874,16 +2015,18 @@ function startClass(params) {
     const n = Number(String(guessInput.value).replace(/[$,\s×x]/g, ""));
     if (!Number.isFinite(n)) return;
     if (!Array.isArray(classState.worked)) classState.worked = Array.from({ length: classState.teams }, () => null);
-    if (classState.worked[stage.team] == null) {
+    if (chapter === 0 && classState.worked[stage.team] == null) {
       classState.worked[stage.team] = Math.max(0, Math.round(n * 10) / 10);
+      chapter = 1;
       guessInput.value = "";
       guessEl.dataset.armed = "";
-    } else {
+    } else if (chapter === 2 && classState.guesses[stage.team] == null) {
       classState.guesses[stage.team] = Math.max(0, Math.min(100, Math.round(n)));
+      chapter = 3;
       guessInput.value = "";
       guessInput.blur();
       guessEl.classList.remove("open");
-    }
+    } else return;
     restart(0);
     saveClass();
   });

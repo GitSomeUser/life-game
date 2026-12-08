@@ -53,7 +53,7 @@ test("round one is names, a click in the triangle, practice, then the lives", ()
   const tri = stages(6).map((s) => s.kind);
   assert.deepEqual(tri.filter((kind) => kind !== "lives"), [
     "setup", "place", "card", "problem", "card", "problem", "card", "problem",
-    "goal", "attributes", "card", "round", "podium",
+    "goal", "calc", "card", "round", "podium",
   ]);
   assert.equal(tri.filter((kind) => kind === "lives").length, 6);
   assert.deepEqual(stages(6, "blair").map((s) => s.kind), tri);
@@ -92,14 +92,14 @@ test("each team reruns from its own seed, and a repeat matches", () => {
   assert.equal(again.run.reached, first.run.reached);
   assert.equal(again.run.lives[1].age, first.run.lives[1].age);
   assert.equal(first.run.lives.length, 100);
-  assert.equal(first.points, Math.abs(30 - first.run.reached) <= 5 ? 1 : 0);
+  assert.equal(first.points, Math.abs(30 - first.run.reached) <= 5 ? 5 : 0);
   assert.equal(first.total, 471 + first.points);
   assert.notEqual(other.seed, first.seed);
   assert.equal(other.team, 1);
   assert.equal(first.team, 2);
   const swapped = withGuess(first, first.run.reached, 471);
-  assert.equal(swapped.points, 1);
-  assert.equal(swapped.total, 472);
+  assert.equal(swapped.points, 5);
+  assert.equal(swapped.total, 476);
   const missed = withGuess(first, first.run.reached + 6, 471);
   assert.equal(missed.points, 0);
 });
@@ -122,11 +122,11 @@ test("the success rule is one function of the dot", () => {
 });
 
 test("the main game states the three goals, and the lookup counts a life that clears", () => {
-  assert.equal(GOAL_OPENING[0], "Practice is done. Each group gets 100 lives with the goal and starting values set to your success.");
+  assert.equal(GOAL_OPENING[0], "Practice is done. Each group gets 100 lives with a specific goal. Your fate is in your hands.");
   assert.equal(GOAL_OPENING[1], "The closest count of successful lives out of 100 wins.");
-  assert.match(GOAL_FLASH[0].join(" "), /10× starting salary/);
+  assert.match(GOAL_FLASH[0].join(" "), /10× starting income/);
   assert.match(GOAL_FLASH[1].join(" "), /3× starting income/);
-  assert.match(GOAL_FLASH[2].join(" "), /20× starting salary/);
+  assert.match(GOAL_FLASH[2].join(" "), /20× starting income/);
   assert.equal(livesAtLeast("health", [{ startPay: 100, reached68: true, cashAt68: 1000 }], 10), 1);
   assert.equal(livesAtLeast("health", [{ startPay: 100, reached68: true, cashAt68: 999 }], 10), 0);
   assert.equal(livesAtLeast("frugality", [{ startPay: 100, cash: 300 }], 3), 1);
@@ -230,9 +230,15 @@ test("a tie shares the rank and the next place skips", () => {
     { team: 3, total: 1 },
   ]);
   assert.deepEqual(second.map((row) => [row.team, row.place]), [[1, 1], [2, 2], [4, 2], [3, 4]]);
+  const closer = podiumPlaces([
+    { team: 1, total: 6, closeness: 4 },
+    { team: 2, total: 6, closeness: 1 },
+    { team: 3, total: 6, closeness: 1 },
+  ]);
+  assert.deepEqual(closer.map((row) => [row.team, row.place]), [[2, 1], [3, 1], [1, 3]]);
 });
 
-test("a guess within 5 scores 1 this round, and the total adds that point to practice", () => {
+test("within 20 percent scores 1 and within 5 lives scores 5, and the total adds both", () => {
   const state = blankClass(1);
   state.answers[0] = {
     insurance: String(PRACTICE.insurance),
@@ -240,17 +246,25 @@ test("a guess within 5 scores 1 this round, and the total adds that point to pra
     annuity: PRACTICE.annuityDeal,
     annuityPrice: String(PRACTICE.annuityWorth),
   };
+  state.worked = [12];
   state.guesses = [54];
   const practice = blairScores(state.answers)[0];
-  const hit = comparisonScore(state, [49], 0);
-  assert.equal(Math.abs(54 - 49) <= 5, true);
-  assert.equal(hit.current, 1);
-  assert.equal(hit.total, practice + 1);
-  const miss = comparisonScore(state, [40], 0);
-  assert.equal(miss.current, 0);
-  assert.equal(miss.total, practice);
+  const hit = comparisonScore(state, [49], 0, [14]);
+  assert.equal(hit.metric, 1);
+  assert.equal(hit.bonus, 5);
+  assert.equal(hit.current, 6);
+  assert.equal(hit.total, practice + 6);
+  const countMiss = comparisonScore(state, [40], 0, [14]);
+  assert.equal(countMiss.metric, 1);
+  assert.equal(countMiss.bonus, 0);
+  assert.equal(countMiss.current, 1);
+  assert.equal(countMiss.total, practice + 1);
+  const metricMiss = comparisonScore(state, [54], 0, [20]);
+  assert.equal(metricMiss.metric, 0);
+  assert.equal(metricMiss.bonus, 5);
+  assert.equal(metricMiss.current, 5);
   state.awards = [2];
-  const later = comparisonScore(state, [49], 0);
-  assert.equal(later.current, 1);
-  assert.equal(later.total, practice + 2 + 1);
+  const later = comparisonScore(state, [49], 0, [14]);
+  assert.equal(later.current, 6);
+  assert.equal(later.total, practice + 2 + 6);
 });

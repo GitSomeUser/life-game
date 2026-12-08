@@ -53,7 +53,7 @@ test("a later round remembers the corner and still allows that click", () => {
   state = anotherRound(state, [10]);
   assert.equal(state.round, 3);
   assert.deepEqual(state.used[0], ["health", "prestige"]);
-  assert.equal(state.awards[0], 2);
+  assert.equal(state.awards[0], 10);
 });
 
 test("the closest count scores 1, and a tie shares it", () => {

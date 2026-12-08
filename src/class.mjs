@@ -1,5 +1,6 @@
 import { cleanDeal, practiceScore } from "./blair.mjs";
-import { guessPoint, pillarProfile, runPillar } from "./pillar.mjs";
+import { meanMultiple } from "./ending.mjs";
+import { pillarProfile, runPillar } from "./pillar.mjs";
 import { successRule } from "./success.mjs";
 import { strongestCorner } from "./v3.mjs";
 
@@ -53,11 +54,17 @@ export function teamSeed(index) {
 }
 
 // Competition places: 10, 10, 8 become 1, 1, 3. Order inside a tie is team number.
+function closenessOf(row) {
+  return Number.isFinite(row?.closeness) ? row.closeness : Infinity;
+}
+
 export function podiumPlaces(rows) {
   const ranked = rows.map((row, i) => ({ ...row, order: i }))
-    .sort((a, b) => (b.total - a.total) || ((a.team || 0) - (b.team || 0)) || (a.order - b.order));
+    .sort((a, b) => (b.total - a.total) || (closenessOf(a) - closenessOf(b)) || ((a.team || 0) - (b.team || 0)) || (a.order - b.order));
   ranked.forEach((row, i) => {
-    row.place = i > 0 && row.total === ranked[i - 1].total ? ranked[i - 1].place : i + 1;
+    const prev = ranked[i - 1];
+    const tied = prev && row.total === prev.total && closenessOf(row) === closenessOf(prev);
+    row.place = tied ? prev.place : i + 1;
   });
   return ranked;
 }
@@ -106,7 +113,7 @@ export function stages(count, _order = "triangle", round = 1) {
   const n = clampCount(count);
   const lives = Array.from({ length: n }, (_, i) => ({ kind: "lives", team: i }));
   const ready = { kind: "card", id: "answers" };
-  const tail = [{ kind: "goal" }, { kind: "attributes" }, ready, ...lives, { kind: "round" }, { kind: "podium" }];
+  const tail = [{ kind: "goal" }, { kind: "calc" }, ready, ...lives, { kind: "round" }, { kind: "podium" }];
   if ((round | 0) > 1) return [{ kind: "place" }, ...tail];
   return [
     { kind: "setup" },
@@ -196,8 +203,23 @@ export function breakdownSteps(_deal) {
   return 2;
 }
 
-function bandAwards(guesses, reached) {
-  return (guesses || []).map((guess, i) => (guess == null || reached?.[i] == null ? 0 : guessPoint(guess, reached[i])));
+// Within 20% of the 100-life average is 1. Within 5 lives of the count is 5.
+export function metricPoint(guess, actual) {
+  const g = Number(guess);
+  const a = Number(actual);
+  if (!Number.isFinite(g) || !(a > 0)) return 0;
+  return Math.abs(g - a) / a <= 0.2 + 1e-9 ? 1 : 0;
+}
+
+export function countBonus(guess, actual) {
+  const g = Number(guess);
+  const a = Number(actual);
+  if (!Number.isFinite(g) || !Number.isFinite(a)) return 0;
+  return Math.abs(g - a) <= 5 ? 5 : 0;
+}
+
+export function mainPoints(worked, metric, guess, reached) {
+  return metricPoint(worked, metric) + countBonus(guess, reached);
 }
 
 // Start arms the countdown and leaves the stage where it is.
@@ -225,22 +247,22 @@ export function resetProgress(state) {
   return next;
 }
 
-export function scoreTotals(state, reached) {
+export function scoreTotals(state, reached, metrics) {
   const practice = blairScores(state.answers || []);
-  const now = bandAwards(state.guesses, reached);
-  return practice.map((p, i) => p + (state.awards?.[i] || 0) + (now[i] || 0));
+  return practice.map((p, i) => (
+    p + (state.awards?.[i] || 0) + mainPoints(state.worked?.[i], metrics?.[i], state.guesses?.[i], reached?.[i])
+  ));
 }
 
-// The compare screen's "this round" is only the within-5 point. The total matches the round summary.
-export function comparisonScore(state, reached, i) {
-  const guess = state.guesses?.[i];
-  const actual = reached?.[i];
-  const current = guess == null || actual == null ? 0 : guessPoint(guess, actual);
-  return { current, total: scoreTotals(state, reached)[i] || 0 };
+// This round is the 1-point estimate plus the 5-point count bonus. The total matches the round summary.
+export function comparisonScore(state, reached, i, metrics) {
+  const metric = metricPoint(state.worked?.[i], metrics?.[i]);
+  const bonus = countBonus(state.guesses?.[i], reached?.[i]);
+  return { metric, bonus, current: metric + bonus, total: scoreTotals(state, reached, metrics)[i] || 0 };
 }
 
-export function anotherRound(state, reached) {
-  const now = bandAwards(state.guesses, reached);
+export function anotherRound(state, reached, metrics) {
+  const now = (state.spots || []).map((_, i) => mainPoints(state.worked?.[i], metrics?.[i], state.guesses?.[i], reached?.[i]));
   const awards = (state.spots || []).map((_, i) => (state.awards?.[i] || 0) + (now[i] || 0));
   const used = (state.spots || []).map((spot, i) => {
     const prev = Array.isArray(state.used?.[i]) ? state.used[i].slice() : [];
@@ -255,6 +277,7 @@ export function anotherRound(state, reached) {
     used,
     spots: (state.spots || []).map(() => null),
     guesses: (state.guesses || []).map(() => null),
+    worked: (state.worked || []).map(() => null),
     stage: 0,
     beat: 0,
     timer: blankTimer(state.timer?.minutes),
@@ -267,12 +290,14 @@ export function runForTeam(_spec, { point, lives = 100, guess = 0, index = 0, bl
   const run = runPillar(point, lives, seed);
   const guessN = Number(guess);
   const g = Number.isFinite(guessN) ? guessN : 0;
-  const points = guessPoint(g, run.reached);
+  const metric = meanMultiple(rule.pillar, run.lives);
+  const points = countBonus(g, run.reached);
   return {
     point,
     rule,
     readout: { ...pillarProfile(point), ...(run.realized || {}) },
     guess: g,
+    metric,
     run,
     blair,
     points,
@@ -283,11 +308,15 @@ export function runForTeam(_spec, { point, lives = 100, guess = 0, index = 0, bl
   };
 }
 
-export function withGuess(row, guess, blair) {
+export function withGuess(row, guess, blair, worked) {
   const guessN = Number(guess);
   const g = Number.isFinite(guessN) ? guessN : null;
-  const points = g == null ? 0 : guessPoint(g, row.run.reached);
-  return { ...row, guess: g, blair, points, total: blair + points };
+  const metric = row.metric ?? meanMultiple(row.rule?.pillar, row.run?.lives);
+  const points = mainPoints(worked, metric, g, row.run?.reached);
+  return {
+    ...row, guess: g, worked: worked ?? null, metric, blair, points,
+    bonus: countBonus(g, row.run?.reached), total: blair + points,
+  };
 }
 
 export function timerLeft(timer, now) {

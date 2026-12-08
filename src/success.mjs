@@ -4,14 +4,14 @@ export const DEFAULT_MULTIPLE = 10;
 export const GOAL_AGE = 68;
 
 export const GOAL_OPENING = [
-  "Practice is done. Each group gets 100 lives with the goal and starting values set to your success.",
+  "Practice is done. Each group gets 100 lives with a specific goal. Your fate is in your hands.",
   "The closest count of successful lives out of 100 wins.",
 ];
 
 export const GOAL_FLASH = [
-  ["Health", "How many were able to retire.", "Reached age 68 with savings at retirement ≥ 10× starting salary."],
-  ["Frugality", "How many saved enough.", "Accumulated savings at death ≥ 3× starting income."],
-  ["Prestige", "How many earned recognition.", "Present value of lifetime spending ≥ 20× starting salary."],
+  ["Health", "How many retired at 68", "with savings greater than 10× starting income."],
+  ["Frugality", "How many saved enough", "with accumulated savings at death greater than 3× starting income."],
+  ["Prestige", "How many achieved recognition", "with a present value of lifetime spending greater than 20× starting income."],
 ];
 
 const COPY = {

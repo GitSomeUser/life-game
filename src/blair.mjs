@@ -118,10 +118,12 @@ function annuityRows() {
   const drift = dollars(running) - shown.reduce((sum, n) => sum + n, 0);
   shown[shown.length - 1] += drift;
   let total = 0;
-  return shown.map((pv, i) => {
+  const out = shown.map((pv, i) => {
     total += pv;
     return { ...rows[i], pv, total };
   });
+  out.push({ year: 11, pay: 100000, chance: 0, pv: 0, total });
+  return out;
 }
 
 // The 30% loss hits only the year-5 balance. Deposits in years 6–10 are untouched.
@@ -191,8 +193,8 @@ export const V2_PROBLEMS = [
     kicker: "Savings — a deposit every year",
     lines: [
       "Set aside $10,000 at the end of every year for 10 years.",
-      "A 30% chance that at the end of year 5 you lose half the accumulated savings.",
-      "Otherwise it earns 5% throughout.",
+      "A 30% chance that at the end of year 5 you lose half of what you've saved; otherwise it keeps growing.",
+      "Interest is 5%.",
       "What are the likely accumulated savings at the end of 10 years?",
     ],
   },

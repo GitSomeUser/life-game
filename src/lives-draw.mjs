@@ -1,4 +1,5 @@
 import { closeness } from "./anchors.mjs";
+import { averageLine, calcSheet, goalMark, goalMemory, metricName } from "./calc.mjs";
 import { averageCurve, choiceAverages, closingLine, studentCalc } from "./ending.mjs";
 import { podiumPlaces } from "./class.mjs";
 import { drawMascot } from "./mascot.mjs";
@@ -142,6 +143,20 @@ function drawProp(kind, x, y, alpha, grow = 1, size = 24) {
     stroke([[-4, 2], [-6, -10], [-8, -18]], { w: 1.5, c: "#6f8f72", seed: 17, a: 0.7, alpha, smooth: true });
     stroke([[0, 2], [1, -12], [0, -24]], { w: 1.6, c: "#6f8f72", seed: 18, a: 0.8, alpha, smooth: true });
     stroke([[4, 2], [7, -9], [9, -16]], { w: 1.4, c: "#6f8f72", seed: 19, a: 0.7, alpha, smooth: true });
+  } else if (kind === "heart") {
+    const pts = [];
+    for (let i = 0; i <= 24; i += 1) {
+      const th = (i / 24) * Math.PI * 2;
+      const hx = 16 * Math.sin(th) ** 3;
+      const hy = -(13 * Math.cos(th) - 5 * Math.cos(2 * th) - 2 * Math.cos(3 * th) - Math.cos(4 * th));
+      pts.push([hx * 0.85, hy * 0.85]);
+    }
+    stroke(pts, { w: 2, c: "#e0604f", seed: 21, a: 0.5, alpha, fill: "rgba(224,96,79,.85)", close: true, smooth: true });
+  } else if (kind === "bank") {
+    stroke([[-16, -4], [0, -18], [16, -4]], { w: 1.6, c: INK, seed: 30, a: 0.5, alpha, fill: FILL });
+    stroke([[-14, -4], [14, -4], [14, 12], [-14, 12]], {
+      close: true, w: 1.4, c: GOLD, seed: 31, a: 0.45, alpha, fill: "rgba(212,171,82,.35)",
+    });
   } else if (kind === "medal") {
     stroke([[-6, -12], [-2, 0], [2, 0], [6, -12]], {
       close: true, w: 1.6, c: GOLD, seed: 13, a: 0.8, alpha, fill: "rgba(212,171,82,.7)",
@@ -769,7 +784,149 @@ function pointAt(curve, age) {
   return best.cash || 0;
 }
 
+function drawLifeScene(t, row, options) {
+  const scene = options.scene;
+  const a = scene === "flash" ? 1 : sstep(0.05, 0.4, t);
+  const lives = row.run?.lives || [];
+  const sector = row.rule?.pillar || "health";
+  const curves = lives.map((life) => life.curve || []);
+  const cap = peakCap(curves);
+  const { xOf, yOf } = layoutOf(curves.length ? curves : [[]], cap);
+  fitName(row.name || `Group ${row.team}`, 72, 72, 520, 44, { c: GOLD, alpha: a });
+  const caption = scene === "reveal" ? "The result" : "One hundred lives";
+  text(caption, 72, 112, {
+    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a, track: "0.12em",
+  });
+  stroke([[120, 700], [1520, 700]], { w: 1.4, c: FAINT, a: 0.8, seed: 2, alpha: a });
+  const plotTop = yOf(cap);
+  const drawn = scene === "flash" ? eout(sstep(0.15, 2.2, t)) : 1;
+  const flashing = scene === "flash" && t >= 2.2;
+  const lineAlpha = scene === "reveal"
+    ? 1 - sstep(0.05, 0.85, t)
+    : flashing
+      ? 0.28 + 0.72 * Math.abs(Math.sin(t * 5))
+      : sstep(0.05, 0.4, t);
+  if (lineAlpha > 0.03) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(100, plotTop - 8, 1440, 720 - (plotTop - 8));
+    ctx.clip();
+    curves.forEach((curve, i) => {
+      const traced = traceCurve(curve, xOf, yOf, cap);
+      if (traced.pts.length > 1) {
+        stroke(traced.pts, {
+          w: 1.35, c: "#f7f4ee", a: 0.2, seed: 60 + i, alpha: lineAlpha, f: drawn,
+        });
+      }
+    });
+    ctx.restore();
+  }
+  if (scene === "hold") {
+    const sheet = calcSheet(row.point);
+    const mark = goalMark(sector);
+    const y = yOf(mark * sheet.start);
+    stroke([[140, y], [1400, y]], { w: 1.8, c: GOLD, seed: 7, a: 0.35, alpha: a });
+    text(`${mark}×`, 1420, y + 8, {
+      font: "400 22px Didot, Georgia, serif", c: GOLD, align: "left", alpha: a,
+    });
+  }
+  if (scene === "reveal") {
+    const show = eout(sstep(0.25, 1.05, t));
+    const icon = sector === "frugality" ? "bank" : sector === "prestige" ? "medal" : "heart";
+    lives.forEach((life, i) => {
+      const curve = life.curve || [];
+      const end = curve[Math.max(0, curve.length - 1)];
+      const died = end?.age || life.finalAge || life.age || 18;
+      if (life.clear) {
+        let peak = end || { age: died, cash: 0 };
+        for (const point of curve) {
+          if ((point.cash || 0) > (peak.cash || 0)) peak = point;
+        }
+        drawProp(icon, xOf(peak.age || died), yOf(Math.max(0, peak.cash || 0)) - 12, show, 1, 20);
+      } else {
+        drawGrass(xOf(died) + ((i % 5) - 2) * 4, 700, show, 0.55, i + 3);
+      }
+    });
+    drawResultBoxes(row, options.scores || {}, a);
+  }
+  drawAxisLabels(xOf, a * (scene === "reveal" ? 0.7 : 1));
+}
+
+function drawResultBoxes(row, scores, alpha) {
+  const sector = row.rule?.pillar || "health";
+  const actualCount = row.run?.reached ?? 0;
+  const metric = row.metric || 0;
+  const guess = Number.isFinite(row.guess) ? row.guess : null;
+  const worked = Number.isFinite(Number(row.worked)) ? Number(row.worked) : null;
+  const within = scores.metric === 1;
+  rigidBox(1040, 86, 1540, 292, { w: 1.6, c: GOLD, seed: 6, f: alpha });
+  text(`${actualCount} succeeded`, 1290, 128, {
+    font: "400 28px Didot, Georgia, serif", c: GOLD, align: "center", alpha,
+  });
+  text(averageLine(sector, metric), 1290, 168, {
+    font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, align: "center", alpha,
+  });
+  text(goalMemory(sector), 1290, 206, {
+    font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, align: "center", alpha,
+  });
+  const countLine = guess == null ? "No count yet." : `Your count ${guess}. Actual ${actualCount}.`;
+  text(countLine, 1290, 246, {
+    font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, align: "center", alpha,
+  });
+  text(scores.bonus === 5 ? "Within 5 lives: 5 bonus points." : "More than 5 lives away.", 1290, 276, {
+    font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: scores.bonus === 5 ? GOLD : INK, align: "center", alpha,
+  });
+  rigidBox(1040, 312, 1540, 560, { w: 1.6, c: GOLD, seed: 8, f: alpha });
+  const name = metricName(sector);
+  text(`Your estimated ${name}`, 1290, 356, {
+    font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, align: "center", alpha,
+  });
+  text(worked == null ? "—" : `${worked.toFixed(1)}×`, 1160, 414, {
+    font: "400 36px Didot, Georgia, serif", c: GOLD, align: "center", alpha,
+  });
+  text(`${metric.toFixed(1)}×`, 1420, 414, {
+    font: "400 36px Didot, Georgia, serif", c: INK, align: "center", alpha,
+  });
+  text("yours", 1160, 448, {
+    font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "center", alpha,
+  });
+  text("actual", 1420, 448, {
+    font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, align: "center", alpha,
+  });
+  const verdict = within
+    ? "Succeeded. You got it within 20 percent of actual. Great job."
+    : "More than 20 percent from the actual.";
+  const lines = wrapWords(verdict, 460, '400 18px "Avenir Next", "Helvetica Neue", sans-serif');
+  lines.forEach((line, i) => {
+    text(line, 1290, 492 + i * 24, {
+      font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif',
+      c: within ? GOLD : INK, align: "center", alpha,
+    });
+  });
+}
+
+function wrapWords(words, max, font) {
+  ctx.save();
+  ctx.font = font;
+  const out = [];
+  let line = "";
+  for (const word of String(words).split(" ")) {
+    const next = line ? `${line} ${word}` : word;
+    if (ctx.measureText(next).width > max && line) {
+      out.push(line);
+      line = word;
+    } else line = next;
+  }
+  ctx.restore();
+  if (line) out.push(line);
+  return out;
+}
+
 export function drawEnding(t, row, phase, options = {}) {
+  if (options.scene) {
+    drawLifeScene(t, row, options);
+    return;
+  }
   const a = sstep(0.05, 0.45, t);
   const lives = row.run?.lives || [];
   const sector = row.rule?.pillar || "health";
