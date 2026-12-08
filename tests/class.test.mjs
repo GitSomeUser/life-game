@@ -42,8 +42,8 @@ test("team count runs from 1 to 10", () => {
   assert.equal(clampCount(14), 10);
   assert.equal(clampCount("x"), 6);
   assert.equal(blankClass(1).answers.length, 1);
-  assert.equal(stages(1).length, 10);
-  assert.equal(stages(10).length, 19);
+  assert.equal(stages(1).length, 14);
+  assert.equal(stages(10).length, 23);
   const grown = resize(blankClass(2), 5);
   assert.equal(grown.names.length, 5);
   assert.equal(grown.spots.length, 5);
@@ -51,17 +51,20 @@ test("team count runs from 1 to 10", () => {
 
 test("round one is names, a click in the triangle, practice, then the lives", () => {
   const tri = stages(6).map((s) => s.kind);
-  assert.deepEqual(tri.slice(0, 7), ["setup", "place", "problem", "problem", "problem", "goal", "attributes"]);
-  assert.deepEqual(tri.slice(7), ["lives", "lives", "lives", "lives", "lives", "lives", "round", "podium"]);
+  assert.deepEqual(tri.filter((kind) => kind !== "lives"), [
+    "setup", "place", "card", "problem", "card", "problem", "card", "problem",
+    "goal", "attributes", "card", "round", "podium",
+  ]);
+  assert.equal(tri.filter((kind) => kind === "lives").length, 6);
   assert.deepEqual(stages(6, "blair").map((s) => s.kind), tri);
   const later = stages(6, "triangle", 2).map((s) => s.kind);
   assert.equal(later[0], "place");
   assert.equal(later[1], "goal");
   assert.equal(later.filter((kind) => kind === "problem").length, 0);
-  assert.equal(indexOfKind(6, "goal"), 5);
-  assert.equal(indexOfLives(6, 0), 7);
-  assert.equal(indexOfLives(6, 5), 12);
-  assert.equal(indexOfLives(6, 0, "triangle", 2), 3);
+  assert.equal(indexOfKind(6, "goal"), 8);
+  assert.equal(indexOfLives(6, 0), 11);
+  assert.equal(indexOfLives(6, 5), 16);
+  assert.equal(indexOfLives(6, 0, "triangle", 2), 4);
   assert.equal(stageAt({ ...blankClass(6), stage: 1 }).kind, "place");
   assert.equal(blankClass(6, "nonsense").order, "triangle");
 });

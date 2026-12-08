@@ -1,9 +1,10 @@
 // Milestone A rules. Pure helpers, no DOM, so the tests can import them.
 
+// Equilateral, centered, and large enough to fill the place screen.
 export const VERTS = {
-  health: [640, 300],
-  prestige: [980, 680],
-  frugality: [340, 680],
+  health: [800, 236],
+  frugality: [497, 760],
+  prestige: [1103, 760],
 };
 
 // A click a hair outside the stroke still counts. Farther out is a miss.
@@ -62,7 +63,10 @@ export function strongestCorner(point) {
     ["frugality", point.f || 0],
     ["prestige", point.w || 0],
   ];
-  ranked.sort((a, b) => b[1] - a[1]);
+  ranked.sort((a, b) => {
+    const d = b[1] - a[1];
+    return Math.abs(d) <= 1e-9 ? 0 : d;
+  });
   return ranked[0][1] > 0 ? ranked[0][0] : null;
 }
 

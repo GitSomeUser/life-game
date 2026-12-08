@@ -19,7 +19,7 @@ import {
   comparisonScore, pressStart, resetProgress, resize, rewindTimer, runForTeam, saveState, scoreTotals,
   stageAt, stages, startTimer, teamLabel, timerCue, timerLeft, timerStarted, withGuess,
 } from "./class.mjs";
-import { CORNER_ASK, barycentricWeights, strongestCorner } from "./v3.mjs";
+import { CORNER_ASK, VERTS, barycentricWeights, strongestCorner } from "./v3.mjs";
 import {
   W, H, INK, DIM, GOLD, BG, FILL, MONEYC,
   useContext, setClock, ambient, grain, wash,
@@ -27,9 +27,12 @@ import {
   eout, sstep, ease, clamp, lerp, add, sub, mul,
 } from "./noir.mjs";
 
-const HX = [640, 300];
-const WX = [980, 680];
-const FX = [340, 680];
+const HX = VERTS.health;
+const WX = VERTS.prestige;
+const FX = VERTS.frugality;
+const GOAL_HX = [640, 300];
+const GOAL_WX = [980, 680];
+const GOAL_FX = [340, 680];
 const PLACED = { h: 0.48, w: 0.12, f: 0.40 };
 const FAINT = "#5d5a54";
 const POSES = ["scratch", "phone", "weigh", "tip", "behind", "cheer", "hands", "flail", "weigh", "phone"];
@@ -323,21 +326,13 @@ function drawTriangle(t) {
   if (react > 0.02) stroke(tri, { w: 2.6, c: GOLD, a: 1.3, seed: 22, alpha: react * (0.45 + 0.25 * Math.sin(t * 6)) });
   const label = sstep(0.4, 1.3, t);
   const heart = 1 + 0.08 * Math.sin(t * 4);
-  iconHeart(HX[0], HX[1] - 78, label, heart);
-  iconMedal(WX[0] + 78, WX[1] - 36, label, Math.sin(t * 2.2) * 0.18);
-  iconBank(FX[0] - 78, FX[1] - 36, label, (t % 1.8) / 1.8);
-  if (classOn) {
-    const words = [["Health", HX[0]], ["Frugality", FX[0]], ["Prestige", WX[0]]];
-    words.forEach(([word, x]) => {
-      text(word, x, 852, {
-        font: "400 36px Didot, Georgia, serif", c: INK, align: "center", alpha: label,
-      });
-    });
-  } else {
-    text("Health", HX[0], HX[1] - 64, { font: "400 48px Didot, Georgia, serif", c: INK, align: "center", alpha: label });
-    text("Prestige", WX[0] - 8, WX[1] + 36, { font: "400 44px Didot, Georgia, serif", c: INK, align: "right", alpha: label });
-    text("Frugality", FX[0] - 8, FX[1] + 36, { font: "400 44px Didot, Georgia, serif", c: INK, align: "right", alpha: label });
-  }
+  const nameFont = "400 32px Didot, Georgia, serif";
+  iconHeart(HX[0], HX[1] - 72, label, heart);
+  text("health", HX[0], HX[1] - 36, { font: nameFont, c: INK, align: "center", alpha: label });
+  iconBank(FX[0], FX[1] + 6, label, (t % 1.8) / 1.8);
+  text("frugality", FX[0], FX[1] + 64, { font: nameFont, c: INK, align: "center", alpha: label });
+  iconMedal(WX[0], WX[1] - 4, label, Math.sin(t * 2.2) * 0.18);
+  text("prestige", WX[0], WX[1] + 68, { font: nameFont, c: INK, align: "center", alpha: label });
   const placed = [];
   for (let i = 0; i < teams; i += 1) {
     if (classOn && !classState.spots[i]) continue;
@@ -750,6 +745,17 @@ function drawCard(t, id) {
     text("let's get started.", 120, 460, { font: "400 56px Didot, Georgia, serif", c: GOLD, alpha: a });
     return null;
   }
+  const slide = {
+    "practice-1": ["Get ready.", "Practice problem number one."],
+    "practice-2": ["Next up is the second problem.", "Get ready."],
+    "practice-3": ["Here we go.", "Round three, the next problem."],
+    answers: ["All right, get your answers ready.", "It's time."],
+  }[id];
+  if (slide) {
+    text(slide[0], 120, 380, { font: "400 52px Didot, Georgia, serif", c: INK, alpha: a });
+    text(slide[1], 120, 460, { font: "400 52px Didot, Georgia, serif", c: GOLD, alpha: a });
+    return null;
+  }
   if (id === "hundred") {
     text("Practice is done.", 120, 320, { font: "400 52px Didot, Georgia, serif", c: INK, alpha: a });
     text("Each group gets 100 lives,", 120, 400, { font: "400 40px Didot, Georgia, serif", c: INK, alpha: a });
@@ -786,9 +792,9 @@ function drawGoal(t) {
   const a = sstep(0.1, 0.6, t);
   text(GOAL_OPENING[0], 72, 64, { font: "400 28px Didot, Georgia, serif", c: INK, alpha: a });
   text(GOAL_OPENING[1], 72, 108, { font: "400 28px Didot, Georgia, serif", c: GOLD, alpha: a });
-  const H = grownVert(HX);
-  const W = grownVert(WX);
-  const F = grownVert(FX);
+  const H = grownVert(GOAL_HX);
+  const W = grownVert(GOAL_WX);
+  const F = grownVert(GOAL_FX);
   stroke([H, W, F, H], { w: 2.4, c: INK, a: 1.2, seed: 21, alpha: a });
   const cycle = 1.5;
   const litIcon = Math.floor(t / cycle) % 3;
@@ -1262,9 +1268,24 @@ function toggleTimer() {
 function setTimerMinutes(value) {
   const n = Number(value);
   if (!(n > 0)) return;
-  classState.timer = blankTimer(n);
+  classState.timer = { ...blankTimer(n), set: true };
   lastLeft = null;
   saveClass();
+}
+
+let problemClock = -1;
+function holdProblemClock(stage) {
+  if (stage.kind !== "problem" || (classState.beat | 0) !== 0) {
+    if (stage.kind !== "problem") problemClock = -1;
+    return;
+  }
+  if (problemClock === stage.index) return;
+  problemClock = stage.index;
+  if (classState.timer?.running) return;
+  const set = !!classState.timer?.set;
+  const minutes = set ? classState.timer.minutes : 1;
+  classState.timer = { ...blankTimer(minutes), set };
+  lastLeft = null;
 }
 
 function stageList() {
@@ -1698,9 +1719,7 @@ function classFrame(now) {
   aimWalker(chest, sstep(0.2, 0.8, t));
   ambient();
   grain();
-  if (stage.kind === "problem" && classState.beat === 0 && classState.timer.minutes !== 1 && !classState.timer.running) {
-    classState.timer = blankTimer(1);
-  }
+  holdProblemClock(stage);
   paintSetup(stage);
   paintEntry(stage);
   paintGuess(stage);
@@ -1767,7 +1786,15 @@ function startClass(params) {
   document.getElementById("order-triangle").addEventListener("click", () => setOrder("triangle"));
   document.getElementById("order-blair").addEventListener("click", () => setOrder("blair"));
   document.getElementById("nav-start").addEventListener("click", () => {
+    const before = stageAt(classState).kind;
     classState = pressStart(classState, Date.now());
+    if (before === "podium") {
+      runCache.clear();
+      chapter = 0;
+      entryEl.dataset.sig = "";
+      problemClock = -1;
+      restart(0);
+    }
     lastLeft = timerLeft(classState.timer, Date.now());
     saveClass();
   });
@@ -1862,6 +1889,7 @@ function startClass(params) {
   });
   timerToggle.addEventListener("click", toggleTimer);
   timerReset.addEventListener("click", () => setTimerMinutes(timerMinutes.value || classState.timer.minutes));
+  timerMinutes.addEventListener("input", () => setTimerMinutes(timerMinutes.value));
   timerMinutes.addEventListener("change", () => setTimerMinutes(timerMinutes.value));
   timerMinutes.addEventListener("keydown", (ev) => {
     if (ev.key !== "Enter") return;
@@ -1886,6 +1914,11 @@ function startClass(params) {
     classState.spots[who] = spot;
     homeSpots[who] = classState.spots[who];
     rowFor(who);
+    if (who < classState.teams - 1) classState.beat = who + 1;
+    else {
+      classState = go(classState, 1);
+      restart(0);
+    }
     saveClass();
   });
   cv.addEventListener("pointermove", (ev) => {

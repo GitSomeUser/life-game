@@ -105,13 +105,17 @@ export function blankClass(count = 6, order = "triangle") {
 export function stages(count, _order = "triangle", round = 1) {
   const n = clampCount(count);
   const lives = Array.from({ length: n }, (_, i) => ({ kind: "lives", team: i }));
-  const tail = [{ kind: "goal" }, { kind: "attributes" }, ...lives, { kind: "round" }, { kind: "podium" }];
+  const ready = { kind: "card", id: "answers" };
+  const tail = [{ kind: "goal" }, { kind: "attributes" }, ready, ...lives, { kind: "round" }, { kind: "podium" }];
   if ((round | 0) > 1) return [{ kind: "place" }, ...tail];
   return [
     { kind: "setup" },
     { kind: "place" },
+    { kind: "card", id: "practice-1" },
     { kind: "problem", deal: "insurance" },
+    { kind: "card", id: "practice-2" },
     { kind: "problem", deal: "savings" },
+    { kind: "card", id: "practice-3" },
     { kind: "problem", deal: "annuity" },
     ...tail,
   ];
@@ -187,9 +191,9 @@ export function blairScores(answers) {
   return answers.map((row) => practiceScore(numericAnswer(row)).total);
 }
 
-// Question, then the chart, then the answers. Annuity lists ten years before the answers.
-export function breakdownSteps(deal) {
-  return deal === "annuity" ? 11 : 2;
+// Question, then the whole solution, then the scores. The grids are not stepped.
+export function breakdownSteps(_deal) {
+  return 2;
 }
 
 function bandAwards(guesses, reached) {
@@ -197,7 +201,9 @@ function bandAwards(guesses, reached) {
 }
 
 // Start arms the countdown and leaves the stage where it is.
+// On the podium, the last screen, Start opens the name screen again and keeps the names.
 export function pressStart(state, now) {
+  if (stageAt(state).kind === "podium") return resetProgress(state);
   if (state.timer?.running) return state;
   let timer = state.timer || blankTimer();
   if (timerLeft(timer, now) <= 0) timer = blankTimer(timer.minutes);

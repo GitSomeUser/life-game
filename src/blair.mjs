@@ -103,23 +103,25 @@ const RATE = 0.05;
 const growth = (years) => (1 + RATE) ** years;
 const dollars = (n) => Math.round(n);
 
+// Chances do not compound: 100% in years 1–4, 75% in 5–7, 50% in 8–10.
 function annuityRows() {
   const rows = [];
-  let total = 0;
+  let running = 0;
   for (let year = 1; year <= 10; year += 1) {
-    const share = year <= 5 ? 1 : 0.5;
-    const pay = 100000 * share;
-    const pv = pay / growth(year);
-    total += pv;
-    rows.push({
-      year,
-      who: year <= 5 ? "everyone" : "half",
-      pay,
-      pv: dollars(pv),
-      total: dollars(total),
-    });
+    const chance = year <= 4 ? 1 : year <= 7 ? 0.75 : 0.5;
+    const pay = 100000;
+    const pv = pay * chance / growth(year);
+    running += pv;
+    rows.push({ year, pay, chance, pv, total: running });
   }
-  return rows;
+  const shown = rows.map((row) => dollars(row.pv));
+  const drift = dollars(running) - shown.reduce((sum, n) => sum + n, 0);
+  shown[shown.length - 1] += drift;
+  let total = 0;
+  return shown.map((pv, i) => {
+    total += pv;
+    return { ...rows[i], pv, total };
+  });
 }
 
 // The 30% loss hits only the year-5 balance. Deposits in years 6–10 are untouched.
@@ -137,12 +139,16 @@ function savingsYearRows() {
   const rows = [];
   let running = 0;
   for (let year = 1; year <= 10; year += 1) {
-    const grownRaw = 10000 * growth(10 - year);
-    const kept = year <= 5 ? grownRaw * 0.85 : grownRaw;
+    const growPow = 10 - year;
+    const chance = year <= 5 ? 0.85 : 1;
+    const grownRaw = 10000 * growth(growPow);
+    const kept = grownRaw * chance;
     running += kept;
     rows.push({
       year,
       deposit: 10000,
+      chance,
+      growPow,
       uncut: dollars(grownRaw),
       grown: dollars(kept),
       total: dollars(running),
@@ -194,11 +200,11 @@ export const V2_PROBLEMS = [
     id: "annuity",
     kicker: "Annuity — a payment every year",
     lines: [
-      "This is not one payment.",
-      "The company pays $100,000 at the end of every year you are alive.",
-      "Half are alive after year 5. Half after year 10. Nobody after year 11.",
-      "Interest is 5%. The company asks $1,000,000 today.",
-      "Is that a good deal or a bad deal, and what is the fair price?",
+      "The insurance company pays you $100,000 at the end of every year you are alive.",
+      "Your chance of being alive: years 1–4, 100%.",
+      "Years 5, 6 and 7, 75%. Years 8, 9 and 10, 50%. After year 10, 0%.",
+      "Interest is 5%. The company's price today is $1,000,000.",
+      "Good deal or bad deal? Bonus: what's the fair price?",
     ],
   },
 ];
@@ -210,7 +216,7 @@ export function cleanDeal(value) {
 
 export function practiceScore(team = {}) {
   const insurance = withinPct(team.insurance, PRACTICE.insurance, 0.01) ? 1 : 0;
-  const later = withinPct(team.savingsFuture, PRACTICE.savingsFuture, 0.03) ? 1 : 0;
+  const later = withinPct(team.savingsFuture, PRACTICE.savingsFuture, 0.01) ? 1 : 0;
   const deal = cleanDeal(team.annuity) === PRACTICE.annuityDeal ? 1 : 0;
   const bonus = withinPct(team.annuityPrice, PRACTICE.annuityWorth, 0.01) ? 1 : 0;
   const annuity = deal + bonus;
