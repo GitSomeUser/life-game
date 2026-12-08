@@ -70,9 +70,17 @@ export function metricName(sector) {
 
 export function averageLine(sector, multiple) {
   const n = (Number(multiple) || 0).toFixed(1);
-  if (sector === "frugality") return `average at death ${n} times pay`;
-  if (sector === "prestige") return `average spent ${n} times pay`;
-  return `average at 68 ${n} times pay`;
+  if (sector === "frugality") return `Average at death: ${n} times pay.`;
+  if (sector === "prestige") return `Average spent: ${n} times pay.`;
+  return `Average at 68: ${n} times pay.`;
+}
+
+// The end-of-game worksheet repeats the calculation chart, not the old lookup.
+export function detailLine(point) {
+  const sheet = calcSheet(point);
+  const money = `$${Math.round(sheet.start).toLocaleString("en-US")}`;
+  const save = `${(sheet.savingsRate * 100).toFixed(1)}%`;
+  return `Worksheet ${sheet.multiple.toFixed(1)}× from ${money}, ${save} for ${sheet.years} years at ${formatRate(sheet.rate)}.`;
 }
 
 export function goalMemory(sector) {

@@ -7,7 +7,7 @@ import { titleWalker } from "./blair-v2.mjs";
 import { drawMascot, mascotHref, mascotImage } from "./mascot.mjs";
 import { buildRound, FOCUS } from "./span.mjs";
 import { drawEnding, drawPodium, drawRun, frameCamera, toStage, WALK_AT, SCORE_AT } from "./lives-draw.mjs";
-import { calcSheet, formatRate, metricName } from "./calc.mjs";
+import { calcSheet, detailLine, formatRate, metricName } from "./calc.mjs";
 import { LIFE_PHASES, GOAL_MARK, averageCurve, choiceAverages, dollars as sheetDollars, teamSheet } from "./ending.mjs";
 import { referenceCount, referenceMax, worksheet } from "./reference.mjs";
 import { expectedAge, pillarProfile } from "./pillar.mjs";
@@ -31,9 +31,6 @@ import {
 const HX = VERTS.health;
 const WX = VERTS.prestige;
 const FX = VERTS.frugality;
-const GOAL_HX = [640, 300];
-const GOAL_WX = [980, 680];
-const GOAL_FX = [340, 680];
 const PLACED = { h: 0.48, w: 0.12, f: 0.40 };
 const FAINT = "#5d5a54";
 const POSES = ["scratch", "phone", "weigh", "tip", "behind", "cheer", "hands", "flail", "weigh", "phone"];
@@ -327,13 +324,19 @@ function drawTriangle(t) {
   if (react > 0.02) stroke(tri, { w: 2.6, c: GOLD, a: 1.3, seed: 22, alpha: react * (0.45 + 0.25 * Math.sin(t * 6)) });
   const label = sstep(0.4, 1.3, t);
   const heart = 1 + 0.08 * Math.sin(t * 4);
-  const nameFont = "400 32px Didot, Georgia, serif";
-  iconHeart(HX[0], HX[1] - 92, label, heart, 2.6);
-  text("health", HX[0], HX[1] - 28, { font: nameFont, c: INK, align: "center", alpha: label });
-  iconBank(FX[0], FX[1] + 6, label, (t % 1.8) / 1.8);
-  text("frugality", FX[0], FX[1] + 64, { font: nameFont, c: INK, align: "center", alpha: label });
-  iconMedal(WX[0], WX[1] - 4, label, Math.sin(t * 2.2) * 0.18);
-  text("prestige", WX[0] - 18, WX[1] + 40, { font: nameFont, c: INK, align: "right", alpha: label });
+  const nameFont = "400 28px Didot, Georgia, serif";
+  // Icons sit just outside the corners. Labels sit under the icons, clear of the stroke.
+  const heartScale = 2.2;
+  iconHeart(HX[0], 38, label, heart, heartScale);
+  text("health", HX[0], 108, { font: nameFont, c: INK, align: "center", alpha: label });
+  const bankX = FX[0] - 58;
+  const bankY = FX[1] - 36;
+  iconBank(bankX, bankY, label, (t % 1.8) / 1.8);
+  text("frugality", bankX, bankY + 72, { font: nameFont, c: INK, align: "center", alpha: label });
+  const medalX = WX[0] + 56;
+  const medalY = WX[1] - 48;
+  iconMedal(medalX, medalY, label, Math.sin(t * 2.2) * 0.18);
+  text("prestige", medalX, medalY + 86, { font: nameFont, c: INK, align: "center", alpha: label });
   const placed = [];
   for (let i = 0; i < teams; i += 1) {
     if (classOn && !classState.spots[i]) continue;
@@ -789,84 +792,91 @@ function drawCard(t, id) {
   return null;
 }
 
-function grownVert(p) {
-  const cx = 560;
-  const cy = 590;
-  const s = 1.32;
-  return [cx + (p[0] - 653) * s, cy + (p[1] - 553) * s];
+function wrapTo(words, max, font) {
+  ctx.save();
+  ctx.font = font;
+  const lines = [];
+  let cur = "";
+  for (const word of String(words).split(" ")) {
+    const next = cur ? `${cur} ${word}` : word;
+    if (ctx.measureText(next).width > max && cur) {
+      lines.push(cur);
+      cur = word;
+    } else cur = next;
+  }
+  ctx.restore();
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+function goalVerts() {
+  const top = 228;
+  const bot = 792;
+  const half = (bot - top) / Math.sqrt(3);
+  const cx = 800;
+  return {
+    health: [cx, top],
+    frugality: [cx - half, bot],
+    prestige: [cx + half, bot],
+  };
 }
 
 function drawGoal(t) {
   const a = sstep(0.1, 0.6, t);
+  const headFont = "400 24px Didot, Georgia, serif";
   const headline = GOAL_OPENING[0].split(". ").filter(Boolean);
   headline.forEach((line, i) => {
     const sentence = line.endsWith(".") ? line : `${line}.`;
-    text(sentence, 72, 56 + i * 36, { font: "400 26px Didot, Georgia, serif", c: INK, alpha: a });
+    text(sentence, 64, 46 + i * 30, { font: headFont, c: INK, alpha: a });
   });
-  const winFont = "400 24px Didot, Georgia, serif";
-  ctx.save();
-  ctx.font = winFont;
-  let win = "";
-  let winY = 56 + headline.length * 36;
-  for (const word of GOAL_OPENING[1].split(" ")) {
-    const next = win ? `${win} ${word}` : word;
-    if (ctx.measureText(next).width > 460 && win) {
-      text(win, 72, winY, { font: winFont, c: GOLD, alpha: a });
-      winY += 32;
-      win = word;
-    } else win = next;
-  }
-  ctx.restore();
-  if (win) text(win, 72, winY, { font: winFont, c: GOLD, alpha: a });
-  const H = grownVert(GOAL_HX);
-  const W = grownVert(GOAL_WX);
-  const F = grownVert(GOAL_FX);
+  text(GOAL_OPENING[1], 64, 46 + headline.length * 30, { font: headFont, c: GOLD, alpha: a });
+  const { health: H, frugality: F, prestige: W } = goalVerts();
   stroke([H, W, F, H], { w: 2.4, c: INK, a: 1.2, seed: 21, alpha: a });
   const cycle = 1.5;
-  const litIcon = Math.floor(t / cycle) % 3;
-  iconHeart(H[0], H[1] - 78, a * (litIcon === 0 ? 1 : 0.4), 1 + (litIcon === 0 ? 0.16 : 0.04) * Math.sin(t * 4));
-  iconBank(F[0] - 78, F[1] - 36, a * (litIcon === 1 ? 1 : 0.4), litIcon === 1 ? (t % 1.2) / 1.2 : 0.2);
-  iconMedal(W[0] + 78, W[1] - 36, a * (litIcon === 2 ? 1 : 0.4), Math.sin(t * 2.2) * (litIcon === 2 ? 0.28 : 0.08));
-  text("Health", H[0], 852, { font: "400 32px Didot, Georgia, serif", c: INK, align: "center", alpha: a });
-  text("Frugality", F[0], 852, { font: "400 32px Didot, Georgia, serif", c: INK, align: "center", alpha: a });
-  text("Prestige", W[0], 852, { font: "400 32px Didot, Georgia, serif", c: INK, align: "center", alpha: a });
-  const lit = litIcon;
+  const lit = Math.floor(t / cycle) % 3;
   const phase = (t % cycle) / cycle;
   const glow = phase < 0.18 ? phase / 0.18 : phase > 0.78 ? (1 - phase) / 0.22 : 1;
-  GOAL_FLASH.forEach((row, i) => {
+  const places = [
+    { icon: [H[0], H[1] - 58], text: [H[0] + 72, H[1] - 78], align: "left", width: 420 },
+    { icon: [F[0] - 52, F[1] - 28], text: [F[0] - 148, F[1] - 120], align: "right", width: 270 },
+    { icon: [W[0] + 56, W[1] - 64], text: [W[0] + 124, W[1] - 156], align: "left", width: 300 },
+  ];
+  const ruleFont = '400 20px "Avenir Next", "Helvetica Neue", sans-serif';
+  places.forEach((place, i) => {
     const on = i === lit;
-    const bright = on ? 0.28 + 0.72 * glow : 0.72;
-    const y = 200 + i * 180;
-    text(row[0], 1080, y, {
-      font: "400 36px Didot, Georgia, serif", c: on ? GOLD : INK, alpha: a * bright,
+    const bright = on ? 0.35 + 0.65 * glow : 0.42;
+    const iconAlpha = a * (on ? 1 : 0.38);
+    if (i === 0) iconHeart(place.icon[0], place.icon[1], iconAlpha, 1 + (on ? 0.12 : 0.04) * Math.sin(t * 4), 2.2);
+    else if (i === 1) iconBank(place.icon[0], place.icon[1], iconAlpha, on ? (t % 1.2) / 1.2 : 0.2);
+    else iconMedal(place.icon[0], place.icon[1], iconAlpha, Math.sin(t * 2.2) * (on ? 0.22 : 0.06));
+    const row = GOAL_FLASH[i];
+    const x = place.text[0];
+    let y = place.text[1];
+    text(row[0], x, y, {
+      font: "400 32px Didot, Georgia, serif", c: on ? GOLD : INK, align: place.align, alpha: a * bright,
     });
-    text(row[1], 1080, y + 48, {
-      font: "400 24px Didot, Georgia, serif", c: INK, alpha: a * (on ? bright : 0.78),
+    y += 36;
+    text(row[1], x, y, {
+      font: "400 22px Didot, Georgia, serif", c: INK, align: place.align, alpha: a * (on ? bright : 0.55),
     });
-    const ruleFont = '400 22px "Avenir Next", "Helvetica Neue", sans-serif';
-    ctx.font = ruleFont;
-    const ruleLines = [];
-    let ruleCur = "";
-    for (const word of row[2].split(" ")) {
-      const next = ruleCur ? `${ruleCur} ${word}` : word;
-      if (ctx.measureText(next).width > 490 && ruleCur) {
-        ruleLines.push(ruleCur);
-        ruleCur = word;
-      } else ruleCur = next;
-    }
-    if (ruleCur) ruleLines.push(ruleCur);
-    ruleLines.forEach((line, k) => {
-      text(line, 1080, y + 82 + k * 28, {
-        font: ruleFont, c: INK, alpha: a * (on ? bright : 0.72),
-      });
+    wrapTo(row[2], place.width, ruleFont).forEach((line) => {
+      y += 28;
+      text(line, x, y, { font: ruleFont, c: INK, align: place.align, alpha: a * (on ? bright : 0.5) });
     });
   });
+  const mid = [(H[0] + W[0] + F[0]) / 3, (H[1] + W[1] + F[1]) / 3];
   for (let i = 0; i < classState.teams; i += 1) {
     const spot = classState.spots[i];
     if (!spot) continue;
-    const p = grownVert(xy(spot));
+    const p = [
+      spot.h * H[0] + spot.w * W[0] + spot.f * F[0],
+      spot.h * H[1] + spot.w * W[1] + spot.f * F[1],
+    ];
+    const pull = Math.hypot(mid[0] - p[0], mid[1] - p[1]) || 1;
+    const nameX = p[0] + ((mid[0] - p[0]) / pull) * 28;
+    const nameY = p[1] + ((mid[1] - p[1]) / pull) * 28;
     circ(p[0], p[1], 6, { c: GOLD, fill: GOLD, w: 1.2, a: 0.4, seed: 40 + i, alpha: a });
-    fitLabel(teamLabel(classState, i), p[0], p[1] - 28, 140, 16, { c: INK, align: "center", alpha: a });
+    fitLabel(teamLabel(classState, i), nameX, nameY, 120, 16, { c: INK, align: "center", alpha: a });
   }
 }
 
@@ -924,11 +934,11 @@ function drawCalc(t) {
   text("Prestige discounts spending, which is 1 minus the savings rate. The rate already includes the raises.", 72, 172, {
     font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a,
   });
-  const heads = ["GROUP", "STARTING INCOME", "SAVINGS", "RATE", "LIFE", "YEARS TO DEATH"];
-  const xs = [64, 340, 640, 860, 1060, 1240];
+  const heads = ["GROUP", "STARTING INCOME", "SAVINGS", "RATE AFTER RAISES AND LOSSES", "LIFE", "YEARS TO DEATH"];
+  const xs = [64, 280, 540, 740, 1180, 1320];
   heads.forEach((label, i) => {
     text(label, xs[i], 230, {
-      font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a, track: "0.04em",
+      font: '400 15px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a, track: "0.04em",
     });
   });
   stroke([[64, 246], [1520, 246]], { w: 1.2, c: FAINT, a: 0.3, seed: 4, alpha: a });
@@ -937,7 +947,7 @@ function drawCalc(t) {
   for (let i = 0; i < n; i += 1) {
     const y = 292 + i * pitch;
     const spot = classState.spots[i];
-    fitLabel(teamLabel(classState, i), xs[0], y, 240, 26, { c: GOLD, alpha: a });
+    fitLabel(teamLabel(classState, i), xs[0], y, 200, 26, { c: GOLD, alpha: a });
     if (!spot) continue;
     const sheet = calcSheet(spot);
     const cells = [
@@ -951,6 +961,9 @@ function drawCalc(t) {
       text(value, xs[k + 1], y, { font: "400 26px Didot, Georgia, serif", c: INK, alpha: a });
     });
   }
+  text("Frugality's rate is below zero because its uninsured losses outrun its returns.", 64, Math.min(840, 292 + n * pitch + 28), {
+    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a,
+  });
 }
 
 function drawMetricPrompt(t, row) {
@@ -983,18 +996,14 @@ function drawKeptDetail(t) {
     const profile = pillarProfile(spot);
     const plan = choicePlan(spot);
     const pct = (v) => `${Math.round(v * 100)}%`;
-    const sheet = worksheet(spot);
-    const rate = sheet.kind === "spending" ? sheet.spendingRate : sheet.savingsRate;
     text(
       `Save ${pct(profile.savingsRate)}   Insure ${pct(plan.healthCover)}   Market ${pct(plan.stock)}   Home ${pct(ownedShare(i))}   Life ${Math.round(expectedAge(spot))}`,
       300, y,
       { font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a },
     );
-    text(
-      `Worksheet ${sheet.multiple.toFixed(1)}× from $${Math.round(sheet.startSalary).toLocaleString("en-US")}, ${(rate * 100).toFixed(1)}% for ${sheet.years} years at ${(sheet.interest * 100).toFixed(1)}%.`,
-      300, y + 28,
-      { font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a },
-    );
+    text(detailLine(spot), 300, y + 28, {
+      font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a,
+    });
     const lives = rowFor(i)?.run?.lives || [];
     const story = choiceAverages(lives).slice(0, 6).join("   ");
     text(story, 300, y + 54, {
@@ -1135,28 +1144,33 @@ function drawRound(t, names) {
   const a = sstep(0.15, 0.7, t);
   const totals = currentTotals();
   text("This round", 72, 80, { font: "400 40px Didot, Georgia, serif", c: INK, alpha: a });
-  ["GROUP", "COUNT", "ACTUAL", "WITHIN 5", "ROUND", "TOTAL"].forEach((label, i) => {
-    text(label, [72, 380, 560, 760, 1020, 1220][i], 156, {
-      font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a, track: "0.06em",
+  const practice = blairScores(classState.answers);
+  const headers = ["GROUP", "COUNT", "ACTUAL", "PRACTICE", "WITHIN 20%", "WITHIN 5", "TOTAL"];
+  const xs = [72, 320, 490, 680, 900, 1140, 1360];
+  headers.forEach((label, i) => {
+    text(label, xs[i], 156, {
+      font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a, track: "0.05em",
     });
   });
   totals.forEach((total, i) => {
     const y = 210 + i * 56;
     const row = rowFor(i);
     const guess = classState.guesses[i];
-    const actual = row?.run?.reached;
-    const hit = guess != null && (row?.bonus === 5);
-    fitLabel(names[i], 72, y, 280, 28, { c: GOLD, alpha: a });
-    text(guess == null ? "—" : String(guess), 380, y, { font: "400 32px Didot, Georgia, serif", c: INK, alpha: a });
-    text(actual == null ? "—" : String(actual), 560, y, { font: "400 32px Didot, Georgia, serif", c: INK, alpha: a });
-    text(guess == null ? "—" : hit ? "5" : "0", 760, y, {
-      font: "400 32px Didot, Georgia, serif", c: hit ? GOLD : INK, alpha: a,
+    const within5 = guess == null ? null : (row?.bonus === 5 ? 5 : 0);
+    const within20 = guess == null ? null : Math.max(0, (row?.points ?? 0) - (row?.bonus ?? 0));
+    const shown = [
+      guess == null ? "—" : String(guess),
+      row?.run?.reached == null ? "—" : String(row.run.reached),
+      String(practice[i] || 0),
+      within20 == null ? "—" : String(within20),
+      within5 == null ? "—" : String(within5),
+      String(total),
+    ];
+    fitLabel(names[i], xs[0], y, 220, 28, { c: GOLD, alpha: a });
+    shown.forEach((value, k) => {
+      const gold = (k === 3 && within20 === 1) || (k === 4 && within5 === 5) || k === 5;
+      text(value, xs[k + 1], y, { font: "400 32px Didot, Georgia, serif", c: gold ? GOLD : INK, alpha: a });
     });
-    const roundPts = guess == null ? null : (row?.points ?? 0);
-    text(roundPts == null ? "—" : String(roundPts), 1020, y, {
-      font: "400 32px Didot, Georgia, serif", c: roundPts ? GOLD : INK, alpha: a,
-    });
-    text(String(total), 1220, y, { font: "400 28px Didot, Georgia, serif", c: GOLD, alpha: a });
   });
   const again = (classState.round || 1) < 3;
   text(again ? "Play another round, or end the game." : "That was the last round.", 120, 820, {
@@ -1299,6 +1313,7 @@ function paintGuess(stage) {
   const countOpen = spot && chapter === 2 && classState.guesses[stage.team] == null;
   const wait = metricOpen || countOpen;
   guessEl.classList.toggle("open", !!wait);
+  guessEl.classList.toggle("metric", !!metricOpen);
   if (!wait) {
     guessEl.dataset.armed = "";
     if (document.activeElement === guessInput) guessInput.blur();
