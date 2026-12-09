@@ -6,8 +6,6 @@ export const SCHOOLS = {
     id: "blair",
     name: "Montgomery Blair High School",
     short: "Blair",
-    motto: "Crescens Scientia",
-    mottoLine: "To expand knowledge",
     mascot: "Blazers",
     ink: "#f4efe4",
     gold: "#d6b25e",
@@ -70,9 +68,8 @@ export function mountBlair(root, spec, hooks) {
     const head = el("header", "blair-head");
     const mark = el("p", "blair-mark", school.short);
     const name = el("h1", "blair-name", school.name);
-    const motto = el("p", "blair-motto", `${school.motto} · ${school.mottoLine}`);
     const mascot = el("p", "blair-mascot", school.mascot);
-    head.append(mark, name, motto, mascot);
+    head.append(mark, name, mascot);
     root.append(head);
 
     if (step === 0) {

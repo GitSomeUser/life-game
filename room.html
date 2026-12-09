@@ -30,19 +30,22 @@ h1 { position:absolute; left:110px; top:120px; margin:0; font-family:Didot, "Bod
 body.tools #key { color:#d4ab52; }
 body.blair .k, body.blair .school, body.blair h1,
 body.lives .k, body.lives .school, body.lives h1 { visibility:hidden; }
-#class-entry, #guess-entry { display:none; position:fixed; z-index:5; pointer-events:auto;
+#class-entry, #guess-entry { display:none; z-index:5; pointer-events:auto;
   background:rgba(8,8,10,.94); color:#f3efe6; border-top:1px solid #5d5a54; }
-#class-entry { left:0; right:0; bottom:0; max-height:46vh; overflow:auto; padding:18px 280px 22px 28px; }
+#class-entry { position:fixed; }
+#guess-entry { position:absolute; }
+#class-entry { left:0; right:0; bottom:0; max-height:52vh; overflow:auto; padding:28px 300px 32px 48px; }
 #class-entry.open, #guess-entry.open { display:block; }
-#guess-entry { left:6vw; top:22vh; padding:18px 22px; }
-#class-entry p, #guess-entry p { margin:0 0 10px; font:22px "Avenir Next", "Helvetica Neue", sans-serif; color:#d6d1c6; }
-#class-entry .line { display:flex; gap:18px; align-items:center; margin:8px 0; }
-#class-entry .team { font:28px Didot, Georgia, serif; color:#d4ab52; width:6.4em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-#class-entry label { font:15px "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing:.12em; text-transform:uppercase; color:#a8a49a; }
-#class-entry input, #guess-entry input { width:7em; background:transparent; color:#f3efe6; border:0; border-bottom:1px solid #5d5a54;
-  font:32px Didot, Georgia, serif; }
-#guess-entry input { width:4.2em; font-size:72px; }
-#class-entry button.deal { background:none; border:0; color:#5d5a54; cursor:pointer; font:28px Didot, Georgia, serif; padding:0 8px; }
+#guess-entry { left:1080px; top:88px; bottom:auto; width:460px; padding:16px 18px; border:1px solid #5d5a54; }
+#guess-entry.metric { left:72px; top:500px; width:520px; }
+#class-entry p, #guess-entry p { margin:0 0 16px; font:26px "Avenir Next", "Helvetica Neue", sans-serif; color:#f3efe6; }
+#class-entry .line { display:flex; gap:28px; align-items:center; margin:14px 0; }
+#class-entry .team { font:40px Didot, Georgia, serif; color:#d4ab52; width:6.2em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#class-entry label { font:22px "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing:.08em; text-transform:uppercase; color:#f3efe6; }
+#class-entry input, #guess-entry input { width:8em; background:transparent; color:#f3efe6; border:0; border-bottom:2px solid #d6d1c6;
+  font:48px Didot, Georgia, serif; }
+#guess-entry input { width:6.4em; font-size:48px; }
+#class-entry button.deal { background:none; border:0; color:#f3efe6; cursor:pointer; font:36px Didot, Georgia, serif; padding:0 10px; }
 #class-entry button.deal.on { color:#d4ab52; }
 body:not(.classmode) #reset-class, body:not(.classmode) #print-cards, body:not(.classmode) .timer-set { display:none; }
 .hit { display:none; position:absolute; top:52px; right:28px; width:280px; pointer-events:auto; text-align:right; font-size:15px; color:#a8a49a; }
@@ -70,8 +73,21 @@ body.lives #nav { bottom: 20px; }
 #nav button[hidden] { display:none; }
 #timer { display:none; position:absolute; top:12px; right:84px; z-index:3; pointer-events:auto; cursor:pointer;
   font:400 40px Didot, Georgia, serif; color:#f3efe6; letter-spacing:.02em; transform-origin:100% 0;
-  transition:transform .25s ease, color .25s ease; }
-body.classmode.timer-on #timer { display:block; }
+  transition:transform .25s ease, color .25s ease; align-items:baseline; gap:16px; }
+body.classmode.timer-on #timer { display:flex; }
+#timer-set { font:13px "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing:.14em; cursor:text; color:#6f6c64; text-transform:lowercase; }
+#timer-set::before { content:"set "; }
+#timer-set input { width:1.5em; background:transparent; color:#8a8680; border:0; border-bottom:1px solid #3a3834;
+  font:15px Didot, Georgia, serif; text-align:center; }
+#timer:not(.idle) #timer-set { display:none; }
+#more-detail { position:absolute; left:28px; bottom:28px; z-index:4; pointer-events:auto; background:none; border:0;
+  color:#a8a49a; cursor:pointer; font:16px "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing:.14em; text-transform:uppercase; }
+#more-detail[hidden], #need-hints[hidden] { display:none; }
+#need-hints { position:absolute; right:280px; top:18px; z-index:4; pointer-events:auto; background:none; border:0;
+  color:#d4ab52; cursor:pointer; font:18px "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing:.06em; }
+#alt-solution { position:absolute; left:48px; bottom:22px; z-index:4; pointer-events:auto; background:none; border:0;
+  color:#d4ab52; cursor:pointer; font:18px "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing:.04em; }
+#alt-solution[hidden] { display:none; }
 #timer.idle { color:#a8a49a; }
 #timer.urgent { color:#d4ab52; transform:scale(2.1); }
 #timer.urgent #timer-digits { animation:choice-vibrate 1.6s steps(4, end) infinite; }
@@ -112,10 +128,17 @@ body.classmode.timer-on #timer { display:block; }
   <canvas id="c"></canvas>
   <div class="ov">
     <div class="k">The game</div>
-    <div class="school"><img class="mascot" alt="">Montgomery Blair High School · <i>Crescens Scientia</i></div>
+    <div class="school"><img class="mascot" alt="">Montgomery Blair High School</div>
     <h1><span id="life-word" class="pulse-life">Life$pan+</span></h1>
     <button id="key" type="button" aria-label="Room settings">·</button>
-    <div id="timer" role="timer" aria-live="off" title="Start or pause (T)"><span id="timer-digits">8:00</span></div>
+    <div id="timer" role="timer" aria-live="off" title="Start or pause (T)"><label id="timer-set"><input id="timer-minutes" type="text" inputmode="decimal" autocomplete="off" aria-label="Set minutes"> min</label><span id="timer-digits">8:00</span></div>
+    <button id="more-detail" type="button" hidden>more detail</button>
+    <button id="need-hints" type="button" hidden>Need hints?</button>
+    <button id="alt-solution" type="button" hidden>Alternative solution</button>
+    <div id="guess-entry">
+      <p id="guess-ask">How many succeed?</p>
+      <input id="guess" type="text" inputmode="decimal" autocomplete="off" aria-label="Your dollar estimate, then how many succeed">
+    </div>
     <div id="spotDim"></div>
     <div id="spotBeam"></div>
     <div class="hit">
@@ -138,7 +161,6 @@ body.classmode.timer-on #timer { display:block; }
         <input id="lives" type="number" min="1" value="100" aria-label="Lives or enrollment">
       </div>
       <div class="timer-set" style="margin-top:8px">
-        <input id="timer-minutes" type="number" min="1" max="60" step="1" aria-label="Timer minutes"> min
         <button id="timer-toggle" type="button">Start</button>
         <button id="timer-reset" type="button">Reset</button>
       </div>
@@ -154,23 +176,20 @@ body.classmode.timer-on #timer { display:block; }
 </div>
 <div id="setup-entry">
   <label class="count">How many groups
-    <input id="group-count" type="number" min="1" max="10" step="1" inputmode="numeric" aria-label="How many groups">
+    <input id="group-count" type="text" inputmode="numeric" autocomplete="off" aria-label="How many groups">
   </label>
   <div id="group-names"></div>
-  <p class="hint">Space to begin.</p>
+  <p class="hint">Forward when the names are in.</p>
 </div>
 <nav id="nav" aria-label="Show navigation">
   <button id="nav-start" type="button">Start</button>
   <button id="nav-back" type="button">Back</button>
   <button id="nav-forward" type="button">Forward</button>
-  <button id="nav-end" type="button">End</button>
-  <button id="nav-again" type="button" hidden>Play again</button>
+  <button id="nav-end" type="button">To the End</button>
+  <button id="nav-again" type="button" hidden>Play another round</button>
+  <button id="nav-finish" type="button" hidden>End the game</button>
 </nav>
 <div id="class-entry"></div>
-<div id="guess-entry">
-  <p id="guess-ask">How many clear 10×?</p>
-  <input id="guess" type="number" min="0" inputmode="numeric" aria-label="How many clear 10 times">
-</div>
 <script src="./src/qrcode.js"></script>
 <script type="module" src="./src/room.mjs"></script>
 </body>

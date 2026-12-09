@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { DEMO_TEAMS } from "../src/blair.mjs";
+import { DEMO_TEAMS, PRACTICE } from "../src/blair.mjs";
 import {
   STORAGE_KEY,
-  blankClass, clampCount, cleanName, clearState, clockText, go, indexOfKind, indexOfLives, isDemo,
+  blankClass, blairScores, clampCount, cleanName, clearState, clockText, comparisonScore, go, indexOfKind, indexOfLives, isDemo,
   loadState, parseState, pauseTimer, podiumPlaces, resize, runForTeam, saveState, stageAt, stages, startTimer,
   teamLabel, teamSeed, timerCue, timerLeft, timerStarted, withGuess,
 } from "../src/class.mjs";
 import { DEMO_SPOTS } from "../src/span.mjs";
-import { successRule } from "../src/success.mjs";
+import { calcSheet } from "../src/calc.mjs";
+import { livesAtLeast, meanCashByAge, successMarkers } from "../src/ending.mjs";
+import { CORNER_METRIC, GOAL_FLASH, GOAL_OPENING, successRule } from "../src/success.mjs";
 
 const spec = JSON.parse(readFileSync(new URL("../spec/accumulation.json", import.meta.url), "utf8"));
 
@@ -41,28 +43,30 @@ test("team count runs from 1 to 10", () => {
   assert.equal(clampCount(14), 10);
   assert.equal(clampCount("x"), 6);
   assert.equal(blankClass(1).answers.length, 1);
-  assert.equal(stages(1).length, 1 + 1 + 1 + 5 + 1 + 1);
-  assert.equal(stages(10).length, 1 + 1 + 1 + 5 + 10 + 1);
+  assert.equal(stages(1).length, 14);
+  assert.equal(stages(10).length, 23);
   const grown = resize(blankClass(2), 5);
   assert.equal(grown.names.length, 5);
   assert.equal(grown.spots.length, 5);
 });
 
-test("triangle-first is the default flow, and Blair-first is a setting", () => {
+test("round one is names, a click in the triangle, practice, then the lives", () => {
   const tri = stages(6).map((s) => s.kind);
-  assert.deepEqual(tri.slice(0, 4), ["setup", "place", "chart", "title"]);
-  assert.deepEqual(tri.slice(4, 8), ["problem", "problem", "problem", "scoreboard"]);
-  assert.deepEqual(tri.slice(8), ["lives", "lives", "lives", "lives", "lives", "lives", "podium"]);
-  const blair = stages(6, "blair").map((s) => s.kind);
-  assert.deepEqual(blair.slice(0, 7), ["setup", "title", "problem", "problem", "problem", "scoreboard", "place"]);
-  assert.equal(blair[7], "chart");
-  assert.deepEqual(blair.slice(8), ["lives", "lives", "lives", "lives", "lives", "lives", "podium"]);
-  assert.equal(indexOfKind(6, "chart"), 2);
-  assert.equal(indexOfKind(6, "chart", "blair"), 7);
-  assert.equal(indexOfLives(6, 0), 8);
-  assert.equal(indexOfLives(6, 5), 13);
-  assert.equal(indexOfLives(6, 0, "blair"), 8);
-  assert.equal(stageAt({ ...blankClass(6, "blair"), stage: 1 }).kind, "title");
+  assert.deepEqual(tri.filter((kind) => kind !== "lives"), [
+    "setup", "place", "card", "problem", "card", "problem", "card", "problem",
+    "goal", "calc", "card", "round", "podium",
+  ]);
+  assert.equal(tri.filter((kind) => kind === "lives").length, 6);
+  assert.deepEqual(stages(6, "blair").map((s) => s.kind), tri);
+  const later = stages(6, "triangle", 2).map((s) => s.kind);
+  assert.equal(later[0], "place");
+  assert.equal(later[1], "goal");
+  assert.equal(later.filter((kind) => kind === "problem").length, 0);
+  assert.equal(indexOfKind(6, "goal"), 8);
+  assert.equal(indexOfLives(6, 0), 11);
+  assert.equal(indexOfLives(6, 5), 16);
+  assert.equal(indexOfLives(6, 0, "triangle", 2), 4);
+  assert.equal(stageAt({ ...blankClass(6), stage: 1 }).kind, "place");
   assert.equal(blankClass(6, "nonsense").order, "triangle");
 });
 
@@ -73,7 +77,7 @@ test("team names are one word and fall back to the number", () => {
   assert.equal(cleanName("O'Neil"), "O'Neil");
   const state = blankClass(3);
   state.names[1] = "Owls";
-  assert.equal(teamLabel(state, 0), "Team 1");
+  assert.equal(teamLabel(state, 0), "Group 1");
   assert.equal(teamLabel(state, 1), "Owls");
   const row = runForTeam(spec, { point: DEMO_SPOTS[0], index: 0, name: "Owls" });
   assert.equal(row.name, "Owls");
@@ -89,14 +93,14 @@ test("each team reruns from its own seed, and a repeat matches", () => {
   assert.equal(again.run.reached, first.run.reached);
   assert.equal(again.run.lives[1].age, first.run.lives[1].age);
   assert.equal(first.run.lives.length, 100);
-  assert.equal(first.points, Math.abs(30 - first.run.reached) <= 5 ? 1 : 0);
+  assert.equal(first.points, Math.abs(30 - first.run.reached) <= 5 ? 5 : 0);
   assert.equal(first.total, 471 + first.points);
   assert.notEqual(other.seed, first.seed);
   assert.equal(other.team, 1);
   assert.equal(first.team, 2);
   const swapped = withGuess(first, first.run.reached, 471);
-  assert.equal(swapped.points, 1);
-  assert.equal(swapped.total, 472);
+  assert.equal(swapped.points, 5);
+  assert.equal(swapped.total, 476);
   const missed = withGuess(first, first.run.reached + 6, 471);
   assert.equal(missed.points, 0);
 });
@@ -114,8 +118,29 @@ test("the success rule is one function of the dot", () => {
   assert.equal(frugal.pillar, "frugality");
   assert.equal(frugal.clear({ dead: true, ratio: 3, spent: 0 }), true);
   const prestige = successRule({ h: 0, w: 1, f: 0 });
-  assert.equal(prestige.clear({ dead: true, ratio: 0, spendDollars: 135000 * 20, years: 20 }), true);
-  assert.equal(prestige.clear({ dead: false, ratio: 40, spendDollars: 134999 * 20, years: 20 }), false);
+  assert.equal(prestige.clear({ dead: true, ratio: 0, startPay: 100, spendPV: 2000 }), true);
+  assert.equal(prestige.clear({ dead: false, ratio: 40, startPay: 100, spendPV: 1999 }), false);
+});
+
+test("the main game states the three goals, and the lookup counts a life that clears", () => {
+  assert.equal(GOAL_OPENING[0], "Practice is done. Each group gets 100 lives with a specific goal. First, your calculation. Then your fate is in your hands.");
+  assert.equal(GOAL_OPENING[1], "Calculate carefully.");
+  assert.equal(GOAL_OPENING[2], "The closest amount wins.");
+  assert.equal(/closest count/i.test(GOAL_OPENING.join(" ")), false);
+  assert.deepEqual(CORNER_METRIC, [
+    "68 savings",
+    "accumulated savings at death",
+    "present value of lifetime spending",
+  ]);
+  assert.match(GOAL_FLASH[0].join(" "), /10× starting income/);
+  assert.match(GOAL_FLASH[1].join(" "), /3× starting income/);
+  assert.match(GOAL_FLASH[2].join(" "), /20× starting income/);
+  assert.equal(livesAtLeast("health", [{ startPay: 100, reached68: true, cashAt68: 1000 }], 10), 1);
+  assert.equal(livesAtLeast("health", [{ startPay: 100, reached68: true, cashAt68: 999 }], 10), 0);
+  assert.equal(livesAtLeast("frugality", [{ startPay: 100, cash: 300 }], 3), 1);
+  assert.equal(livesAtLeast("frugality", [{ startPay: 100, cash: 299 }], 3), 0);
+  assert.equal(livesAtLeast("prestige", [{ startPay: 100, spendPV: 2000 }], 20), 1);
+  assert.equal(livesAtLeast("prestige", [{ startPay: 100, spendPV: 1999 }], 20), 0);
 });
 
 test("the timer beeps once at 1:00, twice at 0:30, three times at 0:10", () => {
@@ -213,4 +238,112 @@ test("a tie shares the rank and the next place skips", () => {
     { team: 3, total: 1 },
   ]);
   assert.deepEqual(second.map((row) => [row.team, row.place]), [[1, 1], [2, 2], [4, 2], [3, 4]]);
+  const closer = podiumPlaces([
+    { team: 1, total: 6, closeness: 4 },
+    { team: 2, total: 6, closeness: 1 },
+    { team: 3, total: 6, closeness: 1 },
+  ]);
+  assert.deepEqual(closer.map((row) => [row.team, row.place]), [[2, 1], [3, 1], [1, 3]]);
+});
+
+test("a placed group's dollar estimate converts before the 20 percent check", () => {
+  const spot = { h: 1, w: 0, f: 0 };
+  const start = calcSheet(spot).start;
+  const dollars = Math.round(12.3 * start);
+  const state = blankClass(1);
+  state.spots[0] = spot;
+  state.worked = [dollars];
+  const hit = comparisonScore(state, [50], 0, [12.3]);
+  assert.equal(hit.metric, 1);
+  const miss = comparisonScore(state, [50], 0, [20]);
+  assert.equal(miss.metric, 0);
+});
+
+test("the marker count equals the number who succeeded", () => {
+  const cases = [
+    [{ h: 1, w: 0, f: 0 }, "health", "heart", 68],
+    [{ h: 0, w: 0, f: 1 }, "frugality", "bank", null],
+    [{ h: 0, w: 1, f: 0 }, "prestige", "medal", null],
+  ];
+  for (const [point, sector, icon, age] of cases) {
+    const row = runForTeam(spec, { point, index: 0 });
+    const markers = successMarkers(sector, row.run.lives);
+    const clears = row.run.lives.filter((life) => life.clear);
+    assert.equal(markers.length, row.run.reached);
+    assert.equal(markers.length, clears.length);
+    assert.ok(markers.every((item) => item.icon === icon));
+    if (age != null) assert.ok(markers.every((item) => item.age === age));
+    if (sector === "health") {
+      markers.forEach((item, i) => {
+        assert.equal(item.value, clears[i].cashAt68 || 0);
+        assert.equal(item.age, 68);
+      });
+    }
+    if (sector === "prestige") {
+      markers.forEach((item, i) => {
+        assert.equal(item.value, clears[i].spendPV || 0);
+        assert.equal(item.age, clears[i].finalAge || 18);
+      });
+    }
+    if (sector === "frugality") {
+      markers.forEach((item, i) => {
+        assert.equal(item.value, clears[i].cash || 0);
+        assert.equal(item.age, clears[i].finalAge || 18);
+      });
+    }
+  }
+  const youngRun = runForTeam(spec, { point: { h: 0, w: 0, f: 1 }, index: 1 });
+  const young = youngRun.run.lives.filter((life) => life.clear && life.finalAge < 40);
+  assert.ok(young.some((life) => life.finalAge === 26));
+  for (const life of young) {
+    assert.equal(life.dead, true);
+    assert.ok(life.cash + 1 >= 3 * life.startPay);
+  }
+});
+
+test("within 20 percent scores 1 and within 5 lives scores 5, and the total adds both", () => {
+  const state = blankClass(1);
+  state.answers[0] = {
+    insurance: String(PRACTICE.insurance),
+    savingsFuture: String(PRACTICE.savingsFuture),
+    annuity: PRACTICE.annuityDeal,
+    annuityPrice: String(PRACTICE.annuityWorth),
+  };
+  state.worked = [12];
+  state.guesses = [54];
+  const practice = blairScores(state.answers)[0];
+  const hit = comparisonScore(state, [49], 0, [14]);
+  assert.equal(hit.metric, 1);
+  assert.equal(hit.bonus, 5);
+  assert.equal(hit.current, 6);
+  assert.equal(hit.total, practice + 6);
+  const countMiss = comparisonScore(state, [40], 0, [14]);
+  assert.equal(countMiss.metric, 1);
+  assert.equal(countMiss.bonus, 0);
+  assert.equal(countMiss.current, 1);
+  assert.equal(countMiss.total, practice + 1);
+  const metricMiss = comparisonScore(state, [54], 0, [20]);
+  assert.equal(metricMiss.metric, 0);
+  assert.equal(metricMiss.bonus, 5);
+  assert.equal(metricMiss.current, 5);
+  state.awards = [2];
+  const later = comparisonScore(state, [49], 0, [14]);
+  assert.equal(later.current, 6);
+  assert.equal(later.total, practice + 2 + 6);
+});
+
+test("the average line is the per-age mean of the 100 lives", () => {
+  const lives = Array.from({ length: 100 }, (_, i) => ({
+    curve: [
+      { age: 18, cash: i - 10 },
+      { age: 40, cash: i * 3 },
+      { age: 40, cash: -9999 },
+    ],
+  }));
+  const line = meanCashByAge(lives);
+  const mean = (pick) => lives.reduce((sum, life) => sum + pick(life), 0) / lives.length;
+  assert.equal(line.find((point) => point.age === 18).cash, mean((life) => life.curve[0].cash));
+  assert.equal(line.find((point) => point.age === 40).cash, mean((life) => life.curve[1].cash));
+  assert.ok(lives.some((life) => life.curve[0].cash < 0));
+  assert.ok(line.find((point) => point.age === 40).cash !== -9999);
 });

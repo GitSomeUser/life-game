@@ -320,9 +320,19 @@ export function ambient() {
   ctx.restore();
 }
 
+// Sits on the empty background. Drawn under the picture, so a line stays one color.
+export function wash() {
+  const v = ctx.createRadialGradient(800, 450, 620, 800, 450, 1100);
+  v.addColorStop(0, "rgba(0,0,0,0)");
+  v.addColorStop(1, "rgba(0,0,0,.5)");
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
 export function grain() {
   ctx.save(); ctx.globalAlpha = .07; const ox = (BF * 67) % 256, oy = (BF * 131) % 256;
   ctx.translate(-ox, -oy); ctx.fillStyle = ctx.createPattern(grainC, "repeat"); ctx.fillRect(0, 0, W + 256, H + 256); ctx.restore();
-  const v = ctx.createRadialGradient(800, 450, 380, 800, 450, 1000); v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,.55)");
-  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
 }

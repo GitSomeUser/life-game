@@ -1,69 +1,52 @@
 # Facilitator guide
 
-Setup, the triangle, the worksheet, Blair, then the lives. One projector. You drive. Open `room.html` and leave it open. About 55 minutes. A refresh resumes the class.
+Names, one corner each, a summary of the picks, three practice problems, then 100 lives. One projector. You drive. Open `room.html` and leave it open. A refresh resumes the class. Up to three rounds. Round 2 and round 3 skip the practice and open on the triangle, then the summary.
 
 ## Setup
 
-The first screen asks how many groups, in the lower left. Type a number from 1 to 10. The default is 6. That many coats appear on the right and fuss over an umbrella and a bill. Then type Group 1 through Group N. The fields start empty. A name is one word: spaces and punctuation drop out as you type. A blank name shows as Team 1, Team 2, and so on.
+The first screen asks how many groups, in the lower left. Type a number from 1 to 10. The default is 6. Then type Group 1 through Group N. The fields start empty. A name is one word: spaces and punctuation drop out as you type. Tab moves to the next name. A blank name shows as Group 1, Group 2, and so on. Forward when the names are in.
 
-Names show everywhere a number used to: the dots on the triangle, the readout, the Blair tables, the lives, the podium, and the scorecards. Click away from the boxes, then Space to begin. The order, Triangle first or Blair first, is in the corner settings. Triangle first is the default.
+## The triangle
 
-The corner of every screen has Start, Back, Forward, and End. End jumps to the podium. A tie shares the rank and the step, and every team tied for first pulses. Play Again is on that last screen, and it asks before it clears the class.
+Groups pick in order. The active group is the one in gold. Each group picks exactly one corner: Health, Frugality, or Prestige. The center does nothing. Click the corner again before Forward and the pick moves. Forward locks it. Back to that group reopens it. Back to the name screen clears the picks and the answers. The icons keep cycling until every group has chosen. Health is a heart. Frugality is a bank with money going in. Prestige is an award. A corner already used in an earlier round is marked used and will not take a click.
 
-## Run of show, triangle first
+## Practice
 
-**0:00 Setup.** Count, order, names. Space.
+After the picks, one summary: average income, average savings, the percent who survive to 68, average retirement in years, the group's compound interest rate, then Current score and Total score. Nothing else.
 
-**3:00 Placement, one screen.** The same triangle stays up. Group 1 clicks once, and that dot locks. Space calls Group 2 on the same screen, then the rest, in order. Nobody sits in the middle: the dot joins the nearest corner. A dot in the exact center is given a corner by the class seed. The readout is survival to 68, the savings rate, and income. The corner’s goal stays off this screen.
+The first view of each problem is the question and the timer, with the minutes you can set beside the digits. Forward, or Enter on the last box, shows the work. The scoreboard after the three problems lists the group and the total only. The word Blair is not repeated beside the logo.
 
-**11:00 The chart.** Columns are the teams. Rows are survival to 68, the savings rate, the spending rate, income, how many cleared, the three practice answers, the guess, the guess point, and the total. Savings is the share of pay set aside. It does not include investment growth. Spending is 1 minus that. Income is the mean annual pay. Start the timer here. Space.
+Insurance. A walker with an umbrella and a money bag. 90% live 30 more years, 10% do not. The policy pays $1,000,000 at the end of the 30 years. Interest is 5%. Fair price today. There is no good-deal question. The work starts at $1,000,000, divides by 1.05 to the 30th, then times 10%. The chart is that payout, high on the right. Within 1% of $23,138 scores 1.
 
-**14:00 Title.** Three cards: Insurance, Savings, Annuity. No good or bad yet. Space.
+Savings. $10,000 at the end of each year for 10 years. A 30% chance of losing half the year-5 balance. Deposits in years 6 through 10 are untouched. One number: accumulated savings, $115,201. Within 3% scores 1.
 
-**15:00 Insurance.** Read: 90% chance you live 30 more years, 10% chance you don’t. If you don’t, the policy pays $1,000,000 at the end of the 30 years. What is the fair price to pay today? The chart is the 90% who are still living, and the 10% who are not. Teams work on paper, on the clock. Type each fair price. Good or bad is on the screen and is not scored, because no premium is quoted. Space shows the fair price, what the team scored this round, and the total score. The fair price is $23,138. The dollar scores 1 when it matches, or is off by $1. Anything else scores 0. The tolerance is not written on the screen.
+Annuity. $100,000 at the end of each year, price $1,000,000, 5%, no fees. Half survive year 5, half survive year 10, nobody after year 11. Good or bad, plus the fair price. Bad scores 1. The fair price, about $602,561, scores 1 more when it is within 1%. Forward steps through the years. The table is labeled Year, Paid to, Expected payment, Present value so far. The question shows a money bag.
 
-**23:00 Savings.** Set aside $10,000 at the end of every year for 10 years, at 5%. There is a 50% chance that in year 5 you lose $50,000. What does that pile become? What is it worth today? The screen is a 10-row table plus the year-5 loss row. Students add a column. Nothing on the screen is a formula. Type the pile and today. Each one scores 1 on an exact dollar, or a dollar off, so this round can be 2. The pile is $93,872. Worth today is $57,628.
+## Into the lives
 
-**32:00 Annuity.** The company offers a $1,000,000 annuity. You receive $100,000 at the end of each year. A 50% chance you survive year 5, a 50% chance you survive year 10, and no one survives year 11. The chart is that step. Ask only: good deal or bad deal? Teams do not type a dollar. Space shows “Bad deal.” Bad scores 1. Good scores 0. The stream is worth about $602,561, which is not shown.
+Scoreboard, then three cards: warmed up, 100 lives, this is the game. The corners on that last card are the questions. Health: how many were able to retire? Frugality: how many saved enough? Prestige: how many earned recognition? The closest count out of 100 scores 1. A tie shares it.
 
-**41:00 Blair scoreboard.** The table sits in the middle of the screen. Read each team’s insurance price, the two savings numbers, and good or bad. The practice-round column is that practice total. The total column matches it until the lives add a point. The annuity column is the word, not a dollar. Space.
+Type the count and Enter. The question sits in the box once. Then one life, then ten, then the hundred, on the group's average savings: up while they work, down after 68. A miss goes into the ground and a blade of grass comes up. A success leaves a flower on the line and joins the box at the upper right, for every corner. Then the averages of the choices, then the count the students should do, then one line comparing the successes with the others. More detail, in the lower left, opens the decision log and a chart over age. After every group, the screen is the total score. Play another round returns to the triangle and skips practice. The used corner is blocked. End the game opens the podium. Three rounds is the last.
 
-**43:00 The hundred, team by team.** The goal is on screen now. Type how many of the 100 meet it, then Enter. A guess within 5 scores 1. Anything else scores 0. The coats walk. Health: the ones who clear jump in the gold box. The ones who reach 68 short of the bar stand in white, and a flower grows where someone falls. Frugality: the path runs on faintly past 68, out to the latest death. A money bag marks a life that saved enough, in a short column at the age they actually die. A life that did not gets a pebble, a rock, or a blade of grass in that same column. Prestige: they throw bills as they walk, and a medal appears at death only if they spent enough, again at that age. A life that did not just falls. The flashlight follows the coat in front. The words on the screen are “10× pay at 68,” “3× pay at death,” and “a $135,000-a-year life.” Space jumps to the walk, Space again to the score, Space to the next team. Say how many cleared, the point for this round, and the total.
+## Timer and keys
 
-**53:00 Podium.** First in the middle, second and third lower on the sides, the rest on the low step.
+Start, Back, Forward, and To the End sit on every screen. Start begins the countdown and does not return to the names. Back, then Forward, resets the timer to the full minutes. The timer, with a minutes field beside the digits, is on the summary after the picks and on each practice question. T, or a click on the digits, pauses it. Reset is in the corner settings.
 
-**55:00 Stop.**
+Space or the Right arrow moves forward when a box is not focused. The Left arrow moves back. Enter in a practice box moves to the next box, and Enter on the last box shows the work. Enter on the lives count starts the walk. Boxes are plain text, so a decimal can be deleted and retyped until Enter.
 
-## Blair first
+To the End jumps to the podium. A tie on the podium shares the rank and the step, and every group tied for first pulses.
 
-Choose Blair first in the corner settings, or open `room.html?order=blair`. The order becomes setup, title, the three problems, the Blair scoreboard, placement, the chart, the lives, then the podium. The placement readout shows each team’s Blair score only when Blair has already been played.
+`?demo=1` plays the old sample pictures. `?view=lives&team=3` opens that group’s run. `?timer=60` starts the timer at that many seconds. `?still=` starts the clock at that second.
 
-## Timer
-
-The timer sits small at the top right of the chart and of each Blair problem. Set the minutes in the corner settings, then Start. T, or a click on the digits, also starts and pauses it. Reset puts it back to the full minutes. It keeps running from screen to screen and through a refresh.
-
-At 1:00 it beeps once, and the digits grow and flicker through the fonts, the same way a waiting choice does. At 0:30 it beeps twice. At 0:10 it beeps three times. At 0:00 it stops. The beeps are made in the browser. Click or press a key once before the first warning, because browsers stay silent until the page has been touched.
-
-## Keys
-
-Space or the Right arrow moves forward. The Left arrow moves back. On a problem, the first Space reveals and the next Space leaves. On a life run, Space jumps to the walk and then to the score before it leaves the team. Typing in a box does not move the show. Click the picture, then Space, once the numbers are in. Enter locks the guess. T starts or pauses the timer on the chart and the problems.
-
-The corner · opens the settings: 1 to 10 teams, Triangle first or Blair first, 100 lives each, or one enrollment split across the teams with the remainder on the first teams. The timer minutes, Start or Pause, and Reset sit there too. Print all cards builds a sheet from the dots and answers on screen. Reset class asks before it clears the room. Open this card is one team’s sheet. Start, Back, Forward, End, and Play Again are always at the bottom right in class.
-
-Esc is the browser, not the game. It leaves full screen. Go full screen, let the “Press Esc to exit full screen” note fade, then start. Leave Esc alone during a beat.
-
-`?demo=1` plays the old sample pictures, including Team 2’s hundred and the scripted placement. `?view=lives&team=3` opens that team’s run from its own dot. `?view=chart` opens the chart. `?order=blair` switches the order. `?timer=60` starts the timer at that many seconds, for a captured frame. `?still=` starts the clock at that second.
-
-This class saves under its own key, so a class saved by the earlier version is left alone.
+This class saves under its own key.
 
 ## The practice answers
 
-These stay off the student screens. The reveal screens show the reference answer, “scored this round,” and “total score.” They do not show the tolerance. Discount at 5%. Payments at the end of the year. A dollar scores 1 when it matches the answer below, or is off by $1, and 0 otherwise. Good or bad scores 1 on an exact match. The most a team can score in the practice is 4. The lives guess is a different rule: 1 when the guess is within 5 of the count.
+Discount at 5%. Payments at the end of the year. The tolerance is not written on the screen. Practice can be 4: insurance 1, savings 1, annuity deal 1, annuity price 1.
 
-- Insurance. `1,000,000 × 10% / (1.05)^30` = **$23,138**. The good or bad button is not scored.
-- Savings, the pile. Ten deposits of $10,000, grown to year 10, minus half of $50,000 grown from year 5 = **$93,872**. The on-screen column sums to this.
-- Savings, today. The same rows discounted to today = **$57,628**.
-- Annuity. $100,000 at the end of each year for years 1–5, and $50,000 for years 6–10 = **$602,561**. That is less than $1,000,000, so the deal is **bad**.
+- Insurance. `$1,000,000 × 10% / (1.05)^30` = **$23,138**. Within 1%.
+- Savings. Ten deposits of $10,000 grown for 10 years at 5% is **$125,779**. The year-5 balance is **$55,256**. Half of that is **$27,628**, and five more years of growth make **$35,261**. Thirty percent of that is **$10,578**. Likely accumulated savings: **$115,201**. Within 3%. The insurance work also shows the value after dividing by 1.05 to the 30th, **$231,377**, before the 10%.
+- Annuity. $100,000 at the end of years 1–5 for everyone, and $50,000 for years 6–10 = **$602,561**. That is less than $1,000,000, so the deal is **bad**. The price scores within 1%.
 
 Each of the 100 lives plays a Life$pan+ game: the spinner, the events, insurance, the stock and loan stops, own or rent, study or work, and the mortality table. The board stays off this screen. The team’s dot picks the choices. An interior dot blends the corner probabilities.
 
@@ -71,25 +54,23 @@ Each of the 100 lives plays a Life$pan+ game: the spinner, the events, insurance
 - Frugality buys no insurance, rents, takes the course, pays the cards, and lends a small slice. Study is about 30%. The stock stake is small.
 - Prestige buys no insurance, owns, skips the course, and stakes more of whatever cash is there. Study is about 70%. The cards and the operation are usually declined.
 
-The house down payment, the course, and the cards stay in the spending share. They are not taken out of the pile a second time. The work stake, the stock, and the loan still move the cash. Medical and property bills are separate, and only a life without that cover pays them.
+The house down payment, the course, and the cards stay in the spending share. They are not taken out of accumulated savings a second time. The work stake, the stock, and the loan still move the cash. Medical and property bills are separate, and only a life without that cover pays them.
 
-Each year of a life draws death from the game’s tables. Health uses the long-life annuity table, scaled so about 90% reach 68. Prestige uses the insurance table, scaled so about 75% reach 68. That is under the 80.5% population rate, the cost of skipping health. Frugality is halfway between the tables and about 82% reach 68, a little above the population rate. An interior dot blends those. Deaths fall across ages, later for Health and earlier for Prestige.
+Each year of a life draws death from the game’s tables, scaled so Health reaches 68 about 92% of the time, Frugality about 85%, and Prestige about 78%. Deaths fall across ages, later for Health and earlier for Prestige. Retirement runs from 68 to 100.
 
-Each year the pile keeps a share of that year’s pay: about 20% for Health, 30% for Frugality, and 10% for Prestige, blended by weight. That share is the chart’s savings rate. Frugality saves the most. Prestige spends 90%. Spending is 1 minus the savings rate. The rate is contributions only. Interest is not in it. Income is lifetime pay divided by the years from 18 to death or 68.
+Each year accumulated savings keep a share of that year’s pay, then compound at a real rate drawn for that corner. The draws sit a little under the research means minus about 3 points of inflation: Health 3.6% with a 10% swing, Frugality 2% with a 6% swing, Prestige 5.5% with a 15% swing. A year cannot lose more than half. Pay rises 2% a year, from raises, the pace Fidelity’s 10× rule uses. Saving starts at 25, after school. The board’s paycheck is scaled so a starting year is about $40,000 and a full career ends a little over $100,000. Prestige’s gut checks put that corner higher. The multiple is of final pay. The summary’s interest rate is the geometric mean of the rates that life actually drew. The questions on the practice cards stay at 5%.
 
-Pay comes from the game’s 1-through-10 salary spin. Study uses the higher band, and Prestige studies about 70% of the time. The class then applies part of the triangle’s income axis. The full axis, on top of gut checks that already raise a prestige paycheck, put Prestige about 1.7 times the others. The class uses 0.65 of that axis, so Prestige earns about 1.5 times Health and Frugality. On the 80-seed run those means are about $75,000, $74,000, and $114,000. The game still adds 4% on the whole pile. The class run takes that growth back out.
+The savings shares, once saving has started, are 19% for Health, 26% for Frugality, and 12% for Prestige. Over a whole life, because the years before 25 are spent, that lands near 18%, 24%, and 11%. Prestige spends about 89% of pay, the most of the three. Frugality spends the least. Only half of each year’s spending counts toward Prestige’s 13×. At level pay, half of 88% over 50 years is about 9.5 times average pay, under 13. A life clears when a market win is spent, pay comes early, or the life is long. About 90% of Prestige lives place one heavy bet near age 42: 1.65 times that year’s pay, or 1.65 times accumulated savings if that is larger. The chance runs from 10% to 80%, the same draw as the board. A win pays 2.7 times the stake and is spent. A loss comes out of accumulated savings. Pay still comes from the 1-through-10 spin, with 0.65 of the income axis, so Prestige earns about 1.5 times the others.
 
-Health buys health insurance and property insurance. The health premium is $30,000 and comes out of the pile. The property premium stays inside the spending share. Charging both pinned the median pile on the 10× line. A life that skips health cover pays the square’s medical bill at the life-scale amount the policy is priced on. The hospital is $36,000, and a life that reaches it pays it. A specialist, a deductible, an operation, or a second procedure adds more if the spin lands there. A life that skips property cover pays the lawsuit and the roof the same way. A typical frugal life pays about $60,000 of these bills. About 1 in 10 pays $150,000, when the operation lands. A covered life pays none of those bills.
+After 68, accumulated savings are spent down: about 13% a year for Health, 6.3% for Frugality, and 18% for Prestige, each above that corner’s typical return, so the average line falls. Prestige’s wider swing makes the line bumpier. The hundred view draws ten lives faintly behind that line, scaled so the tallest of the ten fits, and labels the dollar value at 68. The 13× score counts half of work spending, half of retirement spending up to one year of pay, and the market win in full. Late-life care can still take what is left.
 
-A life that reaches 68 keeps going on the annuity table until it dies. The chart still counts that life as having reached 68. Each year of retirement spends about 80% of final pay and receives about 40% back, a Social Security-like income, so the pile pays the 40% gap. Ages past 68 continue the annuity table at the pace it rose from 58 to 68. In the last years before death, long-term care costs about $100,000 a year for one to three years. It is rare before 65 and common at older ages. About 6 in 10 lives have at least a year of it.
+A life clears on its corner. Health: alive at 68 with accumulated savings at least 10 times that year’s pay. Frugality: accumulated savings at death at least 3 times pay. Prestige: the present value, at age 18, of counted spending, discounted at 4% a year, at least 13 times average yearly pay. The count on screen is the median, so one lucky life does not make the bar look easy. The questions on the card stay “How many were able to retire?”, “How many saved enough?”, and “How many earned recognition?”
 
-A life clears on the nearest corner’s goal. Health: alive at 68 with cash at least 10 times that year’s pay. The screen says “10× pay at 68.” Frugality: cash at death at least 3 times final pay, after the retirement draw and the late-life care. The screen says “3× pay at death.” The pile at 68, before that draw, stays inside about 5 to 20 times final pay. Prestige: average spending from 18 to 68, or to death, of at least $135,000 a year. The top-fifth picture is $150,000 a year. At that figure about 14% of prestige lives clear, under the band. $135,000 is the bar that clears about 1 in 4. The screen says “a $135,000-a-year life.” An interior dot is graded on that same nearest goal. It clears less often, because the pile, the income, and the survival sit between the corners.
-
-Over 80 seeds of 100 lives. Health reaches 68 about 90% of the time (seeds 82% to 96%) and clears about 59% (49% to 70%). Savings are 20%. The median pile at 68 is about 11 times final pay. Income is about $75,000. Frugality reaches 68 about 82% (73% to 89%) and clears about 60% (47% to 74%) on cash at death. Savings are 30%. The median pile is about 16 times final pay at 68, and about 5 times at death. Income is about $74,000. Prestige reaches 68 about 75% (66% to 83%) and clears about 24% (15% to 36%). Savings are 10%. Income is about $114,000, about 1.5 times the other corners. The median pile at 68 is about 4 times final pay. The center, scored as health, reaches 68 about 82% (73% to 90%) and clears about 21% (13% to 31%). Savings are 20%. Income is about $94,000. A health-side dot clears about 32%, a frugal-side dot about 45%, and a prestige-side dot about 6%.
+Over 80 seeds of 100 lives. Health reaches 68 about 92% of the time and clears about 63% (seeds 49% to 76%). The survivors’ median at 68 is about 12.3 times pay, about $1.3 million, against final pay of about $105,000. Starting pay is about $44,000 and average yearly pay about $70,000. Frugality reaches 68 about 84% and clears about 55% (44% to 65%). The median at death is about 3.5 times pay. Starting pay is about $43,000, average yearly pay about $68,000, and final pay about $102,000. Prestige reaches 68 about 78% and clears about 24% (15% to 36%). The median spending present value is about 8.6 times pay. Starting pay is about $59,000, average yearly pay about $108,000, and final pay about $190,000. Spending is about 82% for Health, 76% for Frugality, and 89% for Prestige.
 
 The same dot and the same team seed replay the same coats.
 
-The guess scores 1 when it is within 5 of that count. The practice is at most 4, and the lives add at most 1. Each team’s run uses its own dot and its own seed, so a rerun gives the same coats.
+The closest guess scores 1. A tie shares it. Practice is at most 4, and the lives add at most 1. Each team’s run uses its own dot and its own seed, so a rerun gives the same coats.
 
 ## If the projector dies
 
