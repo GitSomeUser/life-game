@@ -41,6 +41,9 @@ export function calcSheet(point) {
   const multiple = sector === "prestige"
     ? spendingMultiple(rate, years, Math.max(0, 1 - savingsRate))
     : savingsMultiple(rate, years, savingsRate);
+  const deathAge = Math.round(age);
+  const retireAge = Math.min(RETIRE_AGE, deathAge);
+  const retireYears = deathAge - retireAge;
   return {
     sector,
     savingsRate,
@@ -48,11 +51,47 @@ export function calcSheet(point) {
     age,
     yearsToDeath,
     yearsToRetire: YEARS_TO_RETIRE,
-    retireAge: RETIRE_AGE,
+    retireAge,
+    retireYears,
+    deathAge,
     start,
     years,
     multiple,
   };
+}
+
+export const INPUT_HEADS = [
+  "GROUP",
+  "AVERAGE STARTING INCOME",
+  "SAVINGS",
+  "AVERAGE RETIREMENT AGE",
+  "INTEREST RATE",
+  "AVERAGE YEARS OF RETIREMENT",
+];
+
+export function dollarMultiple(dollars, start) {
+  const d = Number(dollars);
+  const s = Number(start);
+  if (!Number.isFinite(d) || !(s > 0)) return null;
+  return d / s;
+}
+
+export function estimateLine(dollars, start, sector) {
+  const multiple = dollarMultiple(dollars, start);
+  const shown = multiple == null ? "—" : `${multiple.toFixed(1)}×`;
+  return `Your estimate: ${shown} pay. Goal: ${goalMark(sector)}×.`;
+}
+
+export function targetPhrase(sector) {
+  if (sector === "frugality") return "Accumulated savings at death";
+  if (sector === "prestige") return "Present value of lifetime spending";
+  return "Accumulated savings at 68";
+}
+
+export function entryPrompt(sector) {
+  if (sector === "frugality") return "Type your accumulated savings at death.";
+  if (sector === "prestige") return "Type your present value of lifetime spending.";
+  return "Type your accumulated savings at 68.";
 }
 
 export function formatRate(rate) {

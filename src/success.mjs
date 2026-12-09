@@ -4,8 +4,9 @@ export const DEFAULT_MULTIPLE = 10;
 export const GOAL_AGE = 68;
 
 export const GOAL_OPENING = [
-  "Practice is done. Each group gets 100 lives with a specific goal. Your fate is in your hands.",
-  "The closest count of successful lives out of 100 wins.",
+  "Practice is done. Each group gets 100 lives with a specific goal. First, your calculation. Then your fate is in your hands.",
+  "Calculate carefully.",
+  "The closest amount wins.",
 ];
 
 export const GOAL_FLASH = [

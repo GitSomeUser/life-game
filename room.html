@@ -44,7 +44,7 @@ body.lives .k, body.lives .school, body.lives h1 { visibility:hidden; }
 #class-entry label { font:22px "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing:.08em; text-transform:uppercase; color:#f3efe6; }
 #class-entry input, #guess-entry input { width:8em; background:transparent; color:#f3efe6; border:0; border-bottom:2px solid #d6d1c6;
   font:48px Didot, Georgia, serif; }
-#guess-entry input { width:4.2em; font-size:72px; }
+#guess-entry input { width:6.4em; font-size:48px; }
 #class-entry button.deal { background:none; border:0; color:#f3efe6; cursor:pointer; font:36px Didot, Georgia, serif; padding:0 10px; }
 #class-entry button.deal.on { color:#d4ab52; }
 body:not(.classmode) #reset-class, body:not(.classmode) #print-cards, body:not(.classmode) .timer-set { display:none; }
@@ -82,7 +82,9 @@ body.classmode.timer-on #timer { display:flex; }
 #timer:not(.idle) #timer-set { display:none; }
 #more-detail { position:absolute; left:28px; bottom:28px; z-index:4; pointer-events:auto; background:none; border:0;
   color:#a8a49a; cursor:pointer; font:16px "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing:.14em; text-transform:uppercase; }
-#more-detail[hidden] { display:none; }
+#more-detail[hidden], #need-hints[hidden] { display:none; }
+#need-hints { position:absolute; right:280px; top:18px; z-index:4; pointer-events:auto; background:none; border:0;
+  color:#d4ab52; cursor:pointer; font:18px "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing:.06em; }
 #timer.idle { color:#a8a49a; }
 #timer.urgent { color:#d4ab52; transform:scale(2.1); }
 #timer.urgent #timer-digits { animation:choice-vibrate 1.6s steps(4, end) infinite; }
@@ -128,9 +130,10 @@ body.classmode.timer-on #timer { display:flex; }
     <button id="key" type="button" aria-label="Room settings">·</button>
     <div id="timer" role="timer" aria-live="off" title="Start or pause (T)"><label id="timer-set"><input id="timer-minutes" type="text" inputmode="decimal" autocomplete="off" aria-label="Set minutes"> min</label><span id="timer-digits">8:00</span></div>
     <button id="more-detail" type="button" hidden>more detail</button>
+    <button id="need-hints" type="button" hidden>Need hints?</button>
     <div id="guess-entry">
       <p id="guess-ask">How many succeed?</p>
-      <input id="guess" type="text" inputmode="decimal" autocomplete="off" aria-label="Your multiple, then how many succeed">
+      <input id="guess" type="text" inputmode="decimal" autocomplete="off" aria-label="Your dollar estimate, then how many succeed">
     </div>
     <div id="spotDim"></div>
     <div id="spotBeam"></div>

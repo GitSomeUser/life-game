@@ -7,7 +7,9 @@ import { titleWalker } from "./blair-v2.mjs";
 import { drawMascot, mascotHref, mascotImage } from "./mascot.mjs";
 import { buildRound, FOCUS } from "./span.mjs";
 import { drawEnding, drawPodium, drawRun, frameCamera, toStage, WALK_AT, SCORE_AT } from "./lives-draw.mjs";
-import { calcSheet, detailLine, formatRate, metricName } from "./calc.mjs";
+import {
+  INPUT_HEADS, calcSheet, detailLine, entryPrompt, formatRate, targetPhrase,
+} from "./calc.mjs";
 import { LIFE_PHASES, GOAL_MARK, averageCurve, choiceAverages, dollars as sheetDollars, teamSheet } from "./ending.mjs";
 import { referenceCount, referenceMax, worksheet } from "./reference.mjs";
 import { expectedAge, pillarProfile } from "./pillar.mjs";
@@ -60,6 +62,7 @@ let round = null;
 let classOn = false;
 let classState = null;
 let detailOpen = false;
+let hintsOpen = false;
 
 const homeSpots = [
   { h: 0.34, w: 0.33, f: 0.33 },
@@ -776,7 +779,7 @@ function drawCard(t, id) {
     return null;
   }
   text("This is the game.", 120, 230, { font: "400 52px Didot, Georgia, serif", c: GOLD, alpha: a });
-  text("The closest count of successful lives out of 100 wins.", 120, 290, {
+  text("The closest amount wins.", 120, 290, {
     font: '400 24px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a,
   });
   text("How many were able to retire?", 860, 390, {
@@ -823,13 +826,15 @@ function goalVerts() {
 
 function drawGoal(t) {
   const a = sstep(0.1, 0.6, t);
-  const headFont = "400 24px Didot, Georgia, serif";
+  const headFont = "400 22px Didot, Georgia, serif";
   const headline = GOAL_OPENING[0].split(". ").filter(Boolean);
   headline.forEach((line, i) => {
     const sentence = line.endsWith(".") ? line : `${line}.`;
-    text(sentence, 64, 46 + i * 30, { font: headFont, c: INK, alpha: a });
+    text(sentence, 64, 34 + i * 24, { font: headFont, c: INK, alpha: a });
   });
-  text(GOAL_OPENING[1], 64, 46 + headline.length * 30, { font: headFont, c: GOLD, alpha: a });
+  const goldAt = 34 + headline.length * 24 + 6;
+  text(GOAL_OPENING[1], 64, goldAt, { font: headFont, c: GOLD, alpha: a });
+  if (GOAL_OPENING[2]) text(GOAL_OPENING[2], 64, goldAt + 26, { font: headFont, c: GOLD, alpha: a });
   const { health: H, frugality: F, prestige: W } = goalVerts();
   stroke([H, W, F, H], { w: 2.4, c: INK, a: 1.2, seed: 21, alpha: a });
   const cycle = 1.5;
@@ -922,65 +927,72 @@ function drawAttributes(t, names) {
   });
 }
 
+const HINTS = [
+  "Retirement age 68. Years to retirement, from 18 to 68, are 50.",
+  "Health uses those 50 years of saving. Frugality and Prestige use the years to death.",
+  "Prestige discounts spending, which is 1 minus the savings rate. The rate already includes the raises.",
+];
+
 function drawCalc(t) {
   const a = sstep(0.1, 0.5, t);
-  text("Work from these inputs.", 72, 64, { font: "400 36px Didot, Georgia, serif", c: INK, alpha: a });
-  text("Retirement age 68. Years to retirement, from 18 to 68, are 50.", 72, 108, {
-    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a,
+  text("Work from these inputs. These are the averages of the 100 lives.", 72, 64, {
+    font: "400 28px Didot, Georgia, serif", c: INK, alpha: a,
   });
-  text("Health uses those 50 years of saving. Frugality and Prestige use the years to death.", 72, 140, {
-    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a,
-  });
-  text("Prestige discounts spending, which is 1 minus the savings rate. The rate already includes the raises.", 72, 172, {
-    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a,
-  });
-  const heads = ["GROUP", "STARTING INCOME", "SAVINGS", "RATE AFTER RAISES AND LOSSES", "LIFE", "YEARS TO DEATH"];
-  const xs = [64, 280, 540, 740, 1180, 1320];
+  let headY = 118;
+  if (hintsOpen) {
+    HINTS.forEach((line, i) => {
+      text(line, 72, 108 + i * 28, {
+        font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif', c: i === 0 ? INK : DIM, alpha: a,
+      });
+    });
+    headY = 210;
+  }
+  const heads = INPUT_HEADS;
+  const xs = [64, 250, 530, 700, 1000, 1220];
   heads.forEach((label, i) => {
-    text(label, xs[i], 230, {
-      font: '400 15px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a, track: "0.04em",
+    text(label, xs[i], headY, {
+      font: '400 13px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a, track: "0.03em",
     });
   });
-  stroke([[64, 246], [1520, 246]], { w: 1.2, c: FAINT, a: 0.3, seed: 4, alpha: a });
+  stroke([[64, headY + 16], [1520, headY + 16]], { w: 1.2, c: FAINT, a: 0.3, seed: 4, alpha: a });
   const n = classState.teams;
-  const pitch = n > 8 ? 52 : 64;
+  const pitch = n > 8 ? 48 : n > 5 ? 64 : 86;
+  const pulse = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(t * 4));
   for (let i = 0; i < n; i += 1) {
-    const y = 292 + i * pitch;
+    const y = headY + 58 + i * pitch;
     const spot = classState.spots[i];
-    fitLabel(teamLabel(classState, i), xs[0], y, 200, 26, { c: GOLD, alpha: a });
+    fitLabel(teamLabel(classState, i), xs[0], y, 180, 26, { c: GOLD, alpha: a });
     if (!spot) continue;
     const sheet = calcSheet(spot);
     const cells = [
       `$${Math.round(sheet.start).toLocaleString("en-US")}`,
       `${(sheet.savingsRate * 100).toFixed(1)}%`,
+      String(sheet.retireAge),
       formatRate(sheet.rate),
-      String(Math.round(sheet.age)),
-      String(sheet.yearsToDeath),
+      String(sheet.retireYears),
     ];
     cells.forEach((value, k) => {
       text(value, xs[k + 1], y, { font: "400 26px Didot, Georgia, serif", c: INK, alpha: a });
     });
+    text(targetPhrase(sheet.sector), xs[0], y + 28, {
+      font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: GOLD, alpha: a * pulse,
+    });
   }
-  text("Frugality's rate is below zero because its uninsured losses outrun its returns.", 64, Math.min(840, 292 + n * pitch + 28), {
-    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a,
+  const foot = Math.min(820, headY + 58 + n * pitch + 16);
+  text("This is the interest rate to use for accumulating and decumulating. It is the average based on raises and losses.", 64, foot, {
+    font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a,
+  });
+  text("Frugality's rate is below zero because its uninsured losses outrun its returns.", 64, foot + 28, {
+    font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a,
   });
 }
 
 function drawMetricPrompt(t, row) {
   const a = sstep(0.1, 0.5, t);
   const sheet = calcSheet(row.point);
-  const name = metricName(sheet.sector);
   text(row.name || "Group", 90, 220, { font: "400 48px Didot, Georgia, serif", c: GOLD, alpha: a });
-  text(`Type your calculated ${name},`, 90, 300, { font: "400 36px Didot, Georgia, serif", c: INK, alpha: a });
-  text("in times starting income.", 90, 352, { font: "400 36px Didot, Georgia, serif", c: INK, alpha: a });
-  text(goalMemoryLine(sheet.sector), 90, 430, {
-    font: '400 24px "Avenir Next", "Helvetica Neue", sans-serif', c: DIM, alpha: a,
-  });
-}
-
-function goalMemoryLine(sector) {
-  const mark = sector === "frugality" ? 3 : sector === "prestige" ? 20 : 10;
-  return `The goal is ${mark} times starting income.`;
+  text(entryPrompt(sheet.sector), 90, 300, { font: "400 36px Didot, Georgia, serif", c: INK, alpha: a });
+  text("In dollars.", 90, 356, { font: "400 36px Didot, Georgia, serif", c: GOLD, alpha: a });
 }
 
 function drawKeptDetail(t) {
@@ -1143,7 +1155,7 @@ function drawComparison(t, row, scores) {
 function drawRound(t, names) {
   const a = sstep(0.15, 0.7, t);
   const totals = currentTotals();
-  text("This round", 72, 80, { font: "400 40px Didot, Georgia, serif", c: INK, alpha: a });
+  text("The results after this round.", 72, 80, { font: "400 40px Didot, Georgia, serif", c: INK, alpha: a });
   const practice = blairScores(classState.answers);
   const headers = ["GROUP", "COUNT", "ACTUAL", "PRACTICE", "WITHIN 20%", "WITHIN 5", "TOTAL"];
   const xs = [72, 320, 490, 680, 900, 1140, 1360];
@@ -1310,7 +1322,7 @@ function paintGuess(stage) {
   const spot = stage.kind === "lives" && classState.spots[stage.team];
   const worked = classState.worked?.[stage.team];
   const metricOpen = spot && chapter === 0 && worked == null;
-  const countOpen = spot && chapter === 2 && classState.guesses[stage.team] == null;
+  const countOpen = spot && chapter === 3 && classState.guesses[stage.team] == null;
   const wait = metricOpen || countOpen;
   guessEl.classList.toggle("open", !!wait);
   guessEl.classList.toggle("metric", !!metricOpen);
@@ -1326,7 +1338,7 @@ function paintGuess(stage) {
   if (ask) {
     const sector = strongestCorner(classState.spots[stage.team]) || "health";
     ask.textContent = metricOpen
-      ? `Your calculated ${metricName(sector)}, in times starting income.`
+      ? `${entryPrompt(sector)} In dollars.`
       : "How many of the 100 succeeded?";
   }
   guessInput.value = "";
@@ -1478,11 +1490,11 @@ function classForward() {
   }
   if (stage.kind === "lives") {
     if (!classState.spots[stage.team] || classState.worked?.[stage.team] == null) return;
-    if (chapter === 1) {
-      chapter = 2;
+    if (chapter === 1 || chapter === 2) {
+      chapter += 1;
       return;
     }
-    if (chapter < 3) return;
+    if (chapter < 4) return;
   }
   classState = go(classState, 1);
   chapter = 0;
@@ -1508,10 +1520,10 @@ function classBack() {
     return;
   }
   if (stage.kind === "lives" && chapter > 0) {
-    if (chapter >= 3) {
-      chapter = 2;
+    if (chapter >= 4) {
+      chapter = 3;
       classState.guesses[stage.team] = null;
-    } else if (chapter === 2) chapter = 1;
+    } else if (chapter === 3 || chapter === 2) chapter -= 1;
     else {
       chapter = 0;
       if (Array.isArray(classState.worked)) classState.worked[stage.team] = null;
@@ -1762,6 +1774,14 @@ function drawClassSummary(t) {
   drawEnding(t, focus, "averages", { detail: true, others });
 }
 
+function paintHints(stage) {
+  const btn = document.getElementById("need-hints");
+  if (!btn) return;
+  const show = stage.kind === "calc";
+  btn.hidden = !show;
+  if (!show) hintsOpen = false;
+}
+
 function paintDetail(stage) {
   const btn = document.getElementById("more-detail");
   if (!btn) return;
@@ -1837,7 +1857,7 @@ function classFrame(now) {
     else if (chapter === 0) drawMetricPrompt(t, row);
     else {
       const scores = comparisonScore(classState, reachedNow(), stage.team, metricsNow());
-      const scene = chapter === 1 ? "flash" : chapter === 2 ? "hold" : "reveal";
+      const scene = chapter === 1 ? "flash" : chapter === 2 ? "answer" : chapter === 3 ? "hold" : "reveal";
       drawEnding(t, row, "hundred", { scene, scores });
     }
   } else if (detailOpen) {
@@ -1858,9 +1878,14 @@ function classFrame(now) {
   aimWalker(chest, sstep(0.2, 0.8, t));
   ambient();
   grain();
-  if (stage.kind === "lives" && chapter === 1 && forcedT == null && clock >= 12.4) {
-    chapter = 2;
-    saveClass();
+  if (stage.kind === "lives" && forcedT == null && classState.worked?.[stage.team] != null) {
+    if (chapter === 1 && clock >= 3.2) {
+      chapter = 2;
+      saveClass();
+    } else if (chapter === 2 && clock >= 7.6) {
+      chapter = 3;
+      saveClass();
+    }
   }
   holdProblemClock(stage);
   paintSetup(stage);
@@ -1868,6 +1893,7 @@ function classFrame(now) {
   paintGuess(stage);
   paintTimer(stage);
   paintDetail(stage);
+  paintHints(stage);
   paintNav();
   requestAnimationFrame(classFrame);
 }
@@ -2035,9 +2061,9 @@ function startClass(params) {
       chapter = 1;
       guessInput.value = "";
       guessEl.dataset.armed = "";
-    } else if (chapter === 2 && classState.guesses[stage.team] == null) {
+    } else if (chapter === 3 && classState.guesses[stage.team] == null) {
       classState.guesses[stage.team] = Math.max(0, Math.min(100, Math.round(n)));
-      chapter = 3;
+      chapter = 4;
       guessInput.value = "";
       guessInput.blur();
       guessEl.classList.remove("open");
@@ -2058,6 +2084,9 @@ function startClass(params) {
   timerEl.addEventListener("click", (ev) => {
     if (ev.target.closest("input, label")) return;
     toggleTimer();
+  });
+  document.getElementById("need-hints").addEventListener("click", () => {
+    hintsOpen = !hintsOpen;
   });
   document.getElementById("more-detail").addEventListener("click", () => {
     detailOpen = !detailOpen;

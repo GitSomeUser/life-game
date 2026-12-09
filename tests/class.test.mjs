@@ -9,7 +9,8 @@ import {
   teamLabel, teamSeed, timerCue, timerLeft, timerStarted, withGuess,
 } from "../src/class.mjs";
 import { DEMO_SPOTS } from "../src/span.mjs";
-import { livesAtLeast } from "../src/ending.mjs";
+import { calcSheet } from "../src/calc.mjs";
+import { livesAtLeast, successMarkers } from "../src/ending.mjs";
 import { GOAL_FLASH, GOAL_OPENING, successRule } from "../src/success.mjs";
 
 const spec = JSON.parse(readFileSync(new URL("../spec/accumulation.json", import.meta.url), "utf8"));
@@ -122,8 +123,10 @@ test("the success rule is one function of the dot", () => {
 });
 
 test("the main game states the three goals, and the lookup counts a life that clears", () => {
-  assert.equal(GOAL_OPENING[0], "Practice is done. Each group gets 100 lives with a specific goal. Your fate is in your hands.");
-  assert.equal(GOAL_OPENING[1], "The closest count of successful lives out of 100 wins.");
+  assert.equal(GOAL_OPENING[0], "Practice is done. Each group gets 100 lives with a specific goal. First, your calculation. Then your fate is in your hands.");
+  assert.equal(GOAL_OPENING[1], "Calculate carefully.");
+  assert.equal(GOAL_OPENING[2], "The closest amount wins.");
+  assert.equal(/closest count/i.test(GOAL_OPENING.join(" ")), false);
   assert.match(GOAL_FLASH[0].join(" "), /10× starting income/);
   assert.match(GOAL_FLASH[1].join(" "), /3× starting income/);
   assert.match(GOAL_FLASH[2].join(" "), /20× starting income/);
@@ -236,6 +239,49 @@ test("a tie shares the rank and the next place skips", () => {
     { team: 3, total: 6, closeness: 1 },
   ]);
   assert.deepEqual(closer.map((row) => [row.team, row.place]), [[2, 1], [3, 1], [1, 3]]);
+});
+
+test("a placed group's dollar estimate converts before the 20 percent check", () => {
+  const spot = { h: 1, w: 0, f: 0 };
+  const start = calcSheet(spot).start;
+  const dollars = Math.round(12.3 * start);
+  const state = blankClass(1);
+  state.spots[0] = spot;
+  state.worked = [dollars];
+  const hit = comparisonScore(state, [50], 0, [12.3]);
+  assert.equal(hit.metric, 1);
+  const miss = comparisonScore(state, [50], 0, [20]);
+  assert.equal(miss.metric, 0);
+});
+
+test("the marker count equals the number who succeeded", () => {
+  const cases = [
+    [{ h: 1, w: 0, f: 0 }, "health", "heart", 68],
+    [{ h: 0, w: 0, f: 1 }, "frugality", "bank", null],
+    [{ h: 0, w: 1, f: 0 }, "prestige", "medal", null],
+  ];
+  for (const [point, sector, icon, age] of cases) {
+    const row = runForTeam(spec, { point, index: 0 });
+    const markers = successMarkers(sector, row.run.lives);
+    assert.equal(markers.length, row.run.reached);
+    assert.equal(markers.length, row.run.lives.filter((life) => life.clear).length);
+    assert.ok(markers.every((item) => item.icon === icon));
+    if (age != null) assert.ok(markers.every((item) => item.age === age));
+    if (sector === "prestige") {
+      const clears = row.run.lives.filter((life) => life.clear);
+      markers.forEach((item, i) => {
+        assert.equal(item.value, clears[i].spendPV || 0);
+        assert.equal(item.age, clears[i].finalAge || 18);
+      });
+    }
+    if (sector === "frugality") {
+      const clears = row.run.lives.filter((life) => life.clear);
+      markers.forEach((item, i) => {
+        assert.equal(item.value, clears[i].cash || 0);
+        assert.equal(item.age, clears[i].finalAge || 18);
+      });
+    }
+  }
 });
 
 test("within 20 percent scores 1 and within 5 lives scores 5, and the total adds both", () => {

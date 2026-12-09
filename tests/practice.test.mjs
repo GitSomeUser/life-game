@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ANNUITY_ROWS, PRACTICE, SAVINGS_ROWS, SAVINGS_STEPS, V2_PROBLEMS, practiceScore, roundPoints } from "../src/blair.mjs";
+import { ANNUITY_ROWS, PRACTICE, SAVINGS_ROWS, SAVINGS_STEPS, V2_PROBLEMS, practiceScore, roundPoints, savingsBranches } from "../src/blair.mjs";
 import { numericAnswer } from "../src/class.mjs";
 
 test("the practice anchors are the rounded expected values", () => {
@@ -52,6 +52,18 @@ test("tolerances score 1 inside the band and 0 outside it", () => {
   assert.equal(practiceScore({ annuity: "bad" }).annuity, 1);
   assert.equal(practiceScore({ annuityPrice: Math.round(PRACTICE.annuityWorth * 1.02) }).bonus, 0);
   assert.equal(practiceScore({}).total, 0);
+});
+
+test("practice 2 branches still total $115,201", () => {
+  const { blend, full, cut, shared } = savingsBranches();
+  assert.equal(shared.length, 5);
+  assert.equal(full[0].year, 5);
+  assert.equal(cut[0].year, 5);
+  assert.ok(cut[0].balance < full[0].balance);
+  assert.ok(cut.at(-1).balance < full.at(-1).balance);
+  assert.equal(Math.round(blend), 115201);
+  assert.equal(Math.round(full.at(-1).balance * 0.7 + cut.at(-1).balance * 0.3), PRACTICE.savingsFuture);
+  assert.equal(SAVINGS_ROWS.at(-1).total, 115201);
 });
 
 test("both practice answers are the closed form, and the questions name the product", () => {

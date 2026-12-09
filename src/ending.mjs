@@ -172,3 +172,17 @@ export function closingLine(sector, lives) {
     box: `Average spent ${multiple.toFixed(1)}× pay`,
   };
 }
+
+// One marker per life that cleared. Misses are not in this list.
+export function successMarkers(sector, lives) {
+  const icon = sector === "frugality" ? "bank" : sector === "prestige" ? "medal" : "heart";
+  return (lives || []).filter((life) => life.clear).map((life) => {
+    if (sector === "prestige") {
+      return { age: life.finalAge || 18, value: life.spendPV || 0, icon };
+    }
+    if (sector === "frugality") {
+      return { age: life.finalAge || 18, value: life.cash || 0, icon };
+    }
+    return { age: 68, value: life.cashAt68 || 0, icon };
+  });
+}

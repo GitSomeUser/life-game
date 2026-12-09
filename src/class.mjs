@@ -1,4 +1,5 @@
 import { cleanDeal, practiceScore } from "./blair.mjs";
+import { dollarMultiple, calcSheet } from "./calc.mjs";
 import { meanMultiple } from "./ending.mjs";
 import { pillarProfile, runPillar } from "./pillar.mjs";
 import { successRule } from "./success.mjs";
@@ -247,22 +248,32 @@ export function resetProgress(state) {
   return next;
 }
 
+// A placed group types dollars. Divide by the starting income on the inputs row.
+// A score check with no place still compares the number as a multiple.
+function scoredWorked(state, i) {
+  const worked = state.worked?.[i];
+  const spot = state.spots?.[i];
+  if (!spot) return worked;
+  const multiple = dollarMultiple(worked, calcSheet(spot).start);
+  return multiple == null ? worked : multiple;
+}
+
 export function scoreTotals(state, reached, metrics) {
   const practice = blairScores(state.answers || []);
   return practice.map((p, i) => (
-    p + (state.awards?.[i] || 0) + mainPoints(state.worked?.[i], metrics?.[i], state.guesses?.[i], reached?.[i])
+    p + (state.awards?.[i] || 0) + mainPoints(scoredWorked(state, i), metrics?.[i], state.guesses?.[i], reached?.[i])
   ));
 }
 
 // This round is the 1-point estimate plus the 5-point count bonus. The total matches the round summary.
 export function comparisonScore(state, reached, i, metrics) {
-  const metric = metricPoint(state.worked?.[i], metrics?.[i]);
+  const metric = metricPoint(scoredWorked(state, i), metrics?.[i]);
   const bonus = countBonus(state.guesses?.[i], reached?.[i]);
   return { metric, bonus, current: metric + bonus, total: scoreTotals(state, reached, metrics)[i] || 0 };
 }
 
 export function anotherRound(state, reached, metrics) {
-  const now = (state.spots || []).map((_, i) => mainPoints(state.worked?.[i], metrics?.[i], state.guesses?.[i], reached?.[i]));
+  const now = (state.spots || []).map((_, i) => mainPoints(scoredWorked(state, i), metrics?.[i], state.guesses?.[i], reached?.[i]));
   const awards = (state.spots || []).map((_, i) => (state.awards?.[i] || 0) + (now[i] || 0));
   const used = (state.spots || []).map((spot, i) => {
     const prev = Array.isArray(state.used?.[i]) ? state.used[i].slice() : [];
@@ -312,7 +323,9 @@ export function withGuess(row, guess, blair, worked) {
   const guessN = Number(guess);
   const g = Number.isFinite(guessN) ? guessN : null;
   const metric = row.metric ?? meanMultiple(row.rule?.pillar, row.run?.lives);
-  const points = mainPoints(worked, metric, g, row.run?.reached);
+  const start = row?.point ? calcSheet(row.point).start : 0;
+  const multiple = start > 0 ? dollarMultiple(worked, start) : null;
+  const points = mainPoints(multiple == null ? worked : multiple, metric, g, row.run?.reached);
   return {
     ...row, guess: g, worked: worked ?? null, metric, blair, points,
     bonus: countBonus(g, row.run?.reached), total: blair + points,

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { averageLine, calcSheet, detailLine, formatRate } from "../src/calc.mjs";
+import { INPUT_HEADS, averageLine, calcSheet, detailLine, dollarMultiple, estimateLine, formatRate } from "../src/calc.mjs";
 import { meanMultiple } from "../src/ending.mjs";
 import { runPillar } from "../src/pillar.mjs";
 
@@ -9,6 +9,29 @@ const CORNERS = {
   frugality: { h: 0, w: 0, f: 1 },
   prestige: { h: 0, w: 1, f: 0 },
 };
+
+test("the inputs table has average retirement age and years of retirement", () => {
+  assert.ok(INPUT_HEADS.includes("AVERAGE RETIREMENT AGE"));
+  assert.equal(INPUT_HEADS.at(-1), "AVERAGE YEARS OF RETIREMENT");
+  assert.equal(INPUT_HEADS.includes("LIFE"), false);
+  assert.equal(INPUT_HEADS.includes("YEARS TO DEATH"), false);
+  for (const point of [...Object.values(CORNERS), { h: 0.2, w: 0.3, f: 0.5 }]) {
+    const sheet = calcSheet(point);
+    assert.equal(sheet.retireAge + sheet.retireYears, Math.round(sheet.age));
+    assert.equal(sheet.retireAge + sheet.retireYears, sheet.deathAge);
+  }
+});
+
+test("a dollar estimate converts to a multiple of starting income", () => {
+  const start = calcSheet(CORNERS.health).start;
+  const dollars = Math.round(12.3 * start);
+  const multiple = dollarMultiple(dollars, start);
+  assert.ok(Math.abs(multiple - 12.3) < 0.02);
+  assert.equal(estimateLine(dollars, start, "health"), `Your estimate: ${multiple.toFixed(1)}× pay. Goal: 10×.`);
+  assert.equal(estimateLine(dollars, start, "frugality"), `Your estimate: ${multiple.toFixed(1)}× pay. Goal: 3×.`);
+  assert.equal(estimateLine(dollars, start, "prestige"), `Your estimate: ${multiple.toFixed(1)}× pay. Goal: 20×.`);
+  assert.equal(dollarMultiple("nope", start), null);
+});
 
 test("the reveal names the average with a colon and a period", () => {
   assert.equal(averageLine("health", 15.3), "Average at 68: 15.3 times pay.");

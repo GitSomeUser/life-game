@@ -160,6 +160,31 @@ function savingsYearRows() {
   return rows;
 }
 
+// Years 1–5 are one balance. Year 5 splits: 30% lose half, 70% do not.
+// The blend of those two year-10 balances is the $115,201 students already use.
+export function savingsBranches() {
+  const rate = 0.05;
+  const pay = 10000;
+  const next = (bal) => bal * (1 + rate) + pay;
+  const shared = [];
+  let balance = 0;
+  for (let year = 1; year <= 5; year += 1) {
+    balance = next(balance);
+    shared.push({ year, balance });
+  }
+  let keep = balance;
+  let lose = balance / 2;
+  const full = [{ year: 5, balance: keep }];
+  const cut = [{ year: 5, balance: lose }];
+  for (let year = 6; year <= 10; year += 1) {
+    keep = next(keep);
+    lose = next(lose);
+    full.push({ year, balance: keep });
+    cut.push({ year, balance: lose });
+  }
+  return { shared, full, cut, blend: keep * 0.7 + lose * 0.3 };
+}
+
 export const INSURANCE_PAYOUT = 1000000;
 export const ANNUITY_ROWS = annuityRows();
 export const SAVINGS_STEPS = savingsFutureValue();
