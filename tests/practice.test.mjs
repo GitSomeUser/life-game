@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ANNUITY_ROWS, PRACTICE, SAVINGS_ROWS, SAVINGS_STEPS, V2_PROBLEMS, practiceScore, roundPoints, savingsBranches } from "../src/blair.mjs";
+import { ANNUITY_ROWS, PRACTICE, SAVINGS_ROWS, SAVINGS_STEPS, V2_PROBLEMS, practiceScore, roundPoints, savingsBranches, savingsPaths } from "../src/blair.mjs";
 import { numericAnswer } from "../src/class.mjs";
 
 test("the practice anchors are the rounded expected values", () => {
@@ -52,6 +52,20 @@ test("tolerances score 1 inside the band and 0 outside it", () => {
   assert.equal(practiceScore({ annuity: "bad" }).annuity, 1);
   assert.equal(practiceScore({ annuityPrice: Math.round(PRACTICE.annuityWorth * 1.02) }).bonus, 0);
   assert.equal(practiceScore({}).total, 0);
+});
+
+test("the two paths weighted 70/30 total $115,201", () => {
+  const paths = savingsPaths();
+  const branches = savingsBranches();
+  assert.equal(paths.nothing.length, 10);
+  assert.equal(paths.lose.length, 10);
+  assert.ok(paths.lose[0].atTen < paths.nothing[0].atTen);
+  assert.ok(paths.lose[4].atTen < paths.nothing[4].atTen);
+  assert.equal(paths.lose[5].atTen, paths.nothing[5].atTen);
+  assert.ok(Math.abs(paths.full - branches.full.at(-1).balance) < 1e-6);
+  assert.ok(Math.abs(paths.cut - branches.cut.at(-1).balance) < 1e-6);
+  assert.equal(Math.round(paths.full * 0.7 + paths.cut * 0.3), 115201);
+  assert.equal(Math.round(paths.blend), PRACTICE.savingsFuture);
 });
 
 test("practice 2 branches still total $115,201", () => {

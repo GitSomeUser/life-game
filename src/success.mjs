@@ -9,6 +9,12 @@ export const GOAL_OPENING = [
   "The closest amount wins.",
 ];
 
+export const CORNER_METRIC = [
+  "68 savings",
+  "accumulated savings at death",
+  "present value of lifetime spending",
+];
+
 export const GOAL_FLASH = [
   ["Health", "How many retired at 68", "with savings greater than 10× starting income."],
   ["Frugality", "How many saved enough", "with accumulated savings at death greater than 3× starting income."],

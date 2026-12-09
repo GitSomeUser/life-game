@@ -39,6 +39,29 @@ export function teamSheet(run) {
   };
 }
 
+// One cash per life per age, first point wins. The line is that mean, negatives included.
+export function meanCashByAge(lives) {
+  const bins = new Map();
+  for (const life of lives || []) {
+    const seen = new Set();
+    for (const point of life.curve || []) {
+      const age = point.age | 0;
+      if (seen.has(age)) continue;
+      seen.add(age);
+      const cash = Number(point.cash);
+      if (!Number.isFinite(cash)) continue;
+      const bin = bins.get(age) || { sum: 0, n: 0 };
+      bin.sum += cash;
+      bin.n += 1;
+      bins.set(age, bin);
+    }
+  }
+  return [...bins.keys()].sort((a, b) => a - b).map((age) => {
+    const bin = bins.get(age);
+    return { age, cash: bin.sum / bin.n };
+  });
+}
+
 export function averageCurve(lives) {
   const bins = new Map();
   for (const life of lives || []) {

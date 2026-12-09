@@ -10,8 +10,8 @@ import {
 } from "../src/class.mjs";
 import { DEMO_SPOTS } from "../src/span.mjs";
 import { calcSheet } from "../src/calc.mjs";
-import { livesAtLeast, successMarkers } from "../src/ending.mjs";
-import { GOAL_FLASH, GOAL_OPENING, successRule } from "../src/success.mjs";
+import { livesAtLeast, meanCashByAge, successMarkers } from "../src/ending.mjs";
+import { CORNER_METRIC, GOAL_FLASH, GOAL_OPENING, successRule } from "../src/success.mjs";
 
 const spec = JSON.parse(readFileSync(new URL("../spec/accumulation.json", import.meta.url), "utf8"));
 
@@ -127,6 +127,11 @@ test("the main game states the three goals, and the lookup counts a life that cl
   assert.equal(GOAL_OPENING[1], "Calculate carefully.");
   assert.equal(GOAL_OPENING[2], "The closest amount wins.");
   assert.equal(/closest count/i.test(GOAL_OPENING.join(" ")), false);
+  assert.deepEqual(CORNER_METRIC, [
+    "68 savings",
+    "accumulated savings at death",
+    "present value of lifetime spending",
+  ]);
   assert.match(GOAL_FLASH[0].join(" "), /10× starting income/);
   assert.match(GOAL_FLASH[1].join(" "), /3× starting income/);
   assert.match(GOAL_FLASH[2].join(" "), /20× starting income/);
@@ -325,4 +330,20 @@ test("within 20 percent scores 1 and within 5 lives scores 5, and the total adds
   const later = comparisonScore(state, [49], 0, [14]);
   assert.equal(later.current, 6);
   assert.equal(later.total, practice + 2 + 6);
+});
+
+test("the average line is the per-age mean of the 100 lives", () => {
+  const lives = Array.from({ length: 100 }, (_, i) => ({
+    curve: [
+      { age: 18, cash: i - 10 },
+      { age: 40, cash: i * 3 },
+      { age: 40, cash: -9999 },
+    ],
+  }));
+  const line = meanCashByAge(lives);
+  const mean = (pick) => lives.reduce((sum, life) => sum + pick(life), 0) / lives.length;
+  assert.equal(line.find((point) => point.age === 18).cash, mean((life) => life.curve[0].cash));
+  assert.equal(line.find((point) => point.age === 40).cash, mean((life) => life.curve[1].cash));
+  assert.ok(lives.some((life) => life.curve[0].cash < 0));
+  assert.ok(line.find((point) => point.age === 40).cash !== -9999);
 });

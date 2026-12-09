@@ -85,6 +85,9 @@ body.classmode.timer-on #timer { display:flex; }
 #more-detail[hidden], #need-hints[hidden] { display:none; }
 #need-hints { position:absolute; right:280px; top:18px; z-index:4; pointer-events:auto; background:none; border:0;
   color:#d4ab52; cursor:pointer; font:18px "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing:.06em; }
+#alt-solution { position:absolute; left:48px; bottom:22px; z-index:4; pointer-events:auto; background:none; border:0;
+  color:#d4ab52; cursor:pointer; font:18px "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing:.04em; }
+#alt-solution[hidden] { display:none; }
 #timer.idle { color:#a8a49a; }
 #timer.urgent { color:#d4ab52; transform:scale(2.1); }
 #timer.urgent #timer-digits { animation:choice-vibrate 1.6s steps(4, end) infinite; }
@@ -131,6 +134,7 @@ body.classmode.timer-on #timer { display:flex; }
     <div id="timer" role="timer" aria-live="off" title="Start or pause (T)"><label id="timer-set"><input id="timer-minutes" type="text" inputmode="decimal" autocomplete="off" aria-label="Set minutes"> min</label><span id="timer-digits">8:00</span></div>
     <button id="more-detail" type="button" hidden>more detail</button>
     <button id="need-hints" type="button" hidden>Need hints?</button>
+    <button id="alt-solution" type="button" hidden>Alternative solution</button>
     <div id="guess-entry">
       <p id="guess-ask">How many succeed?</p>
       <input id="guess" type="text" inputmode="decimal" autocomplete="off" aria-label="Your dollar estimate, then how many succeed">

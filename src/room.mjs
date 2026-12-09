@@ -14,7 +14,7 @@ import { LIFE_PHASES, GOAL_MARK, averageCurve, choiceAverages, dollars as sheetD
 import { referenceCount, referenceMax, worksheet } from "./reference.mjs";
 import { expectedAge, pillarProfile } from "./pillar.mjs";
 import { choicePlan } from "./policy.mjs";
-import { GOAL_FLASH, GOAL_OPENING, successRule } from "./success.mjs";
+import { CORNER_METRIC, GOAL_FLASH, GOAL_OPENING, successRule } from "./success.mjs";
 import {
   DEFAULT_MINUTES, NAME_MAX,
   anotherRound, blankClass, blankTimer, blairScores, breakdownSteps, cleanName, cleanOrder,
@@ -63,6 +63,8 @@ let classOn = false;
 let classState = null;
 let detailOpen = false;
 let hintsOpen = false;
+let altOpen = false;
+let revealAt = null;
 
 const homeSpots = [
   { h: 0.34, w: 0.33, f: 0.33 },
@@ -332,14 +334,17 @@ function drawTriangle(t) {
   const heartScale = 2.2;
   iconHeart(HX[0], 38, label, heart, heartScale);
   text("health", HX[0], 108, { font: nameFont, c: INK, align: "center", alpha: label });
+  flashMetric(CORNER_METRIC[0], HX[0] + 72, 48, t, label, "left", 220);
   const bankX = FX[0] - 58;
   const bankY = FX[1] - 36;
   iconBank(bankX, bankY, label, (t % 1.8) / 1.8);
   text("frugality", bankX, bankY + 72, { font: nameFont, c: INK, align: "center", alpha: label });
+  flashMetric(CORNER_METRIC[1], bankX, bankY + 102, t, label, "center", 250);
   const medalX = WX[0] + 56;
   const medalY = WX[1] - 48;
   iconMedal(medalX, medalY, label, Math.sin(t * 2.2) * 0.18);
   text("prestige", medalX, medalY + 86, { font: nameFont, c: INK, align: "center", alpha: label });
+  flashMetric(CORNER_METRIC[2], medalX, medalY - 78, t, label, "center", 260);
   const placed = [];
   for (let i = 0; i < teams; i += 1) {
     if (classOn && !classState.spots[i]) continue;
@@ -824,6 +829,17 @@ function goalVerts() {
   };
 }
 
+function metricInk(t) {
+  return Math.sin(t * 5) > 0 ? "#ffe56a" : "#f7f4ee";
+}
+
+function flashMetric(words, x, y, t, alpha, align, width) {
+  const font = "bold 18px Didot, Georgia, serif";
+  wrapTo(words, width, font).forEach((line, i) => {
+    text(line, x, y + i * 22, { font, c: metricInk(t), align, alpha });
+  });
+}
+
 function drawGoal(t) {
   const a = sstep(0.1, 0.6, t);
   const headFont = "400 22px Didot, Georgia, serif";
@@ -860,7 +876,9 @@ function drawGoal(t) {
     text(row[0], x, y, {
       font: "400 32px Didot, Georgia, serif", c: on ? GOLD : INK, align: place.align, alpha: a * bright,
     });
-    y += 36;
+    y += 32;
+    flashMetric(CORNER_METRIC[i], x, y, t, a, place.align, place.width);
+    y += 22 * wrapTo(CORNER_METRIC[i], place.width, "bold 18px Didot, Georgia, serif").length;
     text(row[1], x, y, {
       font: "400 22px Didot, Georgia, serif", c: INK, align: place.align, alpha: a * (on ? bright : 0.55),
     });
@@ -1771,6 +1789,14 @@ function drawClassSummary(t) {
   drawEnding(t, focus, "averages", { detail: true, others });
 }
 
+function paintAlt(stage) {
+  const btn = document.getElementById("alt-solution");
+  if (!btn) return;
+  const show = stage.kind === "problem" && stage.deal === "savings" && (classState.beat | 0) === 1;
+  btn.hidden = !show;
+  if (!show) altOpen = false;
+}
+
 function paintHints(stage) {
   const btn = document.getElementById("need-hints");
   if (!btn) return;
@@ -1793,6 +1819,9 @@ function classFrame(now) {
   clockAt = now;
   if (forcedT == null) clock += step;
   const t = forcedT == null ? clock : forcedT;
+  if (chapter === 4) {
+    if (revealAt == null) revealAt = forcedT != null ? 0 : clock;
+  } else revealAt = null;
   teams = classState.teams;
   mode = classState.mode;
   lives = classState.lives;
@@ -1823,7 +1852,7 @@ function classFrame(now) {
     else if (stage.kind === "problem") {
     const shown = classState.beat === 0 ? Math.min(t, 8) : t;
     drawBlair(shown, stage.deal, {
-      teams: answers, live: true, names, v2: true, breakdown: classState.beat | 0,
+      teams: answers, live: true, names, v2: true, breakdown: classState.beat | 0, alt: altOpen,
     });
   } else if (stage.kind === "scoreboard") {
     drawBlair(t, "scoreboard", { live: true, names, totals: currentTotals(), v2: true });
@@ -1855,7 +1884,10 @@ function classFrame(now) {
     else {
       const scores = comparisonScore(classState, reachedNow(), stage.team, metricsNow());
       const scene = chapter === 1 ? "flash" : chapter === 2 ? "answer" : chapter === 3 ? "hold" : "reveal";
-      drawEnding(t, row, "hundred", { scene, scores });
+      const revealAge = scene === "reveal"
+        ? (forcedT != null ? t : Math.max(0, t - (revealAt ?? t)))
+        : 0;
+      drawEnding(t, row, "hundred", { scene, scores, revealAge });
     }
   } else if (detailOpen) {
     drawKeptDetail(t);
@@ -1891,6 +1923,7 @@ function classFrame(now) {
   paintTimer(stage);
   paintDetail(stage);
   paintHints(stage);
+  paintAlt(stage);
   paintNav();
   requestAnimationFrame(classFrame);
 }
@@ -2081,6 +2114,9 @@ function startClass(params) {
   timerEl.addEventListener("click", (ev) => {
     if (ev.target.closest("input, label")) return;
     toggleTimer();
+  });
+  document.getElementById("alt-solution").addEventListener("click", () => {
+    altOpen = !altOpen;
   });
   document.getElementById("need-hints").addEventListener("click", () => {
     hintsOpen = !hintsOpen;

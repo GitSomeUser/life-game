@@ -1,6 +1,6 @@
 import { closeness } from "./anchors.mjs";
 import { averageLine, calcSheet, dollarMultiple, estimateLine, goalMark, metricName } from "./calc.mjs";
-import { averageCurve, choiceAverages, closingLine, studentCalc, successMarkers } from "./ending.mjs";
+import { averageCurve, choiceAverages, closingLine, meanCashByAge, studentCalc, successMarkers } from "./ending.mjs";
 import { podiumPlaces } from "./class.mjs";
 import { drawMascot } from "./mascot.mjs";
 import { seatMarks } from "./markers.mjs";
@@ -927,8 +927,10 @@ function drawLifeScene(t, row, options) {
   drawDollarScale(xOf, yOf, lo, hi, a);
   const drawn = scene === "flash" ? eout(sstep(0.15, 2.2, t)) : 1;
   const flashing = scene === "flash" && t >= 2.2;
+  const revealAge = scene === "reveal" ? Math.max(0, Number(options.revealAge) || 0) : 0;
+  const faded = scene === "reveal" ? Math.max(0, 1 - revealAge / 10) : 1;
   const lineAlpha = scene === "reveal"
-    ? 0.78
+    ? 0.42 * faded
     : flashing
       ? 0.28 + 0.72 * Math.abs(Math.sin(t * 5))
       : Math.max(a, 0.85);
@@ -942,6 +944,13 @@ function drawLifeScene(t, row, options) {
       }
     });
   }
+  if (scene === "reveal") {
+    const pts = traceOpen(meanCashByAge(lives), xOf, yOf);
+    if (pts.length > 1) {
+      const pulse = 0.7 + 0.3 * Math.abs(Math.sin(t * 4));
+      stroke(pts, { w: 3.4, c: "#fff8e8", a: 0, seed: 7, alpha: pulse });
+    }
+  }
   const goalY = threshold != null ? yOf(threshold) : null;
   const showAnswer = scene === "answer" || scene === "hold" || scene === "reveal";
   if (showAnswer && Number.isFinite(answer)) {
@@ -950,11 +959,25 @@ function drawLifeScene(t, row, options) {
     stroke([[xOf(18), y], [xOf(100), y]], {
       w: 2.4, c: GOLD, dash: [14, 10], a: 0, seed: 9, alpha: pulse,
     });
-    const crowded = goalY != null && Math.abs(y - goalY) < 52;
-    const labelY = crowded ? (y < goalY ? y - 14 : y + 24) : y - 14;
-    text("Your answer was this.", crowded ? xOf(42) : xOf(18) + 10, labelY, {
-      font: "400 18px Didot, Georgia, serif", c: GOLD, alpha: pulse,
-    });
+    const labelFont = "400 16px Didot, Georgia, serif";
+    ctx.font = "400 16px Didot, Georgia, serif";
+    const near = dollarTicks(lo, hi).reduce((best, value) => {
+      const dy = Math.abs(yOf(value) - y);
+      return dy < best.dy ? { dy, value } : best;
+    }, { dy: 1e9, value: 0 });
+    const tickW = near.dy < 28 ? ctx.measureText(dollarTick(near.value)).width : 0;
+    let labelX = xOf(18) - 12 - tickW - 12;
+    ctx.font = labelFont;
+    const wordsW = ctx.measureText("Your answer").width;
+    let top = y - 6;
+    let bot = y + 12;
+    if (labelX - wordsW < 6) {
+      labelX = xOf(18) - 16;
+      top = y - 34;
+      bot = y - 16;
+    }
+    text("Your answer", labelX, top, { font: labelFont, c: GOLD, align: "right", alpha: pulse });
+    text("was this.", labelX, bot, { font: labelFont, c: GOLD, align: "right", alpha: pulse });
   }
   if ((scene === "hold" || scene === "reveal") && threshold != null) {
     const dollars = Math.round(threshold).toLocaleString("en-US");

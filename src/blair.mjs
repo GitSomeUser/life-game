@@ -185,6 +185,26 @@ export function savingsBranches() {
   return { shared, full, cut, blend: keep * 0.7 + lose * 0.3 };
 }
 
+// Path 1 grows every deposit at 5% to year 10. Path 2 halves deposits 1–5 at the
+// end of year 5, then both keep growing. 70% of path 1 plus 30% of path 2 is $115,201.
+export function savingsPaths() {
+  const rate = 0.05;
+  const pay = 10000;
+  const grow = (years) => (1 + rate) ** years;
+  const nothing = [];
+  const lose = [];
+  for (let year = 1; year <= 10; year += 1) {
+    const atTen = pay * grow(10 - year);
+    nothing.push({ year, atTen });
+    if (year <= 5) lose.push({ year, atTen: pay * grow(5 - year) * 0.5 * grow(5) });
+    else lose.push({ year, atTen });
+  }
+  const total = (rows) => rows.reduce((sum, row) => sum + row.atTen, 0);
+  const full = total(nothing);
+  const cut = total(lose);
+  return { nothing, lose, full, cut, blend: full * 0.7 + cut * 0.3 };
+}
+
 export const INSURANCE_PAYOUT = 1000000;
 export const ANNUITY_ROWS = annuityRows();
 export const SAVINGS_STEPS = savingsFutureValue();

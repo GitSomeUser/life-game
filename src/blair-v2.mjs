@@ -1,6 +1,6 @@
 import {
   ANNUITY_ROWS, INSURANCE_PAYOUT, PRACTICE, SAVINGS_ROWS, SAVINGS_STEPS, V2_PROBLEMS,
-  savingsBranches,
+  savingsBranches, savingsPaths,
   money, practiceScore, roundPoints,
 } from "./blair.mjs";
 import { drawMascot } from "./mascot.mjs";
@@ -623,10 +623,7 @@ function drawBranchChart(branches, alpha) {
   });
 }
 
-function drawSavingsYears(t) {
-  const a = eout(sstep(0.15, 0.7, t));
-  caps("SAVINGS — WIN OR LOSE", 72, 48, { alpha: a, c: "#e9c98a" });
-  drawBranchChart(savingsBranches(), a);
+function drawSavingsBlend(a) {
   caps("HOW MUCH SURVIVES?", 900, 48, { alpha: a, c: GOLD });
   const headers = [
     { label: "YEAR", x: 900 },
@@ -648,13 +645,53 @@ function drawSavingsYears(t) {
   text(`$${money(PRACTICE.savingsFuture)}`, 1280, sumY, {
     font: "400 28px Didot, Georgia, serif", c: GOLD, alpha: a,
   });
-  const noteFont = '400 20px "Avenir Next", "Helvetica Neue", sans-serif';
-  text("70% of the time the first five deposits are all there, and 30% of the time half remains: 85%.", 72, sumY + 44, {
+  text("70% of the time the first five are all there, and 30% of the time half remains: 85%.", 900, sumY + 36, {
+    font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a,
+  });
+}
+
+function drawSavingsPaths(a) {
+  const paths = savingsPaths();
+  const cols = [
+    { title: "If nothing happens", chance: "70% chance", rows: paths.nothing, total: paths.full, x: 880 },
+    { title: "If you lose half", chance: "30% chance", rows: paths.lose, total: paths.cut, x: 1220 },
+  ];
+  const rowFont = "400 16px Didot, Georgia, serif";
+  cols.forEach((col) => {
+    text(col.title, col.x, 72, { font: "700 20px Didot, Georgia, serif", c: GOLD, alpha: a });
+    text(col.chance, col.x, 96, { font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a });
+    caps("YEAR", col.x, 124, { alpha: a });
+    caps("AT YEAR 10", col.x + 64, 124, { alpha: a });
+    stroke([[col.x, 136], [col.x + 280, 136]], { w: 1.1, c: FAINT, seed: 4, a: 0.3, alpha: a });
+    col.rows.forEach((row, i) => {
+      const y = 158 + i * 22;
+      text(String(row.year), col.x, y, { font: rowFont, c: INK, alpha: a });
+      text(`$${money(Math.round(row.atTen))}`, col.x + 64, y, { font: rowFont, c: GOLD, alpha: a });
+    });
+    const sumY = 158 + col.rows.length * 22 + 6;
+    stroke([[col.x, sumY - 16], [col.x + 280, sumY - 16]], { w: 1.4, c: GOLD, seed: 5, a: 0.3, alpha: a });
+    text(`$${money(Math.round(col.total))}`, col.x + 64, sumY, {
+      font: "400 22px Didot, Georgia, serif", c: GOLD, alpha: a,
+    });
+  });
+  const full = Math.round(paths.full);
+  const cut = Math.round(paths.cut);
+  text(`70% × $${money(full)} + 30% × $${money(cut)} = $${money(PRACTICE.savingsFuture)}`, 880, 430, {
+    font: "400 20px Didot, Georgia, serif", c: GOLD, alpha: a,
+  });
+  const noteFont = '400 18px "Avenir Next", "Helvetica Neue", sans-serif';
+  text("Every deposit grows at 5% to year 10.", 880, 464, { font: noteFont, c: INK, alpha: a });
+  text("Lose half: deposits 1–5 are halved at the end of year 5. Years 6–10 are not.", 880, 490, {
     font: noteFont, c: INK, alpha: a,
   });
-  text("Years 6–10 survive at 100%. The two branches together are this total.", 72, sumY + 72, {
-    font: noteFont, c: INK, alpha: a,
-  });
+}
+
+function drawSavingsYears(t, options = {}) {
+  const a = eout(sstep(0.15, 0.7, t));
+  caps("SAVINGS — WIN OR LOSE", 72, 48, { alpha: a, c: "#e9c98a" });
+  drawBranchChart(savingsBranches(), a);
+  if (options.alt) drawSavingsBlend(a);
+  else drawSavingsPaths(a);
 }
 
 function drawAnnuityYears(t) {
@@ -711,6 +748,6 @@ export function drawBlairV2(t, deal, options = {}) {
     return;
   }
   if (deal === "insurance") drawInsuranceDiscount(t);
-  else if (deal === "savings") drawSavingsYears(t);
+  else if (deal === "savings") drawSavingsYears(t, options);
   else drawAnnuityYears(t, step);
 }
