@@ -660,17 +660,18 @@ function drawSavingsPaths(a) {
   cols.forEach((col) => {
     text(col.title, col.x, 72, { font: "700 20px Didot, Georgia, serif", c: GOLD, alpha: a });
     text(col.chance, col.x, 96, { font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a });
+    const valueX = col.x + 118;
     caps("YEAR", col.x, 124, { alpha: a });
-    caps("AT YEAR 10", col.x + 64, 124, { alpha: a });
-    stroke([[col.x, 136], [col.x + 280, 136]], { w: 1.1, c: FAINT, seed: 4, a: 0.3, alpha: a });
+    caps("AT YEAR 10", valueX, 124, { alpha: a });
+    stroke([[col.x, 136], [col.x + 300, 136]], { w: 1.1, c: FAINT, seed: 4, a: 0.3, alpha: a });
     col.rows.forEach((row, i) => {
       const y = 158 + i * 22;
       text(String(row.year), col.x, y, { font: rowFont, c: INK, alpha: a });
-      text(`$${money(Math.round(row.atTen))}`, col.x + 64, y, { font: rowFont, c: GOLD, alpha: a });
+      text(`$${money(Math.round(row.atTen))}`, valueX, y, { font: rowFont, c: GOLD, alpha: a });
     });
     const sumY = 158 + col.rows.length * 22 + 6;
-    stroke([[col.x, sumY - 16], [col.x + 280, sumY - 16]], { w: 1.4, c: GOLD, seed: 5, a: 0.3, alpha: a });
-    text(`$${money(Math.round(col.total))}`, col.x + 64, sumY, {
+    stroke([[col.x, sumY - 16], [col.x + 300, sumY - 16]], { w: 1.4, c: GOLD, seed: 5, a: 0.3, alpha: a });
+    text(`$${money(Math.round(col.total))}`, valueX, sumY, {
       font: "400 22px Didot, Georgia, serif", c: GOLD, alpha: a,
     });
   });

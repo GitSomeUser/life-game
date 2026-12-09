@@ -334,17 +334,17 @@ function drawTriangle(t) {
   const heartScale = 2.2;
   iconHeart(HX[0], 38, label, heart, heartScale);
   text("health", HX[0], 108, { font: nameFont, c: INK, align: "center", alpha: label });
-  flashMetric(CORNER_METRIC[0], HX[0] + 72, 48, t, label, "left", 220);
+  flashMetric(CORNER_METRIC[0], HX[0], 146, t, label, "center", 280);
   const bankX = FX[0] - 58;
   const bankY = FX[1] - 36;
   iconBank(bankX, bankY, label, (t % 1.8) / 1.8);
   text("frugality", bankX, bankY + 72, { font: nameFont, c: INK, align: "center", alpha: label });
-  flashMetric(CORNER_METRIC[1], bankX, bankY + 102, t, label, "center", 250);
+  flashMetric(CORNER_METRIC[1], bankX, bankY + 110, t, label, "center", 460);
   const medalX = WX[0] + 56;
-  const medalY = WX[1] - 48;
+  const medalY = WX[1] - 93;
   iconMedal(medalX, medalY, label, Math.sin(t * 2.2) * 0.18);
   text("prestige", medalX, medalY + 86, { font: nameFont, c: INK, align: "center", alpha: label });
-  flashMetric(CORNER_METRIC[2], medalX, medalY - 78, t, label, "center", 260);
+  flashMetric(CORNER_METRIC[2], medalX, medalY + 124, t, label, "center", 520);
   const placed = [];
   for (let i = 0; i < teams; i += 1) {
     if (classOn && !classState.spots[i]) continue;
@@ -833,11 +833,15 @@ function metricInk(t) {
   return Math.sin(t * 5) > 0 ? "#ffe56a" : "#f7f4ee";
 }
 
+const METRIC_FONT = "bold 32px Didot, Georgia, serif";
+const METRIC_LEAD = 38;
+
 function flashMetric(words, x, y, t, alpha, align, width) {
-  const font = "bold 18px Didot, Georgia, serif";
-  wrapTo(words, width, font).forEach((line, i) => {
-    text(line, x, y + i * 22, { font, c: metricInk(t), align, alpha });
+  const lines = wrapTo(words, width, METRIC_FONT);
+  lines.forEach((line, i) => {
+    text(line, x, y + i * METRIC_LEAD, { font: METRIC_FONT, c: metricInk(t), align, alpha });
   });
+  return lines.length;
 }
 
 function drawGoal(t) {
@@ -860,7 +864,7 @@ function drawGoal(t) {
   const places = [
     { icon: [H[0], H[1] - 58], text: [H[0] + 72, H[1] - 78], align: "left", width: 420 },
     { icon: [F[0] - 52, F[1] - 28], text: [F[0] - 148, F[1] - 120], align: "right", width: 270 },
-    { icon: [W[0] + 56, W[1] - 64], text: [W[0] + 124, W[1] - 156], align: "left", width: 300 },
+    { icon: [W[0] + 56, W[1] - 64], text: [W[0] + 124, W[1] - 210], align: "left", width: 300 },
   ];
   const ruleFont = '400 20px "Avenir Next", "Helvetica Neue", sans-serif';
   places.forEach((place, i) => {
@@ -876,9 +880,9 @@ function drawGoal(t) {
     text(row[0], x, y, {
       font: "400 32px Didot, Georgia, serif", c: on ? GOLD : INK, align: place.align, alpha: a * bright,
     });
-    y += 32;
-    flashMetric(CORNER_METRIC[i], x, y, t, a, place.align, place.width);
-    y += 22 * wrapTo(CORNER_METRIC[i], place.width, "bold 18px Didot, Georgia, serif").length;
+    y += 36;
+    const metricLines = flashMetric(CORNER_METRIC[i], x, y, t, a, place.align, place.width);
+    y += METRIC_LEAD * metricLines;
     text(row[1], x, y, {
       font: "400 22px Didot, Georgia, serif", c: INK, align: place.align, alpha: a * (on ? bright : 0.55),
     });
