@@ -2,9 +2,9 @@
 
 // Equilateral, centered, and large enough to fill the place screen.
 export const VERTS = {
-  health: [800, 120],
-  frugality: [422, 775],
-  prestige: [1178, 775],
+  health: [800, 160],
+  frugality: [422, 815],
+  prestige: [1178, 815],
 };
 
 // A click a hair outside the stroke still counts. Farther out is a miss.

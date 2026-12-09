@@ -332,16 +332,16 @@ function drawTriangle(t) {
   const nameFont = "400 28px Didot, Georgia, serif";
   // Icons sit just outside the corners. Labels sit under the icons, clear of the stroke.
   const heartScale = 2.2;
-  iconHeart(HX[0], 38, label, heart, heartScale);
-  text("health", HX[0], 108, { font: nameFont, c: INK, align: "center", alpha: label });
-  flashMetric(CORNER_METRIC[0], HX[0], 146, t, label, "center", 280);
+  iconHeart(HX[0], 30, label, heart, heartScale);
+  text("health", HX[0], 100, { font: nameFont, c: INK, align: "center", alpha: label });
+  flashMetric(CORNER_METRIC[0], HX[0], 138, t, label, "center", 280);
   const bankX = FX[0] - 58;
   const bankY = FX[1] - 36;
   iconBank(bankX, bankY, label, (t % 1.8) / 1.8);
   text("frugality", bankX, bankY + 72, { font: nameFont, c: INK, align: "center", alpha: label });
   flashMetric(CORNER_METRIC[1], bankX, bankY + 110, t, label, "center", 460);
   const medalX = WX[0] + 56;
-  const medalY = WX[1] - 93;
+  const medalY = WX[1] - 133;
   iconMedal(medalX, medalY, label, Math.sin(t * 2.2) * 0.18);
   text("prestige", medalX, medalY + 86, { font: nameFont, c: INK, align: "center", alpha: label });
   flashMetric(CORNER_METRIC[2], medalX, medalY + 124, t, label, "center", 520);
