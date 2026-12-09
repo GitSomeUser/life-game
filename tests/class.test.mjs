@@ -10,8 +10,7 @@ import {
 } from "../src/class.mjs";
 import { DEMO_SPOTS } from "../src/span.mjs";
 import { calcSheet, goalMark } from "../src/calc.mjs";
-import { livesAtLeast, successMarkers } from "../src/ending.mjs";
-import { lifeClears } from "../src/pillar.mjs";
+import { lifeMultiple, livesAtLeast, successMarkers } from "../src/ending.mjs";
 import { GOAL_FLASH, GOAL_OPENING, successRule } from "../src/success.mjs";
 
 const spec = JSON.parse(readFileSync(new URL("../spec/accumulation.json", import.meta.url), "utf8"));
@@ -114,8 +113,7 @@ test("the success rule is one function of the dot", () => {
   assert.equal(rule.clear({ dead: false, ratio: 9.99, spent: 40 }), false);
   assert.equal(rule.clear({ dead: true, ratio: 40, spent: 40 }), false);
   const run = runForTeam(spec, { point: DEMO_SPOTS[1], index: 1 });
-  const bar = calcSheet(DEMO_SPOTS[1]).start;
-  assert.equal(run.run.lives.filter((life) => lifeClears(rule.pillar, life, bar)).length, run.run.reached);
+  assert.equal(run.run.lives.filter((life) => rule.clear(life)).length, run.run.reached);
   const frugal = successRule({ h: 0, w: 0, f: 1 });
   assert.equal(frugal.pillar, "frugality");
   assert.equal(frugal.clear({ dead: true, ratio: 3, spent: 0 }), true);
@@ -265,35 +263,38 @@ test("the marker count equals the number who succeeded", () => {
   for (const [point, sector, icon, age] of cases) {
     const row = runForTeam(spec, { point, index: 0 });
     const markers = successMarkers(sector, row.run.lives);
-    const line = goalMark(sector) * calcSheet(point).start;
+    const start = calcSheet(point).start;
+    const line = goalMark(sector) * start;
+    const clears = row.run.lives.filter((life) => life.clear);
     assert.equal(markers.length, row.run.reached);
-    assert.equal(markers.length, row.run.lives.filter((life) => life.clear).length);
-    assert.ok(markers.every((item) => item.value + 1e-6 >= line));
+    assert.equal(markers.length, clears.length);
+    clears.forEach((life) => {
+      assert.ok(lifeMultiple(sector, life) * start + 1e-6 >= line);
+    });
     assert.ok(markers.every((item) => item.icon === icon));
     if (age != null) assert.ok(markers.every((item) => item.age === age));
     if (sector === "prestige") {
-      const clears = row.run.lives.filter((life) => life.clear);
       markers.forEach((item, i) => {
         assert.equal(item.value, clears[i].spendPV || 0);
         assert.equal(item.age, clears[i].finalAge || 18);
       });
     }
     if (sector === "frugality") {
-      const clears = row.run.lives.filter((life) => life.clear);
       markers.forEach((item, i) => {
         assert.equal(item.value, clears[i].cash || 0);
         assert.equal(item.age, clears[i].finalAge || 18);
       });
     }
   }
-  const youngRun = runForTeam(spec, { point: { h: 0, w: 0, f: 1 }, index: 1 });
+  const youngPoint = { h: 0, w: 0, f: 1 };
+  const youngRun = runForTeam(spec, { point: youngPoint, index: 1 });
   const young = youngRun.run.lives.filter((life) => life.clear && life.finalAge < 40);
-  const youngLine = goalMark("frugality") * calcSheet({ h: 0, w: 0, f: 1 }).start;
+  const youngStart = calcSheet(youngPoint).start;
   assert.ok(young.some((life) => life.finalAge === 26));
   for (const life of young) {
     assert.equal(life.dead, true);
     assert.ok(life.cash + 1 >= 3 * life.startPay);
-    assert.ok(life.cash + 1e-6 >= youngLine);
+    assert.ok(lifeMultiple("frugality", life) * youngStart + 1e-6 >= goalMark("frugality") * youngStart);
   }
 });
 

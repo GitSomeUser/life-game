@@ -1,7 +1,7 @@
 import { cleanDeal, practiceScore } from "./blair.mjs";
 import { dollarMultiple, calcSheet } from "./calc.mjs";
 import { meanMultiple } from "./ending.mjs";
-import { lifeClears, pillarProfile, runPillar } from "./pillar.mjs";
+import { pillarProfile, runPillar } from "./pillar.mjs";
 import { successRule } from "./success.mjs";
 import { strongestCorner } from "./v3.mjs";
 
@@ -298,15 +298,7 @@ export function anotherRound(state, reached, metrics) {
 export function runForTeam(_spec, { point, lives = 100, guess = 0, index = 0, blair = 0, name }) {
   const seed = teamSeed(index);
   const rule = successRule(point);
-  const raw = runPillar(point, lives, seed);
-  // The chart's goal line is this many times the group's average starting income.
-  // A life clears that line, not its own (often lower) starting pay.
-  const bar = calcSheet(point).start;
-  const judged = raw.lives.map((life) => ({
-    ...life,
-    clear: lifeClears(rule.pillar, life, bar),
-  }));
-  const run = { ...raw, lives: judged, reached: judged.filter((life) => life.clear).length };
+  const run = runPillar(point, lives, seed);
   const guessN = Number(guess);
   const g = Number.isFinite(guessN) ? guessN : 0;
   const metric = meanMultiple(rule.pillar, run.lives);

@@ -1,6 +1,6 @@
 import { closeness } from "./anchors.mjs";
 import { averageLine, calcSheet, dollarMultiple, estimateLine, goalMark, metricName } from "./calc.mjs";
-import { averageCurve, choiceAverages, closingLine, studentCalc, successMarkers } from "./ending.mjs";
+import { averageCurve, choiceAverages, closingLine, lifeMultiple, studentCalc, successMarkers } from "./ending.mjs";
 import { podiumPlaces } from "./class.mjs";
 import { drawMascot } from "./mascot.mjs";
 import { seatMarks } from "./markers.mjs";
@@ -909,9 +909,14 @@ function drawLifeScene(t, row, options) {
   const mark = goalMark(sector);
   const threshold = sheet ? mark * sheet.start : null;
   const answer = Number(row.worked);
+  // A marker's height is that life's multiple times the group's average starting pay,
+  // the same basis as the goal line. The life still clears on its own starting pay.
+  const heights = lives.filter((life) => life.clear).map((life) => (
+    sheet ? lifeMultiple(sector, life) * sheet.start : 0
+  ));
   const values = [];
   curves.forEach((curve) => curve.forEach((point) => values.push(point.cash || 0)));
-  markers.forEach((item) => values.push(item.value));
+  heights.forEach((height) => values.push(height));
   if (threshold != null) values.push(threshold);
   if (Number.isFinite(answer)) values.push(answer);
   const { xOf, yOf, lo, hi } = fitScale(values);
@@ -950,8 +955,9 @@ function drawLifeScene(t, row, options) {
     stroke([[xOf(18), y], [xOf(100), y]], {
       w: 2.4, c: GOLD, dash: [14, 10], a: 0, seed: 9, alpha: pulse,
     });
-    const crowded = goalY != null && Math.abs(y - goalY) < 40;
-    text("Your answer was this.", xOf(18) + 10, crowded ? y + 22 : y - 14, {
+    const crowded = goalY != null && Math.abs(y - goalY) < 52;
+    const labelY = crowded ? (y < goalY ? y - 14 : y + 24) : y - 14;
+    text("Your answer was this.", crowded ? xOf(42) : xOf(18) + 10, labelY, {
       font: "400 18px Didot, Georgia, serif", c: GOLD, alpha: pulse,
     });
   }
@@ -968,7 +974,7 @@ function drawLifeScene(t, row, options) {
     });
     markers.forEach((item, i) => {
       const x = xOf(item.age) + ((i % 5) - 2) * 6;
-      drawProp(item.icon, x, yOf(item.value) - 12, show, 1, 20);
+      drawProp(item.icon, x, yOf(heights[i]) - 12, show, 1, 20);
     });
     drawResultBoxes(row, options.scores || {}, a);
   }
