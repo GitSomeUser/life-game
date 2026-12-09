@@ -1,10 +1,10 @@
 // Milestone A rules. Pure helpers, no DOM, so the tests can import them.
 
-// Equilateral, centered, and large enough to fill the place screen.
+// Equilateral and centered, a little under the full place triangle so each corner stack fits.
 export const VERTS = {
-  health: [800, 160],
-  frugality: [422, 815],
-  prestige: [1178, 815],
+  health: [800, 186],
+  frugality: [479, 742],
+  prestige: [1121, 742],
 };
 
 // A click a hair outside the stroke still counts. Farther out is a miss.
