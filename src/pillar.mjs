@@ -98,19 +98,21 @@ export function pillarProfile(point) {
   };
 }
 
-export function lifeClears(sector, life) {
+export function lifeClears(sector, life, basis) {
+  const given = Number(basis);
+  const pay = given > 0 ? given : (life.startPay || 0);
   if (sector === "health") {
     const alive = life.reached68 != null ? life.reached68 : !life.dead;
     if (!alive) return false;
-    if (life.startPay > 0) return (life.cashAt68 ?? 0) >= HEALTH_MULTIPLE * life.startPay - 1e-6;
+    if (pay > 0) return (life.cashAt68 ?? 0) >= HEALTH_MULTIPLE * pay - 1e-6;
     const ratio = life.ratioAt68 != null ? life.ratioAt68 : life.ratio;
     return (ratio || 0) >= HEALTH_MULTIPLE - 1e-9;
   }
   if (sector === "frugality") {
-    if (life.startPay > 0) return (life.cash || 0) >= FRUGALITY_MULTIPLE * life.startPay - 1e-6;
+    if (pay > 0) return (life.cash || 0) >= FRUGALITY_MULTIPLE * pay - 1e-6;
     return (life.ratio || 0) >= FRUGALITY_MULTIPLE - 1e-9;
   }
-  if (life.startPay > 0) return (life.spendPV || 0) >= PRESTIGE_MULTIPLE * life.startPay - 1e-6;
+  if (pay > 0) return (life.spendPV || 0) >= PRESTIGE_MULTIPLE * pay - 1e-6;
   return (life.spendMultiple || 0) >= PRESTIGE_MULTIPLE - 1e-9;
 }
 

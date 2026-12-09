@@ -816,23 +816,86 @@ function fitScale(values) {
 function dollarTick(n) {
   const sign = n < 0 ? "−" : "";
   const v = Math.abs(n);
-  if (v >= 1000000) return `${sign}$${(v / 1000000).toFixed(1)}M`;
+  if (v >= 1000000) {
+    const millions = v / 1000000;
+    const body = Math.abs(millions - Math.round(millions)) < 0.05 ? String(Math.round(millions)) : millions.toFixed(1);
+    return `${sign}$${body}M`;
+  }
   if (v >= 1000) return `${sign}$${Math.round(v / 1000)}k`;
   return `${sign}$${Math.round(v)}`;
 }
 
-function drawDollarScale(yOf, lo, hi, alpha) {
-  const ticks = [lo, 0, hi].filter((n, i, all) => all.findIndex((v) => Math.abs(v - n) < (hi - lo) * 0.04) === i);
-  ticks.forEach((value) => {
+function tickValues(lo, hi, step) {
+  const ticks = [];
+  let i = Math.ceil(lo / step - 1e-9);
+  for (; i * step <= hi + step * 1e-6 && ticks.length < 8; i += 1) {
+    const n = Math.abs(i) < 1e-6 ? 0 : i * step;
+    if (n < lo - step * 0.02 || n > hi + step * 0.001) continue;
+    ticks.push(n);
+  }
+  return ticks;
+}
+
+function stepNiceness(step) {
+  const pow = 10 ** Math.floor(Math.log10(step));
+  const mantissa = step / pow;
+  const rank = [1, 2, 2.5, 4, 5, 1.5, 3, 6, 8, 10];
+  const found = rank.findIndex((value) => Math.abs(value - mantissa) < 1e-6);
+  return found < 0 ? 20 : found;
+}
+
+function dollarTicks(lo, hi) {
+  const span = Math.max(hi - lo, 1);
+  const pow = 10 ** Math.floor(Math.log10(span / 4));
+  const mantissas = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+  const steps = mantissas.flatMap((m) => [m * pow / 10, m * pow]);
+  let best = null;
+  for (const step of steps) {
+    const ticks = tickValues(lo, hi, step);
+    if (ticks.length < 4 || ticks.length > 5) continue;
+    const score = stepNiceness(step) + (ticks.length === 5 ? 0 : 2);
+    if (!best || score < best.score) best = { step, score, ticks };
+  }
+  const ticks = best ? best.ticks.slice() : tickValues(lo, hi, pow);
+  const step = best ? best.step : pow;
+  if (lo < -step * 0.15 && !ticks.some((tick) => tick < -1) && ticks.length < 6) ticks.unshift(lo);
+  return ticks;
+}
+
+function drawDollarScale(xOf, yOf, lo, hi, alpha) {
+  const x0 = xOf(18);
+  const x1 = xOf(100);
+  dollarTicks(lo, hi).forEach((value) => {
     const y = yOf(value);
-    stroke([[148, y], [158, y]], { w: 1.2, c: FAINT, seed: 3, a: 0.2, alpha });
-    text(dollarTick(value), 140, y + 5, {
+    stroke([[x0, y], [x1, y]], { w: 1, c: FAINT, a: 0, seed: 3, alpha: alpha * 0.45 });
+    text(dollarTick(value), x0 - 12, y + 5, {
       font: "400 16px Didot, Georgia, serif", c: INK, align: "right", alpha,
     });
   });
-  text("Dollars", 36, 400, {
-    font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, align: "center", alpha,
+  text("Dollars", 56, 148, {
+    font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha,
   });
+}
+
+function drawGoalLine(xOf, y, mark, dollars, alpha) {
+  const x0 = xOf(18);
+  const x1 = xOf(100);
+  stroke([[x0, y], [x1, y]], { w: 6, c: "#08080a", a: 0, seed: 8, alpha: 0.9 });
+  stroke([[x0, y], [x1, y]], { w: 2.6, c: "#ffe7a3", a: 0, seed: 8, alpha });
+  const label = `${mark}×  $${dollars}`;
+  const font = "400 18px Didot, Georgia, serif";
+  ctx.save();
+  ctx.font = font;
+  const width = ctx.measureText(label).width;
+  ctx.restore();
+  const lx = x0 + 10;
+  const ly = y - 20;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.fillStyle = "rgba(8,8,10,0.94)";
+  ctx.fillRect(lx - 8, ly - 16, width + 16, 26);
+  ctx.restore();
+  text(label, lx, ly, { font, c: "#ffe7a3", alpha });
 }
 
 function drawLifeScene(t, row, options) {
@@ -858,11 +921,10 @@ function drawLifeScene(t, row, options) {
     font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a, track: "0.12em",
   });
   const ground = yOf(0);
-  stroke([[xOf(18), ground], [xOf(100), ground]], { w: 1.4, c: FAINT, a: 0.8, seed: 2, alpha: a });
   text("Age (years)", xOf(100) - 8, 778, {
     font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, align: "right", alpha: a,
   });
-  drawDollarScale(yOf, lo, hi, a);
+  drawDollarScale(xOf, yOf, lo, hi, a);
   const drawn = scene === "flash" ? eout(sstep(0.15, 2.2, t)) : 1;
   const flashing = scene === "flash" && t >= 2.2;
   const lineAlpha = scene === "reveal"
@@ -880,6 +942,7 @@ function drawLifeScene(t, row, options) {
       }
     });
   }
+  const goalY = threshold != null ? yOf(threshold) : null;
   const showAnswer = scene === "answer" || scene === "hold" || scene === "reveal";
   if (showAnswer && Number.isFinite(answer)) {
     const y = yOf(answer);
@@ -887,19 +950,14 @@ function drawLifeScene(t, row, options) {
     stroke([[xOf(18), y], [xOf(100), y]], {
       w: 2.4, c: GOLD, dash: [14, 10], a: 0, seed: 9, alpha: pulse,
     });
-    text("Your answer was this.", xOf(20), y - 12, {
-      font: "400 20px Didot, Georgia, serif", c: GOLD, alpha: pulse,
+    const crowded = goalY != null && Math.abs(y - goalY) < 40;
+    text("Your answer was this.", xOf(18) + 10, crowded ? y + 22 : y - 14, {
+      font: "400 18px Didot, Georgia, serif", c: GOLD, alpha: pulse,
     });
   }
   if ((scene === "hold" || scene === "reveal") && threshold != null) {
-    const y = yOf(threshold);
-    stroke([[xOf(18), y], [xOf(100), y]], {
-      w: 3.2, c: "#ffe7a3", a: 0, seed: 8, alpha: a,
-    });
     const dollars = Math.round(threshold).toLocaleString("en-US");
-    text(`${mark}×  $${dollars}`, xOf(22), y + 22, {
-      font: "400 20px Didot, Georgia, serif", c: "#ffe7a3", alpha: a,
-    });
+    drawGoalLine(xOf, goalY, mark, dollars, a);
   }
   if (scene === "reveal") {
     const show = eout(sstep(0.25, 1.05, t));

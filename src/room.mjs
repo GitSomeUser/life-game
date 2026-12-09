@@ -989,10 +989,7 @@ function drawCalc(t) {
 
 function drawMetricPrompt(t, row) {
   const a = sstep(0.1, 0.5, t);
-  const sheet = calcSheet(row.point);
   text(row.name || "Group", 90, 220, { font: "400 48px Didot, Georgia, serif", c: GOLD, alpha: a });
-  text(entryPrompt(sheet.sector), 90, 300, { font: "400 36px Didot, Georgia, serif", c: INK, alpha: a });
-  text("In dollars.", 90, 356, { font: "400 36px Didot, Georgia, serif", c: GOLD, alpha: a });
 }
 
 function drawKeptDetail(t) {
