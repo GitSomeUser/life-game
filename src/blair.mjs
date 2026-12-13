@@ -211,6 +211,15 @@ export const SAVINGS_STEPS = savingsFutureValue();
 export const SAVINGS_ROWS = savingsYearRows();
 export const INSURANCE_DISCOUNT = dollars(INSURANCE_PAYOUT / growth(30));
 
+export const END_OF_YEAR = {
+  payments: "Payments are made at the end of each year.",
+  after: "Losses and deaths happen at the end of the year, after that year's payment.",
+  year30: "Policy pays $1,000,000 at the end of year 30.",
+  year5: "At the end of year 5 the deposit is made first, then the 30% chance of losing half hits, so deposits 1–5 are halved.",
+  survival: "Survival is checked at the end of the year, after that year's payment.",
+  engine: "Savings go in, and interest and losses apply, at the end of each year.",
+};
+
 export const PRACTICE = {
   insurance: dollars((INSURANCE_PAYOUT * 0.1) / growth(30)),
   insuranceDiscount: INSURANCE_DISCOUNT,
@@ -228,7 +237,9 @@ export const V2_PROBLEMS = [
     lines: [
       "90% chance you'll live 30 more years.",
       "10% chance you don't.",
-      `Policy pays $${money(INSURANCE_PAYOUT)} at the end of 30 years.`,
+      END_OF_YEAR.payments,
+      END_OF_YEAR.year30,
+      END_OF_YEAR.after,
       "Interest is 5%.",
       "What's a fair price to pay the insurance company?",
     ],
@@ -237,8 +248,11 @@ export const V2_PROBLEMS = [
     id: "savings",
     kicker: "Savings — a deposit every year",
     lines: [
-      "Set aside $10,000 at the end of every year for 10 years.",
-      "A 30% chance that at the end of year 5 you lose half of what you've saved; otherwise it keeps growing.",
+      "Set aside $10,000 at the end of each year, years 1–10.",
+      END_OF_YEAR.payments,
+      END_OF_YEAR.year5,
+      "Otherwise it keeps growing.",
+      END_OF_YEAR.after,
       "Interest is 5%.",
       "What are the likely accumulated savings at the end of 10 years?",
     ],
@@ -248,6 +262,8 @@ export const V2_PROBLEMS = [
     kicker: "Annuity — a payment every year",
     lines: [
       "The insurance company pays you $100,000 at the end of every year you are alive.",
+      END_OF_YEAR.payments,
+      END_OF_YEAR.survival,
       "Your chance of being alive: years 1–4, 100%.",
       "Years 5, 6 and 7, 75%. Years 8, 9 and 10, 50%. After year 10, 0%.",
       "Interest is 5%. The company's price today is $1,000,000.",

@@ -4,13 +4,14 @@ import { readFileSync } from "node:fs";
 import { DEMO_TEAMS, PRACTICE } from "../src/blair.mjs";
 import {
   STORAGE_KEY,
-  blankClass, blairScores, clampCount, cleanName, clearState, clockText, comparisonScore, go, indexOfKind, indexOfLives, isDemo,
-  loadState, parseState, pauseTimer, podiumPlaces, resize, runForTeam, saveState, stageAt, stages, startTimer,
-  teamLabel, teamSeed, timerCue, timerLeft, timerStarted, withGuess,
+  blankClass, blairScores, clampCount, cleanName, clearState, clockText, comparisonScore, entryOpen, gameFile, go, indexOfKind, indexOfLives, isDemo,
+  listGames, loadState, parseState, pauseTimer, podiumPlaces, readGameFile, rememberGame, resize, resumeGame, runForTeam, saveState, selectGroup, stageAt, stages, startTimer,
+  teamLabel, teamSeed, timerCue, timerLeft, timerStarted, withGuess, writeEntry,
 } from "../src/class.mjs";
 import { DEMO_SPOTS } from "../src/span.mjs";
 import { calcSheet } from "../src/calc.mjs";
 import { livesAtLeast, meanCashByAge, successMarkers } from "../src/ending.mjs";
+import { runPillar } from "../src/pillar.mjs";
 import { CORNER_METRIC, GOAL_FLASH, GOAL_OPENING, successRule } from "../src/success.mjs";
 
 const spec = JSON.parse(readFileSync(new URL("../spec/accumulation.json", import.meta.url), "utf8"));
@@ -346,4 +347,89 @@ test("the average line is the per-age mean of the 100 lives", () => {
   assert.equal(line.find((point) => point.age === 40).cash, mean((life) => life.curve[1].cash));
   assert.ok(lives.some((life) => life.curve[0].cash < 0));
   assert.ok(line.find((point) => point.age === 40).cash !== -9999);
+});
+
+test("a saved game resumes the full state, and the file shows no seeds", () => {
+  const storage = memory();
+  const state = blankClass(3);
+  state.name = "Blair High School";
+  state.stage = 4;
+  state.beat = 1;
+  state.round = 2;
+  state.names = ["Owls", "Hawks", "Bears"];
+  state.answers[0].insurance = "23138";
+  state.answers[1].savingsFuture = "115201";
+  state.answers[2].annuity = "bad";
+  state.answers[2].annuityPrice = "619395";
+  state.spots = [{ h: 1, w: 0, f: 0 }, { h: 0, w: 0, f: 1 }, { h: 0, w: 1, f: 0 }];
+  state.worked = [758419, 353264, 1037850];
+  state.guesses = [66, 44, 10];
+  state.chapters = [4, 3, 0];
+  state.awards = [1, 2, 3];
+  state.timer = { minutes: 6, running: false, endsAt: null, left: 120000 };
+  const saved = rememberGame(storage, state);
+  const listed = listGames(storage);
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].id, saved.id);
+  assert.equal(listed[0].name, "Blair High School");
+  const back = resumeGame(storage, saved.id);
+  assert.equal(back.name, "Blair High School");
+  assert.equal(back.stage, 4);
+  assert.equal(stageAt(back).kind, "lives");
+  assert.equal(back.beat, 1);
+  assert.equal(back.round, 2);
+  assert.deepEqual(back.names, ["Owls", "Hawks", "Bears"]);
+  assert.equal(back.answers[0].insurance, "23138");
+  assert.equal(back.answers[1].savingsFuture, "115201");
+  assert.equal(back.answers[2].annuity, "bad");
+  assert.equal(back.answers[2].annuityPrice, "619395");
+  assert.deepEqual(back.spots[1], { h: 0, w: 0, f: 1 });
+  assert.deepEqual(back.worked, [758419, 353264, 1037850]);
+  assert.deepEqual(back.guesses, [66, 44, 10]);
+  assert.deepEqual(back.chapters, [4, 3, 0]);
+  assert.deepEqual(back.awards, [1, 2, 3]);
+  assert.equal(back.timer.minutes, 6);
+  assert.equal(back.timer.left, 120000);
+  const file = JSON.parse(gameFile({ ...back, seed: 99, seeds: [1, 2] }));
+  assert.equal("seed" in file, false);
+  assert.equal("seeds" in file, false);
+  const again = readGameFile(JSON.stringify(file));
+  assert.equal(again.id, back.id);
+  assert.equal(again.stage, 4);
+  assert.deepEqual(again.worked, back.worked);
+  assert.deepEqual(again.guesses, back.guesses);
+  assert.deepEqual(again.chapters, back.chapters);
+  assert.equal(again.answers[2].annuityPrice, "619395");
+});
+
+test("the host chooses which group enters, and can fix it before the reveal", () => {
+  let state = blankClass(3);
+  state.spots = [{ h: 1, w: 0, f: 0 }, { h: 0, w: 0, f: 1 }, { h: 0, w: 1, f: 0 }];
+  state = selectGroup(state, 2);
+  assert.equal(stageAt(state).kind, "lives");
+  assert.equal(stageAt(state).team, 2);
+  assert.equal(entryOpen(state, 2, 0), "amount");
+  state = writeEntry(state, 2, "amount", 1037850);
+  state = selectGroup(state, 0);
+  assert.equal(stageAt(state).team, 0);
+  state = writeEntry(state, 0, "amount", 758419);
+  state = writeEntry(state, 2, "amount", 900000);
+  assert.equal(state.worked[2], 900000);
+  assert.equal(state.worked[0], 758419);
+  assert.equal(state.worked[1], null);
+  assert.equal(entryOpen(state, 2, 3), "count");
+  assert.equal(writeEntry(state, 1, "count", 4).guesses[1], null);
+  state = writeEntry(state, 2, "count", 10);
+  assert.equal(state.guesses[2], 10);
+  assert.equal(entryOpen(state, 2, 0), "locked");
+  assert.equal(writeEntry(state, 2, "amount", 1).worked[2], 900000);
+  assert.equal(writeEntry(state, 2, "count", 1).guesses[2], 10);
+});
+
+test("the practice totals and the corner success counts stay put", () => {
+  assert.equal(PRACTICE.savingsFuture, 115201);
+  assert.equal(PRACTICE.annuityWorth, 619395);
+  assert.equal(runPillar({ h: 1, w: 0, f: 0 }, 100, teamSeed(0)).reached, 72);
+  assert.equal(runPillar({ h: 0, w: 0, f: 1 }, 100, teamSeed(1)).reached, 49);
+  assert.equal(runPillar({ h: 0, w: 1, f: 0 }, 100, teamSeed(2)).reached, 27);
 });

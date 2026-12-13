@@ -7,9 +7,19 @@ import { strongestCorner } from "./v3.mjs";
 
 // A separate key, so a class saved by the earlier build in this browser is left alone.
 export const STORAGE_KEY = "lifespan-plus-class-2";
+export const LIBRARY_KEY = "lifespan-plus-games";
 export const ORDERS = ["triangle", "blair"];
 export const NAME_MAX = 12;
+export const GAME_NAME_MAX = 48;
 export const DEFAULT_MINUTES = 8;
+
+export function newGameId() {
+  return `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function cleanGameName(raw) {
+  return String(raw ?? "").replace(/[\u0000-\u001f]/g, "").replace(/\s+/g, " ").trim().slice(0, GAME_NAME_MAX);
+}
 
 export const PROBLEM_KEYS = {
   insurance: ["insurance"],
@@ -90,6 +100,9 @@ export function blankClass(count = 6, order = "triangle") {
   const teams = clampCount(count);
   return {
     v: 3,
+    id: newGameId(),
+    name: "",
+    savedAt: null,
     teams,
     order: cleanOrder(order),
     mode: "each",
@@ -104,6 +117,7 @@ export function blankClass(count = 6, order = "triangle") {
     worked: Array.from({ length: teams }, () => null),
     used: Array.from({ length: teams }, () => []),
     awards: Array.from({ length: teams }, () => 0),
+    chapters: Array.from({ length: teams }, () => 0),
     timer: blankTimer(),
   };
 }
@@ -170,6 +184,7 @@ export function resize(state, count) {
     worked: fit(state.worked, () => null),
     used: fit(state.used, () => []),
     awards: fit(state.awards, () => 0),
+    chapters: fit(state.chapters, () => 0),
   };
   const list = stages(teams, next.order, next.round || 1);
   next.stage = Math.min(next.stage | 0, list.length - 1);
@@ -241,6 +256,9 @@ export function rewindTimer(state) {
 // Back to the name screen clears picks, answers, and rounds. Names stay.
 export function resetProgress(state) {
   const next = blankClass(state.teams, state.order);
+  next.id = state.id || next.id;
+  next.name = cleanGameName(state.name);
+  next.savedAt = state.savedAt || null;
   next.names = (state.names || []).slice(0, next.teams);
   next.timer = blankTimer(state.timer?.minutes);
   next.mode = state.mode === "split" ? "split" : "each";
@@ -370,6 +388,9 @@ export function clockText(ms) {
 export function serialize(state) {
   return JSON.stringify({
     v: 3,
+    id: state.id || newGameId(),
+    name: cleanGameName(state.name),
+    savedAt: state.savedAt || null,
     teams: state.teams,
     order: cleanOrder(state.order),
     mode: state.mode === "split" ? "split" : "each",
@@ -384,6 +405,7 @@ export function serialize(state) {
     worked: state.worked,
     used: state.used,
     awards: state.awards,
+    chapters: Array.from({ length: state.teams }, (_, i) => Math.max(0, Number(state.chapters?.[i]) || 0)),
     timer: state.timer,
   });
 }
@@ -398,6 +420,9 @@ export function parseState(raw) {
       : blankTimer();
     return resize({
       ...blankClass(data.teams, data.order),
+      id: typeof data.id === "string" && data.id ? data.id : newGameId(),
+      name: cleanGameName(data.name),
+      savedAt: typeof data.savedAt === "string" ? data.savedAt : null,
       mode: data.mode === "split" ? "split" : "each",
       lives: Math.max(1, Number(data.lives) || 100),
       round: Number(data.round) || 1,
@@ -410,6 +435,7 @@ export function parseState(raw) {
       worked: Array.isArray(data.worked) ? data.worked : [],
       used: Array.isArray(data.used) ? data.used : [],
       awards: Array.isArray(data.awards) ? data.awards.map((n) => Number(n) || 0) : [],
+      chapters: Array.isArray(data.chapters) ? data.chapters.map((n) => Math.max(0, Number(n) || 0)) : [],
       timer,
     }, data.teams);
   } catch {
@@ -431,4 +457,88 @@ export function saveState(storage, state) {
 
 export function clearState(storage) {
   storage.removeItem(STORAGE_KEY);
+}
+
+function libraryRows(storage) {
+  try {
+    const data = JSON.parse(storage.getItem(LIBRARY_KEY) || "[]");
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+export function listGames(storage) {
+  return libraryRows(storage)
+    .map((row) => parseState(JSON.stringify(row)))
+    .filter(Boolean)
+    .sort((a, b) => String(b.savedAt || "").localeCompare(String(a.savedAt || "")));
+}
+
+// The active key always updates. The resume list keeps a named game, or one that has left the title.
+export function rememberGame(storage, state) {
+  const stamped = { ...state, savedAt: new Date().toISOString() };
+  const raw = serialize(stamped);
+  try { storage.setItem(STORAGE_KEY, raw); } catch { /* storage off */ }
+  const named = cleanGameName(stamped.name);
+  const progressed = (stamped.stage | 0) > 0 || (stamped.spots || []).some(Boolean);
+  if (named || progressed) {
+    const list = libraryRows(storage).filter((row) => row && row.id !== stamped.id);
+    list.push(JSON.parse(raw));
+    try { storage.setItem(LIBRARY_KEY, JSON.stringify(list)); } catch { /* storage off */ }
+  }
+  return parseState(raw);
+}
+
+export function resumeGame(storage, id) {
+  const found = libraryRows(storage).find((row) => row && row.id === id);
+  const state = found ? parseState(JSON.stringify(found)) : null;
+  if (!state) return null;
+  try { storage.setItem(STORAGE_KEY, serialize(state)); } catch { /* storage off */ }
+  return state;
+}
+
+export function gameFile(state) {
+  const data = JSON.parse(serialize(state));
+  delete data.seed;
+  delete data.seeds;
+  return JSON.stringify(data);
+}
+
+export function readGameFile(raw) {
+  return parseState(typeof raw === "string" ? raw : "");
+}
+
+// The host picks which group types next. A revealed count stays locked.
+export function selectGroup(state, team) {
+  const i = team | 0;
+  if (i < 0 || i >= (state.teams | 0)) return state;
+  const stage = indexOfLives(state.teams, i, state.order, state.round || 1);
+  if (stage < 0) return state;
+  return { ...state, stage, beat: 0 };
+}
+
+export function entryOpen(state, team, chapter) {
+  if (state.guesses?.[team] != null) return "locked";
+  const ch = chapter | 0;
+  if (ch >= 4) return "locked";
+  if (ch >= 3 && state.worked?.[team] != null) return "count";
+  if (ch === 0) return "amount";
+  return "locked";
+}
+
+export function writeEntry(state, team, phase, value) {
+  const i = team | 0;
+  if (i < 0 || i >= (state.teams | 0)) return state;
+  if (state.guesses?.[i] != null) return state;
+  if (phase === "count") {
+    if (state.worked?.[i] == null) return state;
+    const guesses = state.guesses.slice();
+    guesses[i] = value;
+    return { ...state, guesses };
+  }
+  if (phase !== "amount") return state;
+  const worked = (state.worked || []).slice();
+  worked[i] = value;
+  return { ...state, worked };
 }

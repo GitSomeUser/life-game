@@ -1,7 +1,7 @@
 // Shared screen. The line work and the coats are the deck engine.
 import spec from "../spec/accumulation.json" with { type: "json" };
 import { spotReadout } from "./lives.mjs";
-import { blairTotals } from "./blair.mjs";
+import { END_OF_YEAR, blairTotals } from "./blair.mjs";
 import { drawBlair, fitLabel } from "./blair-draw.mjs";
 import { titleWalker } from "./blair-v2.mjs";
 import { drawMascot, mascotHref, mascotImage } from "./mascot.mjs";
@@ -17,10 +17,10 @@ import { choicePlan } from "./policy.mjs";
 import { CORNER_METRIC, GOAL_FLASH, GOAL_OPENING, successRule } from "./success.mjs";
 import {
   DEFAULT_MINUTES, NAME_MAX,
-  anotherRound, blankClass, blankTimer, blairScores, breakdownSteps, cleanName, cleanOrder,
-  clearState, clockText, go, indexOfKind, indexOfLives, loadState, numericAnswer, pauseTimer,
-  comparisonScore, pressStart, resetProgress, resize, rewindTimer, runForTeam, saveState, scoreTotals,
-  stageAt, stages, startTimer, teamLabel, timerCue, timerLeft, timerStarted, withGuess,
+  anotherRound, blankClass, blankTimer, blairScores, breakdownSteps, cleanGameName, cleanName, cleanOrder,
+  clearState, clockText, entryOpen, gameFile, go, indexOfKind, indexOfLives, listGames, loadState, numericAnswer, pauseTimer,
+  comparisonScore, pressStart, readGameFile, rememberGame, resetProgress, resize, resumeGame, rewindTimer, runForTeam, scoreTotals,
+  selectGroup, stageAt, stages, startTimer, teamLabel, timerCue, timerLeft, timerStarted, withGuess, writeEntry,
 } from "./class.mjs";
 import { CORNER_ASK, VERTS, barycentricWeights, cornerPoint, strongestCorner } from "./v3.mjs";
 import {
@@ -701,7 +701,15 @@ function isDemoSearch(search) {
 }
 
 function saveClass() {
-  try { saveState(localStorage, classState); } catch { /* storage off */ }
+  try {
+    const stage = stageAt(classState);
+    if (stage.kind === "lives") {
+      const chapters = Array.from({ length: classState.teams }, (_, i) => classState.chapters?.[i] || 0);
+      chapters[stage.team] = chapter;
+      classState.chapters = chapters;
+    }
+    classState = rememberGame(localStorage, classState);
+  } catch { /* storage off */ }
 }
 
 let clock = 0;
@@ -855,6 +863,9 @@ function drawGoal(t) {
   const goldAt = 34 + headline.length * 24 + 6;
   text(GOAL_OPENING[1], 64, goldAt, { font: headFont, c: GOLD, alpha: a });
   if (GOAL_OPENING[2]) text(GOAL_OPENING[2], 64, goldAt + 26, { font: headFont, c: GOLD, alpha: a });
+  text(END_OF_YEAR.engine, 64, 812, {
+    font: '400 16px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a,
+  });
   const { health: H, frugality: F, prestige: W } = goalVerts();
   stroke([H, W, F, H], { w: 2.4, c: INK, a: 1.2, seed: 21, alpha: a });
   const cycle = 1.5;
@@ -950,6 +961,7 @@ function drawAttributes(t, names) {
 }
 
 const HINTS = [
+  END_OF_YEAR.engine,
   "Retirement age 68. Years to retirement, from 18 to 68, are 50.",
   "Health uses those 50 years of saving. Frugality and Prestige use the years to death.",
   "Prestige discounts spending, which is 1 minus the savings rate. The rate already includes the raises.",
@@ -961,13 +973,19 @@ function drawCalc(t) {
     font: "400 28px Didot, Georgia, serif", c: INK, alpha: a,
   });
   let headY = 118;
+  if (!hintsOpen) {
+    text(END_OF_YEAR.engine, 72, 102, {
+      font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif', c: GOLD, alpha: a,
+    });
+    headY = 146;
+  }
   if (hintsOpen) {
     HINTS.forEach((line, i) => {
       text(line, 72, 108 + i * 28, {
-        font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif', c: i === 0 ? INK : DIM, alpha: a,
+        font: '400 20px "Avenir Next", "Helvetica Neue", sans-serif', c: i === 0 ? GOLD : DIM, alpha: a,
       });
     });
-    headY = 210;
+    headY = 248;
   }
   const heads = INPUT_HEADS;
   const xs = [64, 250, 530, 700, 1000, 1220];
@@ -1321,12 +1339,42 @@ function paintEntry(stage) {
   entryEl.innerHTML = `<p>${ask}</p>${lines}`;
 }
 
+function gameWhen(iso) {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("en-US", {
+    timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+  });
+}
+
+function paintResume() {
+  const el = document.getElementById("resume-list");
+  if (!el) return;
+  const games = listGames(localStorage).filter((game) => cleanGameName(game.name));
+  const sig = games.map((game) => `${game.id}:${game.savedAt}:${game.stage}`).join("|");
+  if (el.dataset.sig === sig) return;
+  el.dataset.sig = sig;
+  if (!games.length) {
+    el.innerHTML = "";
+    return;
+  }
+  const rows = games.map((game) => {
+    const when = gameWhen(game.savedAt);
+    return `<button type="button" data-resume="${escapeHtml(game.id)}">${escapeHtml(game.name)}<span class="when">${escapeHtml(when)}</span></button>`;
+  }).join("");
+  el.innerHTML = `<p class="resume-k">Resume</p>${rows}`;
+}
+
 function paintSetup(stage) {
   const open = stage.kind === "setup";
   setupEl.classList.toggle("open", open);
   if (!open) return;
+  const nameEl = document.getElementById("game-name");
+  if (nameEl && document.activeElement !== nameEl && nameEl.value !== classState.name) nameEl.value = classState.name || "";
   const countEl = document.getElementById("group-count");
   if (countEl && document.activeElement !== countEl) countEl.value = String(classState.teams);
+  paintResume();
   const namesEl = document.getElementById("group-names");
   if (!namesEl) return;
   const sig = String(classState.teams);
@@ -1339,29 +1387,59 @@ function paintSetup(stage) {
 
 function paintGuess(stage) {
   const spot = stage.kind === "lives" && classState.spots[stage.team];
-  const worked = classState.worked?.[stage.team];
-  const metricOpen = spot && chapter === 0 && worked == null;
-  const countOpen = spot && chapter === 3 && classState.guesses[stage.team] == null;
-  const wait = metricOpen || countOpen;
+  const phase = spot ? entryOpen(classState, stage.team, chapter) : "locked";
+  const metricOpen = phase === "amount";
+  const countOpen = phase === "count";
+  const switching = !!(spot && chapter > 0 && chapter < 4 && phase === "locked");
+  const wait = metricOpen || countOpen || switching;
   guessEl.classList.toggle("open", !!wait);
   guessEl.classList.toggle("metric", !!metricOpen);
+  guessEl.classList.toggle("switch", switching);
   if (!wait) {
     guessEl.dataset.armed = "";
     if (document.activeElement === guessInput) guessInput.blur();
     return;
   }
-  const sig = metricOpen ? "metric" : "count";
+  const names = classState.names.join("|");
+  const sig = `${phase}:${stage.team}:${names}:${switching ? "switch" : "edit"}`;
   if (guessEl.dataset.armed === sig) return;
   guessEl.dataset.armed = sig;
+  let groups = guessEl.querySelector(".groups");
+  if (!groups) {
+    groups = document.createElement("div");
+    groups.className = "groups";
+    guessEl.insertBefore(groups, guessEl.firstChild);
+  }
+  groups.innerHTML = Array.from({ length: classState.teams }, (_, i) => {
+    const on = i === stage.team ? " on" : "";
+    return `<button type="button" data-group="${i}" class="${on.trim()}">${escapeHtml(teamLabel(classState, i))}</button>`;
+  }).join("");
   const ask = document.getElementById("guess-ask");
   if (ask) {
     const sector = strongestCorner(classState.spots[stage.team]) || "health";
     ask.textContent = metricOpen
-      ? `${entryPrompt(sector)} In dollars.`
-      : "How many of the 100 succeeded?";
+      ? `Click a group. ${entryPrompt(sector)} In dollars.`
+      : "Click a group. How many of the 100 succeeded?";
   }
-  guessInput.value = "";
-  guessInput.focus();
+  const current = metricOpen ? classState.worked?.[stage.team] : null;
+  guessInput.value = current == null ? "" : String(current);
+  if (!switching) guessInput.focus();
+}
+
+function focusGroup(i) {
+  const stage = stageAt(classState);
+  if (stage.kind !== "lives") return;
+  const same = stage.team === i;
+  const locked = classState.guesses?.[i] != null;
+  if (Array.isArray(classState.chapters)) classState.chapters[stage.team] = chapter;
+  classState = selectGroup(classState, i);
+  if (locked) chapter = 4;
+  else if (same && chapter > 0 && chapter < 4) chapter = 0;
+  else if (classState.worked?.[i] == null) chapter = 0;
+  else chapter = classState.chapters?.[i] || 0;
+  guessEl.dataset.armed = "";
+  restart(0);
+  saveClass();
 }
 
 let audio = null;
@@ -1511,6 +1589,7 @@ function classForward() {
     if (!classState.spots[stage.team] || classState.worked?.[stage.team] == null) return;
     if (chapter === 1 || chapter === 2) {
       chapter += 1;
+      saveClass();
       return;
     }
     if (chapter < 4) return;
@@ -1959,6 +2038,7 @@ function startClass(params) {
   }
   if (params.get("beat") != null && params.get("view") !== "lives") classState.beat = +params.get("beat") || 0;
   if (params.get("chapter") != null) chapter = Math.max(0, +params.get("chapter") || 0);
+  else if (stageAt(classState).kind === "lives") chapter = classState.chapters?.[stageAt(classState).team] || 0;
   const cornerList = params.get("corners") || params.get("corner");
   if (cornerList) {
     const names = cornerList.split(",");
@@ -2040,6 +2120,25 @@ function startClass(params) {
   setupEl.addEventListener("focusout", () => {
     typingGroup = -1;
   });
+  document.getElementById("game-name").addEventListener("input", (ev) => {
+    classState.name = cleanGameName(ev.target.value);
+    saveClass();
+    const list = document.getElementById("resume-list");
+    if (list) list.dataset.sig = "";
+  });
+  setupEl.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-resume]");
+    if (!btn) return;
+    const next = resumeGame(localStorage, btn.dataset.resume);
+    if (!next) return;
+    classState = next;
+    const stage = stageAt(classState);
+    chapter = stage.kind === "lives" ? (classState.chapters?.[stage.team] || 0) : 0;
+    teams = classState.teams;
+    markTeams();
+    restart(0);
+    saveClass();
+  });
   setupEl.addEventListener("input", (ev) => {
     const el = ev.target;
     if (!el.dataset || el.dataset.name == null) return;
@@ -2089,14 +2188,14 @@ function startClass(params) {
     if (stage.kind !== "lives") return;
     const n = Number(String(guessInput.value).replace(/[$,\s×x]/g, ""));
     if (!Number.isFinite(n)) return;
-    if (!Array.isArray(classState.worked)) classState.worked = Array.from({ length: classState.teams }, () => null);
-    if (chapter === 0 && classState.worked[stage.team] == null) {
-      classState.worked[stage.team] = Math.max(0, Math.round(n * 10) / 10);
+    const phase = entryOpen(classState, stage.team, chapter);
+    if (phase === "amount") {
+      classState = writeEntry(classState, stage.team, "amount", Math.max(0, Math.round(n * 10) / 10));
       chapter = 1;
       guessInput.value = "";
       guessEl.dataset.armed = "";
-    } else if (chapter === 3 && classState.guesses[stage.team] == null) {
-      classState.guesses[stage.team] = Math.max(0, Math.min(100, Math.round(n)));
+    } else if (phase === "count") {
+      classState = writeEntry(classState, stage.team, "count", Math.max(0, Math.min(100, Math.round(n))));
       chapter = 4;
       guessInput.value = "";
       guessInput.blur();
@@ -2121,6 +2220,37 @@ function startClass(params) {
   });
   document.getElementById("alt-solution").addEventListener("click", () => {
     altOpen = !altOpen;
+  });
+  guessEl.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-group]");
+    if (!btn) return;
+    focusGroup(+btn.dataset.group);
+  });
+  document.getElementById("nav-save").addEventListener("click", () => {
+    const file = gameFile(classState);
+    const blob = new Blob([file], { type: "application/json" });
+    const link = document.createElement("a");
+    const slug = (cleanGameName(classState.name) || "lifespan-game").replace(/[^\p{L}\p{N}]+/gu, "-");
+    link.href = URL.createObjectURL(blob);
+    link.download = `${slug}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  });
+  document.getElementById("nav-load").addEventListener("click", () => {
+    document.getElementById("load-file-input").click();
+  });
+  document.getElementById("load-file-input").addEventListener("change", async (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    ev.target.value = "";
+    if (!file) return;
+    const next = readGameFile(await file.text());
+    if (!next) return;
+    classState = rememberGame(localStorage, next);
+    const stage = stageAt(classState);
+    chapter = stage.kind === "lives" ? (classState.chapters?.[stage.team] || 0) : 0;
+    teams = classState.teams;
+    markTeams();
+    restart(0);
   });
   document.getElementById("need-hints").addEventListener("click", () => {
     hintsOpen = !hintsOpen;

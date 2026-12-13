@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ANNUITY_ROWS, PRACTICE, SAVINGS_ROWS, SAVINGS_STEPS, V2_PROBLEMS, practiceScore, roundPoints, savingsBranches, savingsPaths } from "../src/blair.mjs";
+import { ANNUITY_ROWS, END_OF_YEAR, PRACTICE, SAVINGS_ROWS, SAVINGS_STEPS, V2_PROBLEMS, practiceScore, roundPoints, savingsBranches, savingsPaths } from "../src/blair.mjs";
 import { numericAnswer } from "../src/class.mjs";
 
 test("the practice anchors are the rounded expected values", () => {
@@ -82,15 +82,23 @@ test("practice 2 branches still total $115,201", () => {
 
 test("both practice answers are the closed form, and the questions name the product", () => {
   const savings = V2_PROBLEMS.find((problem) => problem.id === "savings").lines.join(" ");
-  assert.match(savings, /lose half of what you've saved; otherwise it keeps growing/);
+  assert.match(savings, /deposit is made first/);
+  assert.match(savings, /deposits 1–5 are halved/);
+  assert.match(savings, /Otherwise it keeps growing/);
   assert.match(savings, /Interest is 5%/);
   assert.equal(/Otherwise it earns 5% throughout/.test(savings), false);
+  assert.ok(savings.includes(END_OF_YEAR.payments));
+  assert.ok(savings.includes(END_OF_YEAR.year5));
   const insurance = V2_PROBLEMS.find((problem) => problem.id === "insurance").lines.join(" ");
   const annuity = V2_PROBLEMS.find((problem) => problem.id === "annuity").lines.join(" ");
-  assert.match(insurance, /Policy pays \$1,000,000 at the end of 30 years/);
+  assert.match(insurance, /Policy pays \$1,000,000 at the end of year 30/);
+  assert.ok(insurance.includes(END_OF_YEAR.payments));
+  assert.ok(insurance.includes(END_OF_YEAR.after));
   assert.match(insurance, /What's a fair price to pay the insurance company\?/);
   assert.equal(PRACTICE.insurance, 23138);
   assert.match(annuity, /pays you \$100,000 at the end of every year you are alive/);
+  assert.ok(annuity.includes(END_OF_YEAR.payments));
+  assert.ok(annuity.includes(END_OF_YEAR.survival));
   assert.match(annuity, /years 1–4, 100%/);
   assert.match(annuity, /Years 5, 6 and 7, 75%/);
   assert.match(annuity, /Years 8, 9 and 10, 50%/);

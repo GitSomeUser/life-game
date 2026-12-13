@@ -1,5 +1,5 @@
 import {
-  ANNUITY_ROWS, INSURANCE_PAYOUT, PRACTICE, SAVINGS_ROWS, SAVINGS_STEPS, V2_PROBLEMS,
+  ANNUITY_ROWS, END_OF_YEAR, INSURANCE_PAYOUT, PRACTICE, SAVINGS_ROWS, SAVINGS_STEPS, V2_PROBLEMS,
   savingsBranches, savingsPaths,
   money, practiceScore, roundPoints,
 } from "./blair.mjs";
@@ -453,6 +453,9 @@ function drawDiscountLeft(t) {
   const axis = 250;
   const xOf = (year) => xYear - (xYear - xToday) * ((30 - year) / 30);
   const yOf = (value) => axis - 28 - (value / payout) * 110;
+  text(END_OF_YEAR.year30, 70, 48, {
+    font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a,
+  });
   text("÷ 1.05 each year", 800, 78, {
     font: '400 22px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, align: "center", alpha: a,
   });
@@ -612,13 +615,13 @@ function drawBranchChart(branches, alpha) {
   stroke(branches.cut.map((p) => [xOf(p.year), yOf(p.balance)]), {
     w: 2.8, c: MONEYC, seed: 14, a: 0.35, alpha, smooth: true,
   });
-  text("Years 1–5, $10,000 a year", xOf(2.2), yOf(branches.shared[2].balance) - 16, {
+  text("Years 1–5, $10,000 at each year end", xOf(2.2), yOf(branches.shared[2].balance) - 16, {
     font: "400 18px Didot, Georgia, serif", c: INK, alpha,
   });
   text("70% keeps growing", xOf(7.2), yOf(branches.full.at(-1).balance) - 16, {
     font: "400 18px Didot, Georgia, serif", c: GOLD, alpha,
   });
-  text("30% loses half", xOf(7.2), yOf(branches.cut[1].balance) + 28, {
+  text("30% loses half after the year-5 deposit", xOf(5), yOf(0) + 52, {
     font: "400 18px Didot, Georgia, serif", c: MONEYC, alpha,
   });
 }
@@ -645,9 +648,9 @@ function drawSavingsBlend(a) {
   text(`$${money(PRACTICE.savingsFuture)}`, 1280, sumY, {
     font: "400 28px Didot, Georgia, serif", c: GOLD, alpha: a,
   });
-  text("70% of the time the first five are all there, and 30% of the time half remains: 85%.", 900, sumY + 36, {
-    font: '400 18px "Avenir Next", "Helvetica Neue", sans-serif', c: INK, alpha: a,
-  });
+  const noteFont = '400 16px "Avenir Next", "Helvetica Neue", sans-serif';
+  wrapNote("70% of the time the first five are all there, and 30% of the time half remains: 85%.", 900, sumY + 36, 600, noteFont, a);
+  wrapNote(END_OF_YEAR.year5, 900, sumY + 100, 600, noteFont, a);
 }
 
 function drawSavingsPaths(a) {
@@ -680,11 +683,27 @@ function drawSavingsPaths(a) {
   text(`70% × $${money(full)} + 30% × $${money(cut)} = $${money(PRACTICE.savingsFuture)}`, 880, 430, {
     font: "400 20px Didot, Georgia, serif", c: GOLD, alpha: a,
   });
-  const noteFont = '400 18px "Avenir Next", "Helvetica Neue", sans-serif';
-  text("Every deposit grows at 5% to year 10.", 880, 464, { font: noteFont, c: INK, alpha: a });
-  text("Lose half: deposits 1–5 are halved at the end of year 5. Years 6–10 are not.", 880, 490, {
-    font: noteFont, c: INK, alpha: a,
+  const noteFont = '400 16px "Avenir Next", "Helvetica Neue", sans-serif';
+  wrapNote("Every deposit is made at the end of the year and grows at 5% to year 10.", 880, 458, 680, noteFont, a);
+  wrapNote(END_OF_YEAR.year5, 880, 500, 680, noteFont, a);
+}
+
+function wrapNote(note, x, y, width, font, alpha) {
+  ctx.save();
+  ctx.font = font;
+  const words = note.split(" ");
+  let line = "";
+  let noteY = y;
+  words.forEach((word) => {
+    const next = line ? `${line} ${word}` : word;
+    if (ctx.measureText(next).width > width && line) {
+      text(line, x, noteY, { font, c: INK, alpha });
+      noteY += 22;
+      line = word;
+    } else line = next;
   });
+  ctx.restore();
+  if (line) text(line, x, noteY, { font, c: INK, alpha });
 }
 
 function drawSavingsYears(t, options = {}) {
@@ -718,7 +737,7 @@ function drawAnnuityYears(t) {
     headers,
     rows,
     total: PRACTICE.annuityWorth,
-    note: "Bad deal: the payments are worth $619,395 today, less than the $1,000,000 price.",
+    note: `${END_OF_YEAR.payments} ${END_OF_YEAR.survival} Bad deal: the payments are worth $619,395 today, less than the $1,000,000 price.`,
   });
 }
 
@@ -741,7 +760,7 @@ export function drawBlairV2(t, deal, options = {}) {
     return;
   }
   if (step <= 0) {
-    drawQuestion(t, problem, { x: 80, y: 88, size: 48 });
+    drawQuestion(t, problem, { x: 80, y: 72, size: 34 });
     if (problem.id === "insurance") drawBag(1380, 640, 90, { alpha: sstep(0.3, 0.9, t), seed: 8 });
     if (problem.id === "annuity") {
       for (let i = 0; i < 6; i += 1) drawBag(980 + i * 90, 700, 48, { alpha: sstep(0.2 + i * 0.05, 0.7, t), seed: 20 + i });
