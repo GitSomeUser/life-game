@@ -238,9 +238,7 @@ export const V2_PROBLEMS = [
     lines: [
       "90% chance you'll live 30 more years.",
       "10% chance you don't.",
-      END_OF_YEAR.payments,
-      END_OF_YEAR.year30,
-      END_OF_YEAR.after,
+      "If you don't, the policy pays $1,000,000 at the end of year 30.",
       "Interest is 5%.",
       "What's a fair price to pay the insurance company?",
     ],

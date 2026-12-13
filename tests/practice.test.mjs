@@ -93,10 +93,10 @@ test("both practice answers are the closed form, and the questions name the prod
   assert.ok(END_OF_YEAR.year5.includes("deposits 1–5 are halved"));
   const insurance = V2_PROBLEMS.find((problem) => problem.id === "insurance").lines.join(" ");
   const annuity = V2_PROBLEMS.find((problem) => problem.id === "annuity").lines.join(" ");
-  assert.match(insurance, /Policy pays \$1,000,000 at the end of year 30/);
+  assert.match(insurance, /If you don't, the policy pays \$1,000,000 at the end of year 30/);
   assert.equal((insurance.match(/end of year 30/g) || []).length, 1);
-  assert.ok(insurance.includes(END_OF_YEAR.payments));
-  assert.ok(insurance.includes(END_OF_YEAR.after));
+  assert.equal(/Payments are made at the end of each year/.test(insurance), false);
+  assert.equal(/Losses and deaths/.test(insurance), false);
   assert.match(insurance, /What's a fair price to pay the insurance company\?/);
   assert.equal(PRACTICE.insurance, 23138);
   assert.match(annuity, /pays you \$100,000 at the end of every year you are alive/);
