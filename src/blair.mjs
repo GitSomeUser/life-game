@@ -216,6 +216,7 @@ export const END_OF_YEAR = {
   after: "Losses and deaths happen at the end of the year, after that year's payment.",
   year30: "Policy pays $1,000,000 at the end of year 30.",
   year5: "At the end of year 5 the deposit is made first, then the 30% chance of losing half hits, so deposits 1–5 are halved.",
+  year5Question: "At the end of year 5, right after that year's deposit, there is a 30% chance of losing half.",
   survival: "Survival is checked at the end of the year, after that year's payment.",
   engine: "Savings go in, and interest and losses apply, at the end of each year.",
 };
@@ -249,10 +250,8 @@ export const V2_PROBLEMS = [
     kicker: "Savings — a deposit every year",
     lines: [
       "Set aside $10,000 at the end of each year, years 1–10.",
-      END_OF_YEAR.payments,
-      END_OF_YEAR.year5,
+      END_OF_YEAR.year5Question,
       "Otherwise it keeps growing.",
-      END_OF_YEAR.after,
       "Interest is 5%.",
       "What are the likely accumulated savings at the end of 10 years?",
     ],
@@ -262,7 +261,6 @@ export const V2_PROBLEMS = [
     kicker: "Annuity — a payment every year",
     lines: [
       "The insurance company pays you $100,000 at the end of every year you are alive.",
-      END_OF_YEAR.payments,
       END_OF_YEAR.survival,
       "Your chance of being alive: years 1–4, 100%.",
       "Years 5, 6 and 7, 75%. Years 8, 9 and 10, 50%. After year 10, 0%.",

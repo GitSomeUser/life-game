@@ -82,22 +82,25 @@ test("practice 2 branches still total $115,201", () => {
 
 test("both practice answers are the closed form, and the questions name the product", () => {
   const savings = V2_PROBLEMS.find((problem) => problem.id === "savings").lines.join(" ");
-  assert.match(savings, /deposit is made first/);
-  assert.match(savings, /deposits 1–5 are halved/);
+  assert.match(savings, /right after that year's deposit, there is a 30% chance of losing half/);
+  assert.equal(/deposits 1–5 are halved/.test(savings), false);
+  assert.equal(/Payments are made at the end of each year/.test(savings), false);
+  assert.equal(/Losses and deaths/.test(savings), false);
   assert.match(savings, /Otherwise it keeps growing/);
   assert.match(savings, /Interest is 5%/);
   assert.equal(/Otherwise it earns 5% throughout/.test(savings), false);
-  assert.ok(savings.includes(END_OF_YEAR.payments));
-  assert.ok(savings.includes(END_OF_YEAR.year5));
+  assert.ok(savings.includes(END_OF_YEAR.year5Question));
+  assert.ok(END_OF_YEAR.year5.includes("deposits 1–5 are halved"));
   const insurance = V2_PROBLEMS.find((problem) => problem.id === "insurance").lines.join(" ");
   const annuity = V2_PROBLEMS.find((problem) => problem.id === "annuity").lines.join(" ");
   assert.match(insurance, /Policy pays \$1,000,000 at the end of year 30/);
+  assert.equal((insurance.match(/end of year 30/g) || []).length, 1);
   assert.ok(insurance.includes(END_OF_YEAR.payments));
   assert.ok(insurance.includes(END_OF_YEAR.after));
   assert.match(insurance, /What's a fair price to pay the insurance company\?/);
   assert.equal(PRACTICE.insurance, 23138);
   assert.match(annuity, /pays you \$100,000 at the end of every year you are alive/);
-  assert.ok(annuity.includes(END_OF_YEAR.payments));
+  assert.equal(/Payments are made at the end of each year/.test(annuity), false);
   assert.ok(annuity.includes(END_OF_YEAR.survival));
   assert.match(annuity, /years 1–4, 100%/);
   assert.match(annuity, /Years 5, 6 and 7, 75%/);
