@@ -2,6 +2,7 @@
 // An interior dot blends those probabilities by its barycentric weights.
 
 export const STUDY = { health: 0.5, prestige: 0.7, frugality: 0.3 };
+export const STOCK_SHARE = { health: 0.12, prestige: 0.85, frugality: 0.05 };
 
 function weights(point) {
   const h = Math.max(0, point?.h || 0);
@@ -24,7 +25,7 @@ export function choicePlan(point) {
     own: mix(point, 0, 1, 0),
     course: mix(point, 0.5, 0, 1),
     stock: mix(point, 0.5, 0.9, 0.35),
-    stockShare: mix(point, 0.12, 0.4, 0.05),
+    stockShare: mix(point, STOCK_SHARE.health, STOCK_SHARE.prestige, STOCK_SHARE.frugality),
     cards: mix(point, 0.6, 0.15, 0.9),
     lend: mix(point, 0.4, 0.2, 0.75),
     lendShare: mix(point, 0.1, 0.25, 0.08),

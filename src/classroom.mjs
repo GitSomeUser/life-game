@@ -4,11 +4,9 @@ import { countReached, populationReadout } from "./lives.mjs";
 export const SCHOOLS = {
   blair: {
     id: "blair",
-    name: "Montgomery Blair High School",
-    short: "Blair",
-    motto: "Crescens Scientia",
-    mottoLine: "To expand knowledge",
-    mascot: "Blazers",
+    name: "",
+    short: "",
+    mascot: "",
     ink: "#f4efe4",
     gold: "#d6b25e",
     field: "#070707",
@@ -70,15 +68,14 @@ export function mountBlair(root, spec, hooks) {
     const head = el("header", "blair-head");
     const mark = el("p", "blair-mark", school.short);
     const name = el("h1", "blair-name", school.name);
-    const motto = el("p", "blair-motto", `${school.motto} · ${school.mottoLine}`);
     const mascot = el("p", "blair-mascot", school.mascot);
-    head.append(mark, name, motto, mascot);
+    head.append(mark, name, mascot);
     root.append(head);
 
     if (step === 0) {
       const card = el("section", "blair-card");
       card.append(el("h2", null, "How many teams?"));
-      card.append(el("p", null, "Six to ten. The school name sits in one place so another school can replace it."));
+      card.append(el("p", null, "Six to ten."));
       const input = document.createElement("input");
       input.type = "number";
       input.min = "6";
@@ -293,7 +290,7 @@ function populationPanel(spec, hooks, answers, livesScore, setLives) {
     setLives(scored);
     const list = el("ol", "blair-scores");
     scored.forEach((row, index) => {
-      list.append(el("li", index === 0 ? "winner" : "", `${row.name} · Blair ${row.blair} + lives ${row.score} = ${row.total}. ${row.reached} cleared it.`));
+      list.append(el("li", index === 0 ? "winner" : "", `${row.name} · Practice ${row.blair} + lives ${row.score} = ${row.total}. ${row.reached} cleared it.`));
     });
     panel.querySelector(".blair-final")?.remove();
     list.classList.add("blair-final");
