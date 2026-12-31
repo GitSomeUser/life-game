@@ -14,7 +14,7 @@ Groups pick in order. The active group is the one in gold. Each group picks exac
 
 After the picks, one summary: average income, average savings, the percent who survive to 68, average retirement in years, the group's compound interest rate, then Current score and Total score. Nothing else.
 
-The first view of each problem is the question and the timer, with the minutes you can set beside the digits. Forward, or Enter on the last box, shows the work. The scoreboard after the three problems lists the group and the total only. The word Blair is not repeated beside the logo.
+The first view of each problem is the question and the timer, with the minutes you can set beside the digits. Forward, or Enter on the last box, shows the work. The scoreboard after the three problems lists the group and the total only. The schoolhouse has no school name. A school name is only the name the host types for a saved game.
 
 Insurance. A walker with an umbrella and a money bag. 90% live 30 more years, 10% do not. The policy pays $1,000,000 at the end of the 30 years. Interest is 5%. Fair price today. There is no good-deal question. The work starts at $1,000,000, divides by 1.05 to the 30th, then times 10%. The chart is that payout, high on the right. Within 1% of $23,138 scores 1.
 

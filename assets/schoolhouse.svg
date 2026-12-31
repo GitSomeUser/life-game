@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="240" viewBox="0 0 200 240" fill="none">
+  <path d="M100 10 V26" stroke="#e9c98a" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="100" cy="8" r="5" fill="#e9c98a"/>
+  <path d="M74 52 L100 26 L126 52 Z" stroke="#e9c98a" stroke-width="6" stroke-linejoin="round" fill="#d4ab52" fill-opacity="0.55"/>
+  <path d="M82 52 V90 H118 V52" stroke="#e9c98a" stroke-width="6" stroke-linejoin="round" fill="#d4ab52" fill-opacity="0.18"/>
+  <path d="M90 74 Q100 60 110 74 V84 H90 Z" stroke="#f3efe6" stroke-width="4" stroke-linejoin="round" fill="#f3efe6" fill-opacity="0.2"/>
+  <path d="M18 128 L100 70 L182 128 Z" stroke="#e9c98a" stroke-width="6" stroke-linejoin="round" fill="#d4ab52" fill-opacity="0.42"/>
+  <path d="M38 128 V200 H162 V128" stroke="#e9c98a" stroke-width="6" stroke-linejoin="round" fill="#d4ab52" fill-opacity="0.12"/>
+  <rect x="52" y="142" width="28" height="32" stroke="#f3efe6" stroke-width="4" fill="#f3efe6" fill-opacity="0.12"/>
+  <path d="M66 142 V174 M52 158 H80" stroke="#f3efe6" stroke-width="3"/>
+  <rect x="120" y="142" width="28" height="32" stroke="#f3efe6" stroke-width="4" fill="#f3efe6" fill-opacity="0.12"/>
+  <path d="M134 142 V174 M120 158 H148" stroke="#f3efe6" stroke-width="3"/>
+  <path d="M84 200 V156 H116 V200" stroke="#f3efe6" stroke-width="4.5" stroke-linejoin="round" fill="#08080a"/>
+  <circle cx="108" cy="180" r="3.2" fill="#e9c98a"/>
+  <path d="M70 200 H130 M62 210 H138 M54 220 H146" stroke="#e9c98a" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M16 224 H184" stroke="#a8a49a" stroke-width="3.5" stroke-linecap="round"/>
+</svg>

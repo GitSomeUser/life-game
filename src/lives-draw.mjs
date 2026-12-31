@@ -609,7 +609,7 @@ export function drawRun(t, row) {
     c: DIM, alpha: sum, track: "0.12em",
   });
   const crest = drawMascot(72, 820, 48);
-  text(`Blair ${row.blair}`, 84 + crest, 812, {
+  text(`Practice ${row.blair}`, 84 + crest, 812, {
     font: "400 28px Didot, Georgia, serif", c: GOLD, alpha: sum,
   });
   return lead;
@@ -661,7 +661,7 @@ function drawStep(group, step, t) {
 export function drawPodium(t, rows) {
   const a = sstep(0.2, 0.9, t);
   const crest = drawMascot(80, 128, 72);
-  text("Blair  +  Life$pan+", 108 + crest, 110, { font: "400 48px Didot, Georgia, serif", c: INK, alpha: a });
+  text("Practice  +  Life$pan+", 108 + crest, 110, { font: "400 48px Didot, Georgia, serif", c: INK, alpha: a });
   const ranked = podiumPlaces(rows);
   const byPlace = new Map();
   ranked.forEach((row) => {

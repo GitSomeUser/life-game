@@ -1273,7 +1273,7 @@ function printAll() {
         ${line("Annuity", escapeHtml(raw.annuity || "—"))}
         ${line("Guess", classState.guesses[i] ?? "—")}
         ${line("Cleared", run ? `${run.run.reached} of ${run.run.lives.length}` : "—")}
-        ${line(`<img src="${mascotHref()}" alt="" style="height:32px;width:auto"> Blair`, scores[i])}
+        ${line(`<img src="${mascotHref()}" alt="" style="height:32px;width:auto"> Practice`, scores[i])}
         ${line("This round", run && classState.guesses[i] != null ? run.points : "—")}
         ${line("Total", run ? run.total : scores[i])}
       </ul>
@@ -1679,7 +1679,7 @@ function miniTri(cx, cy, size, spot, alpha) {
 function drawChart(t) {
   const a = sstep(0.1, 0.7, t);
   const mark = drawMascot(72, 108, 48);
-  text("Blair", 84 + mark, 100, { font: "400 48px Didot, Georgia, serif", c: INK, alpha: a });
+  text("Practice", 84 + mark, 100, { font: "400 48px Didot, Georgia, serif", c: INK, alpha: a });
   const n = classState.teams;
   const labelX = 56;
   const left = 220;
